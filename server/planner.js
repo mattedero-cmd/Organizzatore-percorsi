@@ -1864,17 +1864,19 @@ export async function planRoute(payload, settings, restStops = []) {
     workHourRate: Number(payload.rates?.workHourRate ?? settings.workHourRate)
   };
 
-  // Lock first stop: if any stop has fixedFirst=true, move it to front and lock it
+  // Tappe in testa che non si spostano: quelle già fatte oggi, nell'ordine in cui sono, e subito dopo
+  // quella da fare per prima. Si sistema solo il resto della giornata.
+  const alreadyDone = new Set(payload.doneStopUids || []);
+  let locked = 0;
+  while (locked < stopsWithNodeIndex.length && alreadyDone.has(stopsWithNodeIndex[locked].uid)) locked += 1;
   const fixedFirstIdx = stopsWithNodeIndex.findIndex(s => s.fixedFirst === true);
-  if (fixedFirstIdx > 0) {
-    const [removed] = stopsWithNodeIndex.splice(fixedFirstIdx, 1);
-    stopsWithNodeIndex.unshift(removed);
+  if (fixedFirstIdx >= locked) {
+    stopsWithNodeIndex.splice(locked, 0, ...stopsWithNodeIndex.splice(fixedFirstIdx, 1));
+    locked += 1;
   }
-  const firstStopFixed = stopsWithNodeIndex.length > 1 && (
-    firstArrivalRequired !== null || stopsWithNodeIndex[0]?.fixedFirst === true
-  );
-  const lockedFirst = firstStopFixed ? stopsWithNodeIndex[0] : null;
-  const reorderable = lockedFirst ? stopsWithNodeIndex.slice(1) : stopsWithNodeIndex;
+  if (firstArrivalRequired !== null) locked = Math.max(locked, 1);
+  const head = stopsWithNodeIndex.slice(0, locked);
+  const reorderable = stopsWithNodeIndex.slice(locked);
 
   const maxReturnMinutes = parseTime(payload.departureLatest || ""); // "Rientro max" del giro
   const _lb = payload.lunchBreak;
@@ -1889,8 +1891,8 @@ export async function planRoute(payload, settings, restStops = []) {
   const context = { nodes, matrix, startMinutes, firstArrivalRequired, rates, timingMode, arrivalLeadMinutes, maxReturnMinutes,
                     lunchEnabled: lunchBreakEnabled, lunchOpen: lunchOpenMin, lunchClose: lunchCloseMin, lunchDuration: lunchBreakMinutes };
   const manualOrder = Boolean(payload.manualOrder || payload.lockOrder);
-  const withFirst = (partial) => (lockedFirst ? [lockedFirst, ...partial] : partial);
-  const scoreOf = (partial) => evaluateOrder(withFirst(partial), context).score;
+  const withHead = (partial) => [...head, ...partial];
+  const scoreOf = (partial) => evaluateOrder(withHead(partial), context).score;
   // Tappe aggiunte a un giro già fatto: l'ordine esistente non si tocca, loro vanno dove conviene
   // (prima finivano sempre in fondo, anche se erano accanto alla prima).
   const added = new Set(manualOrder ? payload.insertStopUids || [] : []);
@@ -1902,7 +1904,7 @@ export async function planRoute(payload, settings, restStops = []) {
 
   let best = null;
   for (const partial of candidateOrders) {
-    const evaluated = evaluateOrder(withFirst(partial), context);
+    const evaluated = evaluateOrder(withHead(partial), context);
     if (!best || evaluated.score < best.score) best = evaluated;
   }
 

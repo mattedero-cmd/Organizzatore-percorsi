@@ -144,8 +144,17 @@ function rowToRouteSummary(row) {
     source: row.source || null,
     sharedBy: payload.sharedBy || null,
     folderId: row.folder_id ?? null,
-    notes: row.notes || ""
+    notes: row.notes || "",
+    doneStops: doneStopsOf(row)
   };
+}
+
+// Tappe segnate "Fatto": { day, stops: { chiave della tappa: "09:41" } }. Valgono per il giorno del giro:
+// spostandolo a un'altra data si riparte da zero. Stanno in una colonna loro, come le note, così un
+// ricalcolo o il meteo che si aggiorna non le cancellano.
+function doneStopsOf(row) {
+  const done = safeJson(row.done_json, null);
+  return done && done.day === (row.scheduled_date || "") ? done.stops || {} : {};
 }
 
 function rowToRoute(row) {
@@ -175,7 +184,7 @@ export async function runSql(sql, json = false) {
 // avvio (niente più 504 a catena) e il consumo di operazioni Prisma (~50× in meno).
 // ⚠️ SE AGGIUNGI UNA MIGRAZIONE (nuova colonna/tabella): INCREMENTA SCHEMA_VERSION,
 // altrimenti in produzione la tua migrazione NON verrà mai eseguita.
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 async function schemaUpToDate() {
   try {
@@ -302,6 +311,7 @@ const PG_SCHEMA_DDL = `
     ALTER TABLE planned_routes ADD COLUMN IF NOT EXISTS source TEXT DEFAULT NULL;
     ALTER TABLE planned_routes ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT NULL;
     ALTER TABLE planned_routes ADD COLUMN IF NOT EXISTS folder_id INTEGER;
+    ALTER TABLE planned_routes ADD COLUMN IF NOT EXISTS done_json TEXT DEFAULT NULL;
     ALTER TABLE addresses ADD COLUMN IF NOT EXISTS phone TEXT DEFAULT '';
     ALTER TABLE addresses ADD COLUMN IF NOT EXISTS email TEXT DEFAULT '';
     ALTER TABLE addresses ADD COLUMN IF NOT EXISTS phone2 TEXT DEFAULT '';
@@ -690,6 +700,9 @@ async function migrateAuth() {
   if (!routeCols.includes("folder_id")) {
     try { await runSql("ALTER TABLE planned_routes ADD COLUMN folder_id INTEGER;"); } catch (e) { if (!isAlreadyExistsError(e)) console.warn(e.message); }
   }
+  if (!routeCols.includes("done_json")) {
+    try { await runSql("ALTER TABLE planned_routes ADD COLUMN done_json TEXT DEFAULT NULL;"); } catch (e) { if (!isAlreadyExistsError(e)) console.warn(e.message); }
+  }
   await initFoldersTable();
   await initSharedRoutesTable();
   await initMultiDayPlansTable();
@@ -951,16 +964,29 @@ export async function updateRouteNotes(id, notes, userId = null) {
   await runSql(`UPDATE planned_routes SET notes = ${sqlValue(notes || "")} WHERE id = ${sqlValue(Number(id))}${userFilter};`);
 }
 
+// `changes`: chiave della tappa → ora in cui è stata fatta, "" per rimetterla da fare. Si uniscono a quelle
+// già segnate, così un altro telefono non le perde. Risponde null se il giro non c'è.
+export async function markStopsDone(id, changes, userId = null) {
+  const where = `WHERE id = ${sqlValue(Number(id))}${userId != null ? ` AND user_id = ${sqlValue(Number(userId))}` : ""}`;
+  const [row] = await runSql(`SELECT scheduled_date, done_json FROM planned_routes ${where};`, true);
+  if (!row) return null;
+  const stops = { ...doneStopsOf(row) };
+  for (const [key, at] of Object.entries(changes)) if (at) stops[key] = at; else delete stops[key];
+  await runSql(`UPDATE planned_routes SET done_json = ${sqlValue(JSON.stringify({ day: row.scheduled_date || "", stops }))} ${where};`);
+  return stops;
+}
+
 export async function countRoutesByDate(date, userId = null) {
   const userFilter = userId != null ? ` AND user_id = ${sqlValue(Number(userId))}` : "";
   const rows = await runSql(`SELECT COUNT(*) as n FROM planned_routes WHERE scheduled_date = ${sqlValue(date)}${userFilter};`, true);
   return Number(rows[0]?.n ?? rows[0]?.count ?? 0);
 }
 
+// `full`: true → ogni giro col payload completo; una data → solo i giri di quel giorno (la schermata "Oggi").
+// Sempre dalla STESSA query, niente N+1.
 export async function listRoutes(userId = null, full = false) {
   const userFilter = userId != null ? `WHERE user_id = ${sqlValue(Number(userId))}` : "";
-  // full=true → mappa con rowToRoute (include il payload completo) dalla STESSA query, niente N+1
-  const map = full ? rowToRoute : rowToRouteSummary;
+  const map = row => (full === true || (full && row.scheduled_date === full) ? rowToRoute : rowToRouteSummary)(row);
   if (dbMode === "postgres") {
     const rows = await runSql(`SELECT * FROM planned_routes ${userFilter} ORDER BY COALESCE(NULLIF(scheduled_date, ''), created_at::date::text) DESC, id DESC;`, true);
     return rows.map(map);

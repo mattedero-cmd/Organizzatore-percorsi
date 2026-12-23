@@ -16,6 +16,7 @@ import {
   getRoute,
   updateRoutePayload,
   updateRouteNotes,
+  markStopsDone,
   renameRoute,
   routeNameExists,
   deleteRoute,
@@ -1000,8 +1001,10 @@ async function handleApi(request, response) {
     }
 
     if (method === "GET" && url.pathname === "/api/routes") {
-      // ?full=1 → include il payload completo (rows/weather/finalLeg) per la cache offline
-      const full = url.searchParams.get("full") === "1";
+      // ?full=1 → include il payload completo (rows/weather/finalLeg) per la cache offline;
+      // ?day=2026-12-28 → solo per i giri di quel giorno, che la schermata "Oggi" mostra subito
+      const day = url.searchParams.get("day") || "";
+      const full = url.searchParams.get("full") === "1" || (/^\d{4}-\d\d-\d\d$/.test(day) && day);
       return sendJson(response, 200, await listRoutes(userId, full));
     }
 
@@ -1028,6 +1031,18 @@ async function handleApi(request, response) {
       if (!existing) return sendJson(response, 404, { error: "Not found" });
       await updateRoutePayload(routeId, body, userId);
       return sendJson(response, 200, { ok: true });
+    }
+
+    // Tappe fatte: { stops: { chiave: "09:41" } }, "" per rimetterne una da fare
+    const doneMatch = url.pathname.match(/^\/api\/routes\/(\d+)\/done$/);
+    if (doneMatch && method === "PATCH") {
+      const { stops } = await parseBody(request);
+      const changes = Object.entries(stops && typeof stops === "object" ? stops : {});
+      if (!changes.length || changes.length > 200 || changes.some(([key, at]) => key.length > 100 || !/^(\d\d:\d\d)?$/.test(at))) {
+        return sendJson(response, 400, { error: "Tappe non valide" });
+      }
+      const doneStops = await markStopsDone(doneMatch[1], Object.fromEntries(changes), userId);
+      return doneStops ? sendJson(response, 200, { doneStops }) : sendJson(response, 404, { error: "Giro non trovato" });
     }
 
     const routeMatch = url.pathname.match(/^\/api\/routes\/(\d+)$/);

@@ -1,3 +1,19 @@
+## v5.134 — 2026-12-23
+Nuova schermata "Oggi" (terza delle proposte di interfaccia, approvata dall'utente).
+- **"Oggi"** è la prima scheda e la schermata su cui si apre l'app: la prossima tappa in grande (sede, indirizzo, arrivo previsto, strada, lavoro, meteo, avvisi, note) con "Naviga", "Chiama", "WhatsApp" e "Fatto"; sotto, il resto della giornata.
+- **"Fatto"** passa alla tappa dopo, con "Annulla". Vale subito anche senza rete: i segni restano sul telefono e partono da soli appena il server risponde, anche dopo aver chiuso l'app. Un doppio tocco non segna due tappe.
+- **Pranzo e soste** compaiono sopra la prossima tappa finché è ora di farli, con "Naviga" se hanno un posto.
+- **Più giri nello stesso giorno**: "Cambia" passa dall'uno all'altro e l'app ricorda quale si sta usando.
+- **Giro finito o nessun giro oggi**: si vedono i prossimi, con giorno, orario di partenza, tappe e chilometri.
+- **Scheda "Risultato" eliminata**: il giro si apre dentro la scheda da cui lo si tocca (Oggi, Salvati, Archivio) e resta lì con le sue modifiche in attesa; la freccia in alto, o ritoccare la scheda, torna indietro. Il piano di più giorni si apre dentro "Percorso" e si riprende con "Riapri" (prima aprire un giro lo faceva perdere).
+- **Giro completo**: le tappe fatte si riconoscono ("Fatta alle 09:41"); da lì se ne può segnare una fuori ordine o rimetterla da fare.
+- **Ricalcolo a giornata iniziata**: le tappe già fatte restano in testa nell'ordine in cui sono, si sistemano solo le altre.
+- **Meteo di oggi** aggiornato durante la giornata (ogni mezz'ora, con l'app aperta).
+- **App lasciata aperta**: il giorno dopo mostra il giro nuovo, non quello di ieri.
+- **Elenchi**: una risposta del server arrivata in ritardo non riporta più indietro l'elenco; un giro ricalcolato si vede subito aggiornato fra i salvati.
+- **Scritte rosse** degli avvisi e scritta piccola in alto con contrasto di almeno 4,5:1 in tutti i 14 temi; pulsante del menu da 44 px.
+- **Database**: colonna `planned_routes.done_json` (schema 4), `PATCH /api/routes/:id/done`, `GET /api/routes?day=`.
+
 ## v5.133 — 2026-12-23
 Nuova schermata del giro calcolato (seconda delle proposte di interfaccia, approvata dall'utente).
 - **Linea del tempo**: partenza, strada, tappe, pranzo, soste e rientro in ordine, ognuno con il suo orario; prima ogni tappa era una scheda alta e la giornata non si vedeva insieme. In alto giorno, orari, tappe e chilometri, con "indietro" e "condividi".

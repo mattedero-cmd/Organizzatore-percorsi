@@ -2154,6 +2154,7 @@ tbody tr:last-child td {
   --ui-day:       var(--accent-bg);          /* giorno scelto */
   --ui-day-line:  var(--accent);
   --ui-alert:     var(--warning);            /* avvisi da non perdere */
+  --ui-bad:       var(--danger);             /* problemi: sede chiusa, arrivo fuori orario */
   --tabs-h:       0px;
 }
 .ui-has-bar { --bar-h: 124px; } /* spazio che occupa .ui-bar, quando c'è */
@@ -2178,6 +2179,7 @@ html[data-theme$="giorno"] {
 @supports (color: color-mix(in srgb, red, blue)) {
   :root {
     --ui-alert: color-mix(in srgb, var(--warning) 80%, var(--text));
+    --ui-bad:   color-mix(in srgb, var(--danger) 72%, var(--text));
     --ui-sub:  color-mix(in srgb, var(--text) 54%, var(--muted));
     --ui-fill: color-mix(in srgb, var(--accent) 16%, transparent);
     --ui-page: color-mix(in srgb, var(--bg) 94%, #fff);
@@ -2215,7 +2217,7 @@ html[data-theme$="giorno"] {
 .ui-hint, .ui-none { font-size: 13.5px; line-height: 1.4; color: var(--ui-sub); }
 .ui-none { padding: 14px; }
 .ui-empty { padding: 24px 16px; text-align: center; color: var(--ui-sub); }
-.ui-warn { color: var(--danger); font-weight: 650; }
+.ui-warn { color: var(--ui-bad); font-weight: 650; }
 .ui-card {
   overflow: hidden;
   border: 1px solid var(--line);
@@ -2514,14 +2516,16 @@ body.ui-searching:not(.auth-only) .toast.show, body.ui-sheet-open:not(.auth-only
 /* ── Giro calcolato ────────────────────────────────────────────────────────── */
 /* Testata: il giorno in grande e sotto orari, tappe e chilometri; ai lati "indietro" e "condividi" */
 .topbar .ui-ico { color: var(--ui-strong); cursor: pointer; }
-.giro-open .topbar { align-items: center; gap: 10px; padding-top: calc(env(safe-area-inset-top, 0px) + 13px); padding-bottom: 13px; }
-.giro-open .topbar-title { flex: 1; display: flex; flex-direction: column-reverse; }
+.has-back .topbar { align-items: center; gap: 10px; padding-top: calc(env(safe-area-inset-top, 0px) + 13px); padding-bottom: 13px; }
+.has-back .topbar-title { flex: 1; }
+.giro-open .topbar-title { display: flex; flex-direction: column-reverse; }
 .giro-open .topbar h1 { font-size: clamp(16px, 5vw, 20px); font-weight: 750; }
 body.giro-open .topbar .eyebrow { margin: 1px 0 0; font-size: clamp(12px, 3.4vw, 13px); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; text-transform: none; color: var(--ui-sub); opacity: 1; }
-.giro-open #map-status { display: none; }
-.giro-open .menu-btn { min-width: 44px; min-height: 44px; }
+:is(.has-back, [data-tab="today"]) #map-status { display: none; }
+html:not([data-brand2]) :is([data-tab="today"], [data-tab="route"], [data-tab="multiday"]) :is(.eyebrow, .status) { color: var(--ui-strong); opacity: 1; }
+.topbar .menu-btn { min-width: 44px; min-height: 44px; margin: -5px 0; } /* il margine tiene l'altezza della testata */
 @media (max-width: 599px) {
-  .giro-open .topbar { padding-left: 12px; padding-right: 12px; }
+  .has-back .topbar { padding-left: 12px; padding-right: 12px; }
   .giro-open .menu-btn { display: none; }
 }
 
@@ -2540,15 +2544,19 @@ body.giro-open .topbar .eyebrow { margin: 1px 0 0; font-size: clamp(12px, 3.4vw,
 .giro-leg svg { flex: none; }
 .giro-stop, .giro-pause { margin-top: 8px; }
 .giro-leg + .giro-stop, .giro-leg + .giro-pause { margin-top: 0; }
+.giro-stop { scroll-margin-top: calc(84px + env(safe-area-inset-top, 0px)); }
 .giro-stop + .giro-end, .giro-pause + .giro-end { margin-top: 10px; }
 .giro-face, .giro-pause { display: flex; align-items: center; }
 .giro-face .ui-row { align-items: flex-start; }
 .giro-face .ui-row-text b { font-size: 15.5px; font-weight: 700; }
 .giro-face .ui-row-text > span { display: block; font-size: 14px; }
 .ui .giro-warn { color: var(--ui-alert); font-weight: 650; }
-.ui small.ui-warn { color: var(--danger); }
+.ui small.ui-warn { color: var(--ui-bad); }
 button.giro-note { min-height: 44px; }
-.ui .giro-edited { color: var(--ui-strong); font-weight: 650; }
+.ui .giro-edited, .ui .giro-done { color: var(--ui-strong); font-weight: 650; }
+.giro-done svg { vertical-align: -2px; }
+.giro-stop.done b { color: var(--ui-sub); }
+.giro-more .ui-link { align-self: center; }
 .ui .giro-nav { flex: none; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; margin-right: 10px; border: 1px solid var(--ui-main-line); border-radius: 12px; background: var(--ui-main); color: var(--ui-main-text); }
 .giro-pause { border: 1px dashed var(--line-strong); border-radius: 12px; }
 .giro-pause .ui-row { min-height: 58px; }
@@ -2605,6 +2613,33 @@ button.giro-note { min-height: 44px; }
   .giro-acts .ui-btn svg { display: none; }
   .giro-top .ui-btn { padding: 0 10px; font-size: 13.5px; }
 }
+
+/* ── Oggi ──────────────────────────────────────────────────────────────────── */
+.oggi-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.oggi-top { display: flex; justify-content: space-between; gap: 12px; }
+.oggi-face { width: 100%; display: grid; grid-template-columns: 1fr auto; column-gap: 12px; padding: 0; border: 0; background: none; line-height: 1.4; text-align: left; }
+.oggi-what { min-width: 0; overflow-wrap: anywhere; }
+.oggi-more { grid-column: 1 / -1; }
+.oggi-what > * { display: block; }
+.oggi-what b { margin-bottom: 4px; font-size: clamp(20px, 6vw, 23px); font-weight: 750; line-height: 1.2; letter-spacing: -0.02em; }
+.oggi-what small { font-size: 14px; }
+.oggi-what small:not([class]) { color: var(--ui-sub); }
+.oggi-time { text-align: right; }
+.oggi-time b { display: block; margin-bottom: 4px; color: var(--ui-strong); font-size: clamp(24px, 7.2vw, 28px); font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.oggi-time small { font-size: 13px; color: var(--ui-sub); }
+.ui .oggi-nav { min-height: 56px; font-size: 18px; }
+.oggi > .giro-pause { margin: 0; }
+/* Dopo: ora, nome e luogo su una riga */
+.oggi-row { width: 100%; min-height: 46px; display: flex; align-items: baseline; gap: 12px; padding: 12px 14px; border: 0; background: none; text-align: left; }
+.oggi-row + .oggi-row { border-top: 1px solid var(--line); }
+.oggi-row b { flex: 1; min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.oggi-row small { max-width: 45%; font-size: 13.5px; text-align: right; color: var(--ui-sub); overflow-wrap: anywhere; }
+.oggi-home { margin: -6px 0; }
+.oggi-home .ui-row { align-items: center; padding: 0; }
+.oggi-home .giro-nav { margin-right: 0; }
+.oggi-day { flex: none; width: 42px; text-align: center; }
+.oggi-day small { display: block; font-size: 12.5px; font-weight: 650; line-height: 1.2; color: var(--ui-sub); }
+.oggi-day b { display: block; font-size: 22px; font-weight: 800; line-height: 1.05; color: var(--ui-strong); }
 
 /* ── Hamburger menu button ── */
 .menu-btn {

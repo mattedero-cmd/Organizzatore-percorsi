@@ -60,7 +60,7 @@ Se dimentichi questo passaggio, gli utenti continuano a vedere la versione vecch
 - L'app ha uno stile coerente e minimalista. **Non introdurre** card con titolo in grande, sfondi pesanti o badge decorativi non presenti altrove nell'app.
 - I componenti nuovi devono sembrare nativi all'app: stessi colori CSS var, stesso border-radius, stessa densità visiva.
 - L'utente nota subito quando qualcosa "non è in linea col resto" — prima di aggiungere un nuovo componente, guarda come sono fatti quelli simili già esistenti.
-- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). **"Nuovo giro" (v5.132) e "Giro calcolato" (v5.133) approvate e realizzate**. Le altre (Oggi → Salvati e Archivio, nomi nuovi delle schede in basso, testi più scuri in tutta l'app) NON sono approvate: non realizzarle senza il suo sì, una alla volta.
+- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). **"Nuovo giro" (v5.132), "Giro calcolato" (v5.133) e "Oggi" (v5.134) approvate e realizzate**. Le altre (Salvati e Archivio, nomi nuovi delle schede in basso, testi più scuri in tutta l'app) NON sono approvate: non realizzarle senza il suo sì, una alla volta.
 - Niente emoji nell'UI (se non già presenti) — usare icone SVG inline tramite la funzione `_svg()` e l'oggetto `I` già definiti in `app.js`.
 
 ---
@@ -170,7 +170,7 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
   (ogni `/api/auth/me` estende la sessione).
 - **Limite accessi (v5.129)**: conta solo i tentativi FALLITI, per indirizzo+utente (`clientIp`
   legge `X-Forwarded-For`: `socket.remoteAddress` su Vercel è il proxy, uguale per tutti).
-- **Ripresa dell'app** (`onAppResume`, da `visibilitychange`/`pageshow`): riallinea la data proposta e
+- **Ripresa dell'app** (`onAppResume`, da `visibilitychange`/`pageshow`): riallinea la data proposta, "Oggi" e
   gli elenchi e controlla se c'è una versione nuova. Il service worker nuovo fa comparire l'avviso
   `showUpdateNotice` (mai ricaricare da soli: si perderebbe il percorso che si sta scrivendo).
 
@@ -215,6 +215,19 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - Una tappa divisa (mattina/pomeriggio) ha i comandi solo nella prima parte, con lo stesso numero.
 - Testi dei pannelli: il titolo è `sticky` (`.ui-sheet-head`), X e "Ricalcola" sempre visibili.
 
+### Schede e schermate (v5.134)
+- Schede in basso: `today`, `route`, `saved`, `archive`. **La scheda "Risultato" non esiste più**: `result` (il giro) e `multiday` (il piano di più giorni) sono schermate aperte DENTRO una scheda. `state.giroTab` dice in quale è aperto il giro, `state.planOpen` se il piano è aperto in "Percorso".
+- `setActiveTab(x)` mostra una schermata; `openTab(scheda)` è il tocco sulla barra (riprende ciò che era aperto lì, un secondo tocco torna all'inizio); `goBack()` è la freccia in alto. Per aprire un giro: `showRouteResult(route, { sameRoute, tab, stop })` o `openSavedRoute(id)`; per il piano: `showMultiDayPlan(res)`.
+- Lo stesso giro con modifiche in attesa si riapre com'era (`reopenGiro`), senza rileggerlo dal server.
+
+### Schermata "Oggi" (v5.134)
+- Blocchi `── tappe fatte ──` e `── render: oggi ──` di `app.js`; stili `oggi-*`. `refreshToday()` ridisegna solo se l'HTML è cambiato (passa anche ogni minuto: alcune scritte dipendono dall'ora).
+- I dati arrivano con l'elenco: `GET /api/routes?day=AAAA-MM-GG` dà il giro INTERO (`payload`) solo per quel giorno, gli altri in breve. `state.routesDay` = giorno in cui l'elenco è arrivato: "Oggi non hai giri" si dice solo se è di oggi, altrimenti si carica o si offre "Riprova".
+- `keepInList(route)`: ogni giro letto o ricalcolato aggiorna subito la sua voce in `state.savedRoutes`. `refreshList` scarta le risposte arrivate in ritardo.
+- **"Fatto"**: `setStopDone` → `_marks` (in memoria e in `localStorage.pl_done`) → `sendMarks()` → `PATCH /api/routes/:id/done`. I segni restano sul telefono finché il server non conferma; `doneOf(id)` unisce server e telefono. Non è una modalità offline: è solo una coda di segni.
+- Sul server stanno in `planned_routes.done_json` (`{ day, stops }`), fuori dal payload: un ricalcolo non li tocca, cambiare data li azzera. Nel ricalcolo dello stesso giorno viaggiano come `doneStopUids`: `planRoute` tiene ferme in testa le tappe già fatte.
+- Con più giri oggi: `todayEntry()` sceglie quello guardato, poi quello scelto (`pl_today`), poi il più recente da finire.
+
 ### Ordine handler click sulle card salvate (CRITICO)
 I click sulle saved-card vengono gestiti in questo ordine preciso in `renderSaved()`:
 1. `[data-share-route]`
@@ -258,6 +271,7 @@ Non usare `stopPropagation()` sui container dei pulsanti — rompe tutto. È pre
 
 | Bug | Fix applicato |
 |-----|---------------|
+| Prove con l'orologio finto: "Fatto" sembra non rispondere (v5.134) | Non è un difetto: `setStopDone` ignora un secondo "Fatto" entro 700 ms (doppio tocco). Nelle prove far avanzare l'orologio |
 | Utenti loggati fuori su iOS bfcache | `pageshow` + `visibilitychange` → `onAppResume` in `app.js` |
 | Cookie bloccato su iOS PWA | `SameSite=Lax` (era `Strict`) |
 | Pulsanti saved-card non funzionavano | Rimosso `stopPropagation()` dal container, handler nell'ordine corretto |

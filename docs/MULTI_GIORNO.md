@@ -408,6 +408,11 @@ come dicevano i verificatori: sul giro reale **non risolve**. Non è stata integ
   (più giorni)" nel form (`renderMultiDayPlansList`) con **Ricalcola** (`recalcSavedMultiDay`: POST
   `/api/plan-multiday` con data odierna → vista giornate) ed elimina. `refreshMultiDayPlans` al boot.
 - `state.mdStops` = tappe originali del giro corrente (settate in `planMultiDayAction` e `recalcSavedMultiDay`).
+- **Dove si vede il piano (v5.134)**: la scheda "Risultato" non c'è più. Il piano è la schermata `multiday`, aperta
+  DENTRO la scheda "Percorso" (`showMultiDayPlan(res)`, `state.planOpen`). La freccia in alto o ritoccare "Percorso"
+  tornano al modulo, dove la riga "Piano su N giorni… Riapri" (`openPlanHtml`, `#md-reopen`) lo riapre con gli
+  spostamenti fatti a mano. Aprire un giro singolo non lo butta più via. Vive in memoria: chiudendo l'app resta
+  solo se si è usato "Salva giro".
 
 ## Correzioni alla verifica oraria (queste sono buone, tenerle)
 - `dayHoursFeasible` simula l'ordine far-first reale; la **1ª tappa inizia all'apertura** (riproduce il
@@ -440,7 +445,7 @@ Correzioni nate sul giro singolo; `planRoute` e le finestre orarie sono in comun
   pressione prolungata 350ms (slop 10px → se il dito si muove prima vince lo scroll; `touchmove`
   non-passivo con preventDefault solo a drag armato). `user-select:none` sulle righe (la selezione
   del testo vinceva sul drag), maniglia con hit-area ~44px per il drag touch immediato.
-- **"Crea i giri"** (`mdCreateRoutes`, pulsante nella vista risultato quando le giornate sono
+- **"Crea i giri"** (`mdCreateRoutes`, pulsante nel piano quando le giornate sono
   calcolate): per ogni giornata POST `/api/routes` col piano reale (nome "Giorno N — data",
   scheduledDate della giornata) + `PUT /api/routes/:id/folder` verso una cartella creata al volo
   (`POST /api/folders`, nome scelto dall'utente, default "Più giorni <data>"). Alla fine si apre

@@ -782,7 +782,10 @@ const _savedTheme = (function(){ try { return JSON.parse(localStorage.getItem("p
 
 const state = {
   user: null,
-  activeTab: "route",
+  activeTab: "today",     // schermata a video: una scheda in basso, o "result" / "multiday" aperti dentro una scheda
+  giroTab: null,          // scheda in cui è aperto il giro (null = chiuso)
+  planOpen: false,        // il piano di più giorni è aperto dentro "Percorso"
+  todayId: null,          // giro mostrato in "Oggi"
   menuOpen: false, menuSection: null,
   theme: "day",
   themeMode: _savedTheme.mode || "auto",
@@ -797,6 +800,8 @@ const state = {
   allAddresses: [],
   archiveLoaded: false, // false = i contatti non sono ancora arrivati dal server: "archivio vuoto" non si può dire
   savedRoutes: [],
+  routesDay: "",          // giorno in cui l'elenco è arrivato: "oggi non hai giri" si dice solo se è di oggi
+  routesFailed: false,    // l'ultima richiesta dell'elenco non è riuscita
   folders: [],            // [{ id, name, createdAt }] — sincronizzate via /api/folders
   savedFolderId: null,    // cartella aperta nella vista "salvati" (null = radice)
   savedSearch: { name: "", dateFrom: "", dateTo: "", stop: "", shared: "all" },
@@ -985,16 +990,24 @@ function applyTheme() {
   } catch {}
 }
 
-// Intestazione: di solito il nickname scelto in Account, con il saluto o le tappe di oggi. Mentre si prepara
-// un giro il titolo dice dove si è; con un giro aperto ci sono il giorno, gli orari e i chilometri.
+// Intestazione: di solito il nickname scelto in Account, con il saluto o le tappe di oggi. In "Oggi" c'è la data,
+// mentre si prepara un giro il titolo dice dove si è; con un giro aperto ci sono il giorno, gli orari e i chilometri.
 function updateGreeting() {
   const eyebrow = document.querySelector(".topbar .eyebrow");
   const h1 = document.querySelector(".topbar h1");
   if (!eyebrow || !h1) return;
-  const giro = state.activeTab === "result" && !state.resultMultiDay && state.result ? normalizeSavedRoute(state.result) : null;
+  const view = state.activeTab, plan = view === "multiday", giro = view === "result" ? normalizeSavedRoute(state.result) : null;
+  const back = document.getElementById("route-back");
   document.body.classList.toggle("giro-open", Boolean(giro));
-  document.getElementById("route-back").hidden = !giro;
+  document.body.classList.toggle("has-back", Boolean(giro || plan));
+  back.hidden = !giro && !plan;
+  back.setAttribute("aria-label", { today: "Torna a Oggi", archive: "Torna all'archivio", route: "Torna al nuovo giro" }[barTab(view)] || "Torna ai giri salvati");
   document.getElementById("route-share").hidden = !giro?.id;
+  if (plan || view === "today") {
+    eyebrow.textContent = plan ? "Nuovo giro" : "Oggi";
+    h1.textContent = plan ? "Più giorni" : dateTitle(toISODate());
+    return;
+  }
   if (giro) {
     const { rows, summary, finalLeg } = giro, stops = new Set((rows.length ? rows : giro.plannedStops || []).filter(r => !r.type).map(stopKeyOf)).size;
     h1.textContent = dateTitle(giro.scheduledDate) || giro.name || "Giro";
@@ -1009,7 +1022,7 @@ function updateGreeting() {
     : stops ? `${stops} ${stops === 1 ? "tappa" : "tappe"} oggi —`
     : h < 5 ? "Meglio dormire.." : h < 6 ? "Di buon'ora oggi," : h < 12 ? "Buongiorno," : h < 14 ? "Buon pranzo,"
     : h < 18 ? "Buon pomeriggio," : h < 22 ? "Buonasera," : "Lavori a quest'ora?";
-  const name = nick || "Percorsi lavoro", making = state.activeTab === "route";
+  const name = nick || "Percorsi lavoro", making = view === "route";
   eyebrow.textContent = !making ? hello : nick ? `${hello} ${nick}` : name;
   h1.textContent = making ? "Nuovo giro" : name;
 }
@@ -1037,6 +1050,18 @@ const _tabScroll = {};
 const getScroll = () => app.scrollTop || window.scrollY || 0;
 function setScroll(y) { app.scrollTop = y; window.scrollTo(0, y); }
 
+// Dentro una scheda si può aprire altro: il giro (da "Oggi", "Salvati" o "Archivio") e il piano di più giorni
+// (da "Percorso"). Cambiando scheda resta aperto dov'era, con le sue modifiche in sospeso; ritoccando la
+// scheda, o con la freccia in alto, si torna alla sua prima schermata.
+const barTab = view => view === "result" ? state.giroTab : view === "multiday" ? "route" : view;
+const viewIn = tab => tab === state.giroTab ? "result" : tab === "route" && state.planOpen ? "multiday" : tab;
+const openTab = tab => setActiveTab(tab === barTab(state.activeTab) ? tab : viewIn(tab));
+const goBack = () => setActiveTab(barTab(state.activeTab));
+function closeInside(tab) {
+  if (tab === "route") state.planOpen = false;
+  else if (tab === state.giroTab) state.giroTab = null;
+}
+
 function setActiveTab(tab) {
   const changed = state.activeTab !== tab;
   setRouteSearch(false); // anche ritoccando "Percorso" mentre si cerca: si torna al modulo
@@ -1046,12 +1071,17 @@ function setActiveTab(tab) {
     _tabScroll[state.activeTab] = getScroll();
   }
   state.activeTab = tab;
-  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  closeInside(tab);
+  document.querySelectorAll(".tab").forEach(b => {
+    const on = b.dataset.tab === barTab(tab);
+    b.classList.toggle("active", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
   if (tab === "route") refreshFormDay();
   updateGreeting();
   render();
-  // Il risultato si legge dall'inizio; negli altri elenchi si torna dove si era.
-  if (changed) setScroll(tab === "result" ? 0 : (_tabScroll[tab] || 0));
+  // Negli elenchi e nel giro si torna dove si era; "Oggi" comincia sempre dalla prossima tappa.
+  if (changed) setScroll(tab === "today" ? 0 : (_tabScroll[tab] || 0));
   if (tab === "archive") {
     // Lo storico visite usa i giri salvati: si aggiornano dietro le quinte, senza far aspettare
     // l'apertura della scheda (con rete lenta il tocco su "Archivio" sembrava non funzionare).
@@ -1677,6 +1707,19 @@ function renderMenuGuide() {
     ${menuHeader("Guida", true)}
     <div class="bsheet-section-body">
 
+      ${sec('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/>',
+        "Oggi: il giro mentre lavori", `
+        <ul>
+          <li>L'app si apre su <b>Oggi</b>: in grande la prossima tappa, con arrivo previsto, strada, lavoro, meteo e note; sotto, quello che viene dopo.</li>
+          <li><b>Naviga</b> apre il navigatore; <b>Chiama</b> e <b>WhatsApp</b> usano il telefono della tappa.</li>
+          <li>Finito il lavoro tocca <b>Fatto</b>: compare la tappa successiva. Se l'hai toccato per sbaglio c'è <b>Annulla</b>. Se in quel momento manca la rete non importa: l'app lo registra quando torna.</li>
+          <li>Tocca la tappa o <b>Apri il giro completo</b> per vedere e modificare tutta la giornata; la freccia in alto riporta a Oggi.</li>
+          <li>Hai fatto una tappa prima delle altre? Aprila nel giro completo e tocca <b>Segna come fatta</b>. Da lì la puoi anche rimettere da fare.</li>
+          <li>Se ricalcoli a giornata iniziata, le tappe già fatte restano al loro posto e si riordinano solo le altre.</li>
+          <li>Con più giri nello stesso giorno, <b>Cambia</b> passa dall'uno all'altro.</li>
+        </ul>
+      `)}
+
       ${sec('<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
         "Creare un giro", `
         <ol>
@@ -1686,7 +1729,7 @@ function renderMenuGuide() {
           <li>Se non lo trovi, <b>Inseriscilo a mano</b>. In archivio va solo ciò che scegli tu di salvare.</li>
           <li><b>Tocca una tappa</b> per cambiare durata del lavoro, orario (appuntamento o fascia) e note, per farla per prima, per andarci anche se è chiuso o per toglierla.</li>
           <li>Premi <b>Calcola il giro</b>: l'app trova l'ordine migliore rispettando orari, soste e pranzo, e lo salva.</li>
-          <li>Se le tappe sono troppe per una giornata, premi <b>Dividi su più giorni</b>.</li>
+          <li>Se le tappe sono troppe per una giornata, premi <b>Dividi su più giorni</b>. Se esci dal piano lo ritrovi in <b>Percorso</b> con <b>Riapri</b>, finché non chiudi l'app; per tenerlo usa <b>Salva giro</b>.</li>
         </ol>
       `)}
 
@@ -1694,7 +1737,7 @@ function renderMenuGuide() {
         "Giri salvati", `
         <ul>
           <li>Mostra tutti i giri in ordine cronologico.</li>
-          <li><b>Tocca la card</b> del giro per aprirlo.</li>
+          <li><b>Tocca la card</b> del giro per aprirlo. Per tornare all'elenco usa la freccia in alto o tocca di nuovo <b>Salvati</b>.</li>
           <li><b>Tocca il nome</b> del giro per rinominarlo.</li>
           <li>I pulsanti <b>Condividi</b>, <b>Duplica</b> ed <b>Elimina</b> sono visibili sulla card.</li>
           <li>I giri con bordo viola e badge <b>Condiviso da [nome]</b> sono stati ricevuti da un'altra persona tramite link di condivisione.</li>
@@ -1708,7 +1751,7 @@ function renderMenuGuide() {
           <li>In alto trovi giorno, orari, tappe e chilometri; sotto la giornata in ordine: partenza, strada, tappe, pause e rientro.</li>
           <li>La <b>freccia</b> accanto a una tappa apre il navigatore: Google Maps, Apple Maps o Waze (si sceglie in Impostazioni).</li>
           <li><b>Tocca una tappa</b> per indirizzo, meteo all'arrivo, orari della sede, note, telefoni ed email, con <b>Chiama</b>, <b>WhatsApp</b> e <b>Modifica</b>.</li>
-          <li>Gli avvisi sono scritti sotto la tappa: in <span style="color:var(--danger);font-weight:700">rosso</span> i problemi (sede chiusa, arrivo fuori orario), in <span style="color:var(--ui-alert);font-weight:700">ambra</span> ciò che è meglio sapere (attese, anticipi).</li>
+          <li>Gli avvisi sono scritti sotto la tappa: in <span style="color:var(--ui-bad);font-weight:700">rosso</span> i problemi (sede chiusa, arrivo fuori orario), in <span style="color:var(--ui-alert);font-weight:700">ambra</span> ciò che è meglio sapere (attese, anticipi).</li>
           <li><b>Mappa</b> mostra il percorso e lo apre tutto intero nel navigatore.</li>
         </ul>
       `)}
@@ -1836,7 +1879,7 @@ function renderMenuInfo() {
         <img src="/icons/icon-192.svg" alt="" style="width:44px;height:44px;border-radius:12px;flex-shrink:0;">
         <div>
           <p style="font-weight:700;font-size:1rem;margin:0;">Percorsi lavoro</p>
-          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.133 &mdash; dicembre 2026</p>
+          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.134 &mdash; dicembre 2026</p>
         </div>
       </div>
 
@@ -1845,6 +1888,16 @@ function renderMenuInfo() {
       <p style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Integrazioni</p>
       <ul class="info-list info-list-icons">
         <li>${state.mapApiConfigured ? _svg('<polyline points="20 6 9 17 4 12"/>', 14) + " Google Maps attivo — percorsi reali e ottimizzazione avanzata" : _svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 14) + " Google Maps non configurato — stime distanze locali"}</li>
+      </ul>
+
+      <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.134 — la schermata "Oggi"</p>
+      <ul class="info-list">
+        <li><b>L'app si apre sulla giornata di oggi</b>: in grande la prossima tappa, con Naviga, Chiama, WhatsApp e Fatto; sotto, quello che viene dopo.</li>
+        <li><b>Fatto</b> passa alla tappa successiva, anche quando manca la rete. Se lo tocchi per sbaglio c'è <b>Annulla</b>.</li>
+        <li><b>"Oggi" prende il posto di "Risultato"</b>: un giro si apre dentro la scheda da cui lo tocchi e la freccia in alto torna indietro. Il piano di più giorni si apre dentro Percorso.</li>
+        <li><b>Ricalcolare a giornata iniziata</b>: le tappe già fatte restano al loro posto, si riordinano solo le altre.</li>
+        <li><b>Finito il giro</b>, o se oggi non ne hai, vedi i prossimi.</li>
+        <li><b>Meteo</b>: durante la giornata si aggiorna da solo.</li>
       </ul>
 
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.133 — la nuova schermata del giro calcolato</p>
@@ -2384,8 +2437,15 @@ async function refreshAddresses() {
 
 // Se la rete manca si TENGONO i dati già a schermo: prima un errore li sostituiva con un elenco
 // vuoto e i giri (o i contatti) sembravano spariti. Risponde false se non è riuscito ad aggiornare.
+// Vince sempre la richiesta partita per ultima: una risposta in ritardo riportava indietro l'elenco.
+const _listTurns = {};
 async function refreshList(key, path) {
-  try { state[key] = await api(path); return true; } catch { return false; }
+  const turns = _listTurns[key] ||= { asked: 0, shown: 0 }, turn = ++turns.asked;
+  try {
+    const list = await api(path);
+    if (turn > turns.shown) { state[key] = list; turns.shown = turn; }
+    return true;
+  } catch { return false; }
 }
 
 async function refreshAddressesForRoute() {
@@ -2393,7 +2453,30 @@ async function refreshAddressesForRoute() {
   if (ok) { state.archiveLoaded = true; refreshRouteResults(); }
   return ok;
 }
-const refreshSavedRoutes = () => refreshList("savedRoutes", "/api/routes");
+// L'elenco dei giri è in breve; quelli di oggi arrivano interi, così "Oggi" non deve chiedere altro.
+let _routesLoading = 0; // richieste in corso
+async function refreshSavedRoutes() {
+  const asked = Date.now(), day = toISODate();
+  _routesLoading += 1;
+  const ok = await refreshList("savedRoutes", `/api/routes?day=${day}`);
+  _routesLoading -= 1;
+  state.routesFailed = !ok;
+  if (ok) { state.routesDay = day; dropSentMarks(asked); }
+  return ok;
+}
+// Il giro appena letto o ricalcolato aggiorna subito anche la sua voce nell'elenco: tornando su "Oggi" c'è già
+function keepInList(route) {
+  if (route?.id == null) return;
+  const old = state.savedRoutes.find(r => String(r.id) === String(route.id)), day = route.scheduledDate || "", moved = old && (old.scheduledDate || "") !== day;
+  if (moved) dropMarks(route.id); // altro giorno: le tappe sono di nuovo da fare
+  const entry = {
+    folderId: null, source: route.source || null, startLabel: route.start?.label || "", endLabel: route.end?.label || "", ...old,
+    id: route.id, name: route.name || old?.name || "Giro", notes: route.notes ?? old?.notes ?? "", scheduledDate: day, dayStart: route.summary?.dayStart || "",
+    totalKm: Number(route.summary?.totalKm ?? old?.totalKm ?? 0), plannedStops: route.plannedStops || old?.plannedStops || [],
+    doneStops: moved ? {} : old?.doneStops || {}, payload: day === toISODate() ? route : undefined
+  };
+  state.savedRoutes = old ? state.savedRoutes.map(r => r === old ? entry : r) : [entry, ...state.savedRoutes];
+}
 const refreshMultiDayPlans = () => refreshList("multiDayPlans", "/api/multiday-plans");
 
 async function refreshAllData() {
@@ -2405,6 +2488,7 @@ async function refreshAllData() {
 // Aggiorna i giri senza far aspettare l'utente; se l'elenco è a schermo lo ridisegna.
 function refreshSavedRoutesInBackground() {
   refreshSavedRoutes().then(ok => {
+    refreshToday(); // anche se non è riuscita: lì si legge che il giro non è arrivato
     if (!ok) return;
     updateGreeting();
     if (state.activeTab === "saved") updateSavedList();
@@ -2466,9 +2550,7 @@ async function recalcSavedMultiDay(id) {
     state.mdBaseReq = baseReq;
     state.mdStops = stops.map(s => ({ ...s }));
     state.mdSavedPlanId = plan.id; // ri-salvare aggiorna QUESTO giro, non ne crea un altro
-    state.resultMultiDay = res;
-    initMdEdit(res);
-    setActiveTab("result");
+    showMultiDayPlan(res);
     showToast(`Pianificate ${res.summary?.totalDays || res.days?.length || 0} giornate`);
   } catch (e) {
     showToast(e.message);
@@ -2686,12 +2768,14 @@ function routePoints(result) {
   return points.filter((p, i) => p !== points[i - 1]); // mattina e pomeriggio nella stessa sede
 }
 
-// Prossima tappa del giro: oggi la prima non ancora raggiunta, altrimenti la prima della giornata.
+// Prossima tappa del giro: oggi la prima da fare (se si usa "Fatto", altrimenti secondo l'orario), negli altri
+// giorni la prima della giornata.
 function nextStopRow(result) {
   const stops = (result.rows || []).filter(row => !row.type && row.stopPart !== "afternoon");
   if (result.scheduledDate !== toISODate()) return stops[0];
-  const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
-  return stops.find(row => hhmmToMins(row.serviceEndTime) > nowMin) || stops[stops.length - 1];
+  const done = doneOf(result.id), now = nowMinutes();
+  const todo = Object.keys(done).length ? row => !done[stopKeyOf(row)] : row => hhmmToMins(row.serviceEndTime) > now;
+  return stops.find(todo) || stops[stops.length - 1];
 }
 
 // Google Maps accetta al massimo 9 tappe intermedie per link: i giri più lunghi si aprono a pezzi,
@@ -3727,7 +3811,7 @@ function renderRoute() {
         <div class="ui-search-box" id="route-filter"${n > 8 ? "" : " hidden"}>${I.search(16)}<input id="stop-filter" type="text" placeholder="Filtra le tappe…" aria-label="Filtra le tappe" value="${escapeHtml(state.stopFilter)}" /></div>
         <div class="ui-group" id="route-stops"></div>
       </section>
-      <div class="ui-idle">${renderMultiDayPlansList()}</div>
+      <div class="ui-group ui-idle">${openPlanHtml()}${renderMultiDayPlansList()}</div>
       <div class="ui-bar ui-idle">
         <button type="button" class="ui-btn ui-btn--main" id="plan-route"></button>
         <button type="button" class="ui-link" id="plan-multiday">Dividi su più giorni</button>
@@ -4294,6 +4378,289 @@ function renderArchive() {
     </section>`;
 }
 
+// ── tappe fatte ───────────────────────────────────────────────────────────────
+// "Fatto" vale subito a schermo e va al server dietro le quinte: dai clienti la rete manca spesso. Finché il
+// server non conferma, i segni restano anche sul telefono: chiudendo l'app non si perdono.
+
+const _marks = { routes: {}, sending: false, retry: 0, last: 0 }; // routes: id del giro → { chiave tappa → { at, sent } }
+try {
+  for (const [id, keys] of Object.entries(JSON.parse(localStorage.getItem("pl_done") || "{}"))) {
+    _marks.routes[id] = Object.fromEntries(Object.entries(keys).map(([key, at]) => [key, { at, sent: 0 }]));
+  }
+} catch {}
+
+function keepMarks() {
+  const waiting = Object.entries(_marks.routes).map(([id, marks]) => [id, Object.entries(marks).filter(([, m]) => !m.sent)]).filter(([, list]) => list.length);
+  try {
+    if (waiting.length) localStorage.setItem("pl_done", JSON.stringify(Object.fromEntries(waiting.map(([id, list]) => [id, Object.fromEntries(list.map(([key, m]) => [key, m.at]))]))));
+    else localStorage.removeItem("pl_done");
+  } catch {}
+}
+
+// Tappe fatte di un giro: chiave → ora. Quelle del server più i segni messi qui che non ha ancora restituito.
+function doneOf(id) {
+  const done = { ...state.savedRoutes.find(r => String(r.id) === String(id))?.doneStops };
+  for (const [key, { at }] of Object.entries(_marks.routes[id] || {})) if (at) done[key] = at; else delete done[key];
+  return done;
+}
+
+function dropMarks(id) { delete _marks.routes[id]; keepMarks(); }
+// L'elenco chiesto dopo l'invio li contiene già
+function dropSentMarks(asked) {
+  for (const marks of Object.values(_marks.routes)) for (const key of Object.keys(marks)) if (marks[key].sent && marks[key].sent < asked) delete marks[key];
+}
+
+async function sendMarks() {
+  clearTimeout(_marks.retry);
+  if (_marks.sending || !state.user) return;
+  _marks.sending = true;
+  for (;;) { // un giro alla volta, in ordine
+    const [id, marks] = Object.entries(_marks.routes).find(([, m]) => Object.values(m).some(x => !x.sent)) || [];
+    if (!id) break;
+    const list = Object.entries(marks).filter(([, m]) => !m.sent);
+    try {
+      await api(`/api/routes/${id}/done`, { method: "PATCH", timeoutMs: 15000, body: JSON.stringify({ stops: Object.fromEntries(list.map(([key, m]) => [key, m.at])) }) });
+      for (const [, m] of list) m.sent = Date.now();
+    } catch (err) {
+      if (!(err.status >= 400 && err.status < 500) || [401, 408, 429].includes(err.status)) { _marks.retry = setTimeout(sendMarks, 20000); break; }
+      delete _marks.routes[id]; // giro eliminato: non c'è più niente da segnare
+    }
+    keepMarks();
+  }
+  _marks.sending = false;
+}
+
+const nowMinutes = (d = new Date()) => d.getHours() * 60 + d.getMinutes();
+
+function setStopDone(route, key, on) {
+  if (on && Date.now() - _marks.last < 700) return; // doppio tocco: segnerebbe anche la tappa dopo
+  _marks.last = Date.now();
+  (_marks.routes[route.id] ||= {})[key] = { at: on ? minsToHHMM(nowMinutes()) : "", sent: 0 };
+  keepMarks();
+  sendMarks();
+  refreshGiro();
+  refreshToday();
+  const row = route.rows.find(r => !r.type && stopKeyOf(r) === key);
+  if (on) showActionToast(`Tappa fatta: ${row?.customer || row?.location || ""}`, "Annulla", () => setStopDone(route, key, false));
+}
+
+// ── render: oggi ──────────────────────────────────────────────────────────────
+// Il giro di oggi, una tappa alla volta: in grande la prossima, con i comandi che servono in strada, e sotto
+// quello che viene dopo. Il giro arriva intero insieme all'elenco (`?day=`), quindi si vede subito; il meteo
+// si aggiorna dietro le quinte. "Fatto" passa alla tappa successiva.
+
+const flatRoute = entry => normalizeSavedRoute(_routeRecordToFlat(entry));
+const stopKeys = result => [...new Set(result.rows.filter(r => !r.type).map(stopKeyOf))];
+const todayRoutes = () => state.savedRoutes.filter(r => r.scheduledDate === toISODate());
+function routeFinished(entry) {
+  const keys = entry.payload ? stopKeys(flatRoute(entry)) : [], done = doneOf(entry.id);
+  return keys.length > 0 && keys.every(key => done[key]);
+}
+
+// Con più giri nello stesso giorno: quello che si stava guardando, quello scelto dall'utente, il più recente da finire.
+function todayEntry() {
+  const routes = todayRoutes(), by = id => routes.find(r => String(r.id) === String(id)), open = r => r && !routeFinished(r);
+  let picked = null;
+  try { picked = by(localStorage.getItem("pl_today")); } catch {}
+  const entry = by(state.todayId) || (open(picked) && picked) || routes.find(open) || routes[0] || null;
+  state.todayId = entry?.id ?? null;
+  return entry;
+}
+function pickToday(id) {
+  state.todayId = id;
+  try { localStorage.setItem("pl_today", id); } catch {}
+  refreshToday();
+}
+
+const stopCount = r => new Set((r.plannedStops || []).map((s, i) => stopKeyOf(s) || `${s.addressId ?? i}`)).size;
+// Un giro in una riga: il nome scritto dall'utente o, se gliel'ha dato l'app, le prime tappe. Senza la data, che è già scritta
+function routeLabel(r) {
+  const all = key => [...new Set((r.plannedStops || []).map(s => s[key]).filter(Boolean))], who = all("customer"), where = all("location"), n = stopCount(r);
+  const [, name, again = ""] = (isAutoName(r.name) && /^(.+) — [^—(]+( \(\d+\))?$/.exec(r.name)) || [0, r.name];
+  if (name && ![who[0], where[0], "Percorso"].includes(name)) return name + again;
+  const names = who.length > 1 ? who : where.length > 1 ? where : [who[0] || where[0] || "Giro"];
+  const few = names.length > 2 ? `${names[0]}, ${names[1]} e ${n === 3 ? "un'altra" : `altre ${n - 2}`}` : names.join(" e ");
+  return who.length === 1 && where.length > 1 ? `${who[0]}: ${few}` : few; // più sedi dello stesso cliente
+}
+const routeFacts = r => [/^\d\d:\d\d$/.test(r.dayStart) && `Parti alle ${r.dayStart}`, tappe(stopCount(r)), kmText(Number(r.totalKm || 0))].filter(Boolean).join(" · ");
+
+function nextStopHtml(result, key, done, keys) {
+  const { rows, legs, summary } = result, i = rows.findIndex(r => !r.type && stopKeyOf(r) === key), row = rows[i];
+  let from = i;
+  while (from > 0 && rows[from - 1].type) from--; // le pause fra la tappa prima e questa
+  const jumped = rows.slice(i + 1).some(r => !r.type && done[stopKeyOf(r)]); // fatta prima una tappa più avanti: si arriva da lì, non da dove dice il giro
+  const minutes = legs.slice(from, i + 1).reduce((t, l) => t + l.minutes, 0), km = legs.slice(from, i + 1).reduce((t, l) => t + l.km, 0);
+  const road = jumped ? "" : [minutes && durationShort(minutes), km >= 0.05 && kmText(km)].filter(Boolean).join(", ");
+  const phone = preferredPhone(row), weather = weatherOf(result, row), sky = weatherText(weather, true), now = nowMinutes();
+  // La pausa resta in vista finché è ora di farla, contando anche il ritardo sull'ultima tappa
+  const last = Math.max(0, ...keys.filter(k => done[k]).map(k => hhmmToMins(done[k])));
+  const pauses = rows.slice(from, i).filter(p => now < Math.max(hhmmToMins(p.serviceEndTime), last + Number(p.durationMinutes || 0) + 15));
+  return `
+    ${pauses.map(p => `<div class="giro-pause">
+      <div class="ui-row"><span class="giro-time">${escapeHtml(p.serviceStartTime)}</span><span class="ui-row-text"><b>${pauseName(p)}, ${durationShort(p.durationMinutes)}</b>${pausePlace(p) ? `<small>${escapeHtml(pausePlace(p))}</small>` : ""}</span></div>
+      ${pausePlace(p) ? navIconHtml(p, pausePlace(p)) : ""}
+    </div>`).join("")}
+    <article class="ui-card oggi-card">
+      <div class="oggi-top"><h2 class="ui-lab">Prossima tappa</h2><span class="ui-lab">${keys.filter(k => done[k]).length + 1} di ${keys.length}</span></div>
+      <button type="button" class="oggi-face" data-today-stop="${escapeHtml(key)}">
+        <span class="oggi-what">
+          <b>${escapeHtml(row.customer)}</b>
+          <span>${row.location ? escapeHtml(row.location) : `<i class="archive-missing">sede non indicata</i>`}</span>
+        </span>
+        <span class="oggi-time"><b>${escapeHtml(row.arrivalTime)}</b><small>${hhmmToMins(row.arrivalTime) < now ? "previsto" : "arrivo"}</small></span>
+        <span class="oggi-what oggi-more">
+          <span>${escapeHtml(row.address || row.fullAddress || "")}</span>
+          ${from === 0 && !last ? `<small>Parti alle ${escapeHtml(summary.dayStart)}${road && `: ${road} di strada`}</small>` : road ? `<small>Strada ${road}</small>` : ""}
+          <small>${escapeHtml(workText(result, row))}</small>
+          ${sky ? `<small>Meteo all'arrivo ${escapeHtml(sky)}</small>` : ""}
+          ${stopWarningsHtml(row, weather)}
+          ${row.addressChangedInArchive ? `<small class="giro-warn">Indirizzo cambiato in archivio: gli orari sono da ricalcolare</small>` : ""}
+        </span>
+      </button>
+      ${row.notes ? `<p class="giro-note">${escapeHtml(row.notes)}</p>` : ""}
+      <a class="ui-btn ui-btn--main oggi-nav" href="${stopNavUrl(row, state.navigatorPref)}" target="_blank" rel="noopener">${I.navigate(20)} Naviga</a>
+      <div class="giro-acts">
+        ${callButtonsHtml(phone, key)}
+        <button type="button" class="ui-btn" id="today-done" data-done="${escapeHtml(key)}">${I.check(17)} Fatto</button>
+      </div>
+    </article>
+    ${result.notes ? `<section class="ui-group"><h2 class="ui-lab">Note del giro</h2><p class="giro-note">${escapeHtml(result.notes)}</p></section>` : ""}
+    <section class="ui-group">
+      <h2 class="ui-lab">Dopo</h2>
+      <div class="ui-card">
+        ${rows.slice(i + 1).filter(r => r.type || !done[stopKeyOf(r)]).map(r => {
+          const time = r.type || r.stopPart === "afternoon" ? r.serviceStartTime : r.arrivalTime;
+          const more = r.type ? [pausePlace(r), durationShort(r.durationMinutes)].filter(Boolean).join(", ") : r.stopPart === "afternoon" ? "riprendi il lavoro" : r.location || "sede non indicata";
+          return `<button type="button" class="oggi-row" data-today-stop="${escapeHtml(r.type ? "" : stopKeyOf(r))}"><span class="giro-time">${escapeHtml(time)}</span><b>${r.type ? pauseName(r) : escapeHtml(r.customer)}</b><small>${escapeHtml(more)}</small></button>`;
+        }).join("")}
+        <p class="oggi-row"><span class="giro-time">${escapeHtml(result.finalLeg.arrivalTime)}</span><b>${placeName(result.end)}</b><small>fine giornata</small></p>
+        <button type="button" class="ui-link" id="today-open">Apri il giro completo</button>
+      </div>
+    </section>`;
+}
+
+function finishedHtml(result, keys) {
+  return `
+    <article class="ui-card oggi-card">
+      <div class="oggi-what"><b>Giro finito</b><small>${tappe(keys.length)} · ${kmText(result.summary.totalKm)}</small></div>
+      <div class="giro-face oggi-home"><p class="ui-row"><span class="giro-time">${escapeHtml(result.finalLeg.arrivalTime)}</span><b>${placeName(result.end)}</b></p>${navIconHtml(result.end, result.end.label || "l'arrivo")}</div>
+      <button type="button" class="ui-btn ui-btn--main" id="today-new">${I.plus(18)} Prepara un nuovo giro</button>
+      <button type="button" class="ui-btn" id="today-open">Rivedi le tappe di oggi</button>
+    </article>
+    ${nextRoutesHtml()}`;
+}
+
+function nextRoutesHtml() {
+  const next = state.savedRoutes.filter(r => r.scheduledDate > toISODate()).sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.id - b.id);
+  if (!next.length) return "";
+  return `<section class="ui-group">
+    <h2 class="ui-lab">Prossimi giri</h2>
+    <div class="ui-card">
+      ${next.slice(0, 4).map(r => {
+        const [week, day, month] = new Date(`${r.scheduledDate}T12:00:00`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" }).split(" ");
+        return `<button type="button" class="ui-row" data-next-route="${r.id}">
+          <span class="oggi-day"><small>${week}</small><b>${day}</b><small>${month}</small></span>
+          <span class="ui-row-text"><b>${escapeHtml(routeLabel(r))}</b><small>${routeFacts(r)}</small></span>
+          <span class="ui-row-end">${I.chevron(18)}</span></button>`;
+      }).join("")}
+      ${next.length > 4 ? `<button type="button" class="ui-link" data-tab-jump="saved">Vedi tutti i giri salvati</button>` : ""}
+    </div>
+  </section>`;
+}
+
+function todayHtml() {
+  const entry = todayEntry(), many = todayRoutes().length, fresh = state.routesDay === toISODate();
+  if (!entry && fresh) {
+    return `<div class="ui-empty"><p>Oggi non hai giri.</p></div>
+      <button type="button" class="ui-btn ui-btn--main" id="today-new">${I.plus(18)} Prepara un nuovo giro</button>
+      ${nextRoutesHtml()}`;
+  }
+  if (!entry?.payload) { // cambiato giorno con l'app aperta, o elenco mai arrivato
+    if (!_routesLoading && !fresh && !state.routesFailed) refreshSavedRoutesInBackground();
+    if (_routesLoading) return `<p class="ui-empty">Carico il giro di oggi…</p>`;
+    return `<p class="ui-empty">Il giro di oggi non è arrivato: controlla la connessione e riprova.</p>
+      <button type="button" class="ui-btn ui-btn--main" id="today-retry">${I.refresh(17)} Riprova</button>`;
+  }
+  const result = asShown(flatRoute(entry)), done = doneOf(entry.id), keys = stopKeys(result), key = keys.find(k => !done[k]);
+  return `
+    ${many > 1 ? `<div class="ui-card"><button type="button" class="ui-row" id="today-switch"><span class="ui-row-text"><b>${escapeHtml(routeLabel(entry))}</b><small>Oggi hai ${many} giri</small></span><span class="ui-more-word">Cambia</span></button></div>` : ""}
+    ${!keys.length ? `<p class="ui-empty">Di questo giro non ci sono gli orari: aprilo e ricalcolalo per vederli.</p><button type="button" class="ui-btn ui-btn--main" id="today-open">Apri il giro</button>`
+      : key ? nextStopHtml(result, key, done, keys) : finishedHtml(result, keys)}`;
+}
+
+// Il meteo di stamattina a mezzogiorno non serve più: si chiede di nuovo, senza far aspettare
+const _weatherAsked = {}; // id del giro → quando: se il server non risponde si riprova dopo 5 minuti
+async function refreshTodayWeather() {
+  const entry = todayEntry(), route = entry?.payload;
+  if (!route || Date.now() - Date.parse(route.weatherCapturedAt) < 30 * 60000 || Date.now() - _weatherAsked[entry.id] < 5 * 60000 || routeFinished(entry)) return;
+  _weatherAsked[entry.id] = Date.now();
+  try {
+    const { generatedAt, weather, weatherCapturedAt, weatherMode } = await api(`/api/routes/${entry.id}`, { timeoutMs: 20000 });
+    const now = state.savedRoutes.find(r => r.id === entry.id);
+    if (now?.payload?.generatedAt !== generatedAt) return; // ricalcolato nel frattempo
+    Object.assign(now.payload, { weather, weatherCapturedAt, weatherMode });
+    refreshToday();
+    if (state.result === now.payload) refreshGiro();
+  } catch { /* resta quello di prima */ }
+}
+
+function openToday(key = "") {
+  const entry = todayEntry();
+  if (entry?.payload && !reopenGiro(entry.id, key)) showRouteResult(flatRoute(entry), { stop: key });
+}
+
+function openTodayPicker() {
+  const now = todayEntry();
+  const sheet = openSheet({ label: "Giri di oggi", html: `
+    ${sheetHeadHtml("Giri di oggi")}
+    <div class="ui-card">${todayRoutes().map(r => {
+      const done = doneOf(r.id), n = r.payload ? stopKeys(flatRoute(r)).filter(key => done[key]).length : 0;
+      return `<button type="button" class="ui-row" data-pick="${r.id}" aria-pressed="${r === now}">
+        <span class="ui-row-text"><b>${escapeHtml(routeLabel(r))}</b><small>${routeFacts(r)}${routeFinished(r) ? " · finito" : n ? ` · ${n === 1 ? "1 fatta" : `${n} fatte`}` : ""}</small></span>
+        ${r === now ? `<span class="ui-added">${I.check(18)}</span>` : ""}</button>`;
+    }).join("")}</div>` });
+  sheet.addEventListener("click", e => {
+    const id = e.target.closest("[data-pick]")?.dataset.pick;
+    if (id) { closeSheet(); pickToday(id); setScroll(0); }
+  });
+}
+
+function onTodayClick(e) {
+  const hit = selector => e.target.closest(selector);
+  if (hit("[data-done]")) {
+    const focused = document.activeElement === hit("[data-done]");
+    setStopDone(flatRoute(todayEntry()), hit("[data-done]").dataset.done, true);
+    setScroll(0);
+    if (focused) document.querySelector("#today-done, #today-new")?.focus({ preventScroll: true }); // da tastiera si resta sul comando
+  }
+  else if (hit("[data-wa]")) sendWhatsApp(hit("[data-wa]").dataset.wa, flatRoute(todayEntry()));
+  else if (hit("[data-no-phone]")) noPhoneToast();
+  else if (hit("[data-today-stop]")) openToday(hit("[data-today-stop]").dataset.todayStop);
+  else if (hit("#today-open")) openToday();
+  else if (hit("#today-new")) setActiveTab("route");
+  else if (hit("#today-switch")) openTodayPicker();
+  else if (hit("[data-next-route]")) openSavedRoute(hit("[data-next-route]").dataset.nextRoute);
+  else if (hit("#today-retry")) { refreshSavedRoutesInBackground(); refreshToday(); }
+}
+
+// Ridisegna solo se è cambiato qualcosa: passa di qui anche ogni minuto, perché alcune scritte dipendono dall'ora
+let _todayHtml = "";
+function refreshToday() {
+  const root = document.getElementById("oggi"), html = root && todayHtml();
+  if (!root || html === _todayHtml) return;
+  _todayHtml = html;
+  redraw(root, html);
+}
+setInterval(() => { if (state.user && state.activeTab === "today" && !document.hidden) { updateGreeting(); refreshToday(); refreshTodayWeather(); } }, 60000);
+
+function renderToday() {
+  app.innerHTML = `<section class="ui oggi" id="oggi"></section>`;
+  document.getElementById("oggi").addEventListener("click", onTodayClick);
+  _todayHtml = "";
+  refreshToday();
+  refreshTodayWeather();
+}
+
 // ── render: giro calcolato ────────────────────────────────────────────────────
 // Il giro si legge come una linea del tempo: partenza, tratti in macchina, tappe, pause, rientro. Una
 // tappa si apre con un tocco; tutto ciò che cambia il giro sta in "Modifica giro".
@@ -4388,11 +4755,14 @@ const warningList = list => (Array.isArray(list) ? list : []).map(w => {
 const warningHtml = ({ msg, level }) => `<small class="${{ error: "ui-warn", warn: "giro-warn" }[level] || ""}">${escapeHtml(sentence(msg))}</small>`;
 
 const weatherOf = (result, row) => result.weather.find(w => Number(w.stopNumber) === Number(row.stopNumber));
+function weatherText(w, short = false) {
+  const sky = /non disponibile/i.test(w?.description || "") ? "" : (w?.description || "").toLowerCase();
+  return [w?.temperatureC != null && `${Math.round(w.temperatureC)}°`, sky, !short && w?.humidity != null && `umidità ${w.humidity}%`,
+    !short && w?.windKmh != null && `vento ${Math.round(w.windKmh)}\u00a0km/h`].filter(Boolean).join(", ");
+}
 function weatherHtml(w) {
   if (!w) return "";
-  const sky = /non disponibile/i.test(w.description || "") ? "" : (w.description || "").toLowerCase();
-  const text = [w.temperatureC != null && `${Math.round(w.temperatureC)}°`, sky, w.humidity != null && `umidità ${w.humidity}%`,
-    w.windKmh != null && `vento ${Math.round(w.windKmh)}\u00a0km/h`].filter(Boolean).join(", ");
+  const text = weatherText(w);
   if (!text) return `<p>Meteo non disponibile</p>`;
   return `<p>Meteo all'arrivo ${w.sourceUrl ? `<a href="${escapeHtml(w.sourceUrl)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>` : escapeHtml(text)}</p>`;
 }
@@ -4433,29 +4803,42 @@ function contactLinesHtml(result, row) {
   return `${phones.join("")}<a class="giro-line" href="${mail}">${I.email(15)} <span>${escapeHtml(row.email || "Scrivi un'email")}</span></a>`;
 }
 
+const navIconHtml = (point, name) => `<a class="giro-nav" href="${stopNavUrl(point, state.navigatorPref)}" target="_blank" rel="noopener" aria-label="Naviga verso ${escapeHtml(name)}">${I.navigate(20)}</a>`;
+const placeName = p => escapeHtml(p?.label || p?.address || p?.fullAddress || "Casa");
+const pauseName = row => row.type === "lunch" ? "Pranzo" : "Sosta";
+const pausePlace = row => (row.placeAssigned && row.customer) || "";
+// Quello che il planner e il meteo segnalano su una tappa (sede chiusa, vento forte…)
+const stopWarningsHtml = (row, weather) => warningList(row.warnings).filter(w => w.level !== "info").map(warningHtml).join("")
+  + (weather?.warnings || []).filter(w => !/^meteo/i.test(w)).map(w => `<small class="giro-warn">Meteo: ${escapeHtml(w)}</small>`).join("");
+// Senza numero i pulsanti si leggono comunque, e toccandoli l'app dice dove aggiungerlo
+const callButtonsHtml = (phone, key) => `
+  ${phone ? `<a class="ui-btn" href="tel:${escapeHtml(phone.number)}">${I.phone(17)} Chiama</a>` : `<button type="button" class="ui-btn off" data-no-phone>${I.phone(17)} Chiama</button>`}
+  <button type="button" class="ui-btn${phone ? "" : " off"}" ${phone ? `data-wa="${escapeHtml(key)}"` : "data-no-phone"}>${I.whatsapp(17)} WhatsApp</button>`;
+// `wa.me/?text=` e `tel:` senza numero danno un errore su molti telefoni: meglio dire che cosa manca
+const noPhoneToast = () => showToast("Nessun numero per questa tappa: aggiungilo al contatto in Archivio");
+
 function giroListHtml(result) { // `result` da asShown
-  const g = state.giro, { rows, legs, finalLeg, summary, scheduledDate: date } = result;
-  const navHtml = (row, name) => `<a class="giro-nav" href="${stopNavUrl(row, state.navigatorPref)}" target="_blank" rel="noopener" aria-label="Naviga verso ${escapeHtml(name)}">${I.navigate(20)}</a>`;
+  const g = state.giro, { rows, legs, finalLeg, summary, scheduledDate: date } = result, done = doneOf(result.id);
   const legHtml = ({ minutes, km, there }) => {
     const text = [minutes && durationShort(minutes), km >= 0.05 && kmText(km)].filter(Boolean).join(" · ");
     return text && `<p class="giro-leg">${I.car(14)} ${text}${there ? `, arrivi alle ${there}` : ""}</p>`;
   };
 
   const pauseHtml = (row, i) => {
-    const what = row.type === "lunch" ? "Pranzo" : "Sosta", filled = row.placeAssigned && row.customer;
-    const where = filled ? escapeHtml(row.customer) : state.googleMapsKey ? "Tocca per scegliere dove" : "Tocca per cambiarla";
+    const filled = pausePlace(row);
+    const where = filled ? escapeHtml(filled) : state.googleMapsKey ? "Tocca per scegliere dove" : "Tocca per cambiarla";
     return `<div class="giro-pause">
       <button type="button" class="ui-row" data-pause="${i}">
         <span class="giro-time">${escapeHtml(row.serviceStartTime)}</span>
-        <span class="ui-row-text"><b>${what}, ${durationShort(row.durationMinutes)}</b><small>${where}</small>${warningList(row.warnings).filter(w => w.level !== "info").map(warningHtml).join("")}</span>
+        <span class="ui-row-text"><b>${pauseName(row)}, ${durationShort(row.durationMinutes)}</b><small>${where}</small>${warningList(row.warnings).filter(w => w.level !== "info").map(warningHtml).join("")}</span>
         ${filled ? "" : `<span class="ui-row-end">${I.chevron(18)}</span>`}
       </button>
-      ${filled ? navHtml(row, row.customer) : ""}
+      ${filled ? navIconHtml(row, filled) : ""}
     </div>`;
   };
 
   const stopHtml = (row, i) => {
-    const key = stopKeyOf(row), again = row.stopPart === "afternoon", open = !again && g.open === key;
+    const key = stopKeyOf(row), again = row.stopPart === "afternoon", open = !again && g.open === key, doneAt = done[key];
     const warnings = warningList(row.warnings), weather = again ? null : weatherOf(result, row);
     const face = `
       <span class="giro-time">${escapeHtml(again ? row.serviceStartTime : row.arrivalTime)}</span>
@@ -4463,17 +4846,16 @@ function giroListHtml(result) { // `result` da asShown
         <b>${row.stopNumber}. ${escapeHtml(row.customer)}</b>
         <span>${row.location ? escapeHtml(row.location) : `<i class="archive-missing">sede non indicata</i>`}</span>
         <small>${escapeHtml(workText(result, row))}</small>
-        ${warnings.filter(w => w.level !== "info").map(warningHtml).join("")}
-        ${(weather?.warnings || []).filter(w => !/^meteo/i.test(w)).map(w => `<small class="giro-warn">Meteo: ${escapeHtml(w)}</small>`).join("")}
+        ${stopWarningsHtml(row, weather)}
+        ${doneAt && !again ? `<small class="giro-done">${I.check(15)} Fatta alle ${escapeHtml(doneAt)}</small>` : ""}
         ${g.stops[key] && !again ? `<small class="giro-edited">Modificata, da ricalcolare</small>` : ""}
       </span>`;
     // Il seguito di una tappa divisa dal pranzo o dalla chiusura: si è già lì, i comandi sono nella prima parte.
-    if (again) return `<article class="ui-card giro-stop"><div class="giro-face"><div class="ui-row">${face}</div>${legs[i].minutes ? navHtml(row, row.customer) : ""}</div></article>`;
-    const phone = preferredPhone(row);
-    return `<article class="ui-card giro-stop">
+    if (again) return `<article class="ui-card giro-stop"><div class="giro-face"><div class="ui-row">${face}</div>${legs[i].minutes ? navIconHtml(row, row.customer) : ""}</div></article>`;
+    return `<article class="ui-card giro-stop${doneAt ? " done" : ""}">
       <div class="giro-face">
         <button type="button" class="ui-row" data-open-stop="${escapeHtml(key)}" aria-expanded="${open}" aria-controls="giro-more-${i}">${face}</button>
-        ${navHtml(row, row.customer)}
+        ${navIconHtml(row, row.customer)}
       </div>
       <div class="giro-more" id="giro-more-${i}"${open ? "" : " hidden"}>
         <div>
@@ -4485,10 +4867,10 @@ function giroListHtml(result) { // `result` da asShown
         ${row.notes ? `<p class="giro-note">${escapeHtml(row.notes)}</p>` : ""}
         <div>${contactLinesHtml(result, row)}</div>
         <div class="giro-acts">
-          ${phone ? `<a class="ui-btn" href="tel:${escapeHtml(phone.number)}">${I.phone(17)} Chiama</a>` : `<button type="button" class="ui-btn off" data-no-phone>${I.phone(17)} Chiama</button>`}
-          <button type="button" class="ui-btn${phone ? "" : " off"}" ${phone ? `data-wa="${escapeHtml(key)}"` : "data-no-phone"}>${I.whatsapp(17)} WhatsApp</button>
+          ${callButtonsHtml(preferredPhone(row), key)}
           <button type="button" class="ui-btn" data-edit-stop="${escapeHtml(key)}">${I.edit(16)} Modifica</button>
         </div>
+        ${date === toISODate() ? `<button type="button" class="ui-link" data-done="${escapeHtml(key)}">${doneAt ? "Rimettila da fare" : `${I.check(16)} Segna come fatta`}</button>` : ""}
       </div>
     </article>`;
   };
@@ -4496,14 +4878,13 @@ function giroListHtml(result) { // `result` da asShown
   const late = result.maxReturnTime ? hhmmToMins(finalLeg.arrivalTime) - hhmmToMins(result.maxReturnTime) : 0;
   const shown = new Set(rows.flatMap(r => warningList(r.warnings).map(w => w.msg)));
   const others = warningList(summary.warnings).filter(w => !shown.has(w.msg) && !(late > 0 && /^rientro alle/.test(w.msg)));
-  const place = p => escapeHtml(p?.label || p?.address || p?.fullAddress || "Casa");
   return `
     ${giroNoticesHtml(result)}
     <div class="giro-list">
-      <p class="giro-end"><span class="giro-time">${escapeHtml(summary.dayStart)}</span><b>Parti da ${place(result.start)}</b></p>
+      <p class="giro-end"><span class="giro-time">${escapeHtml(summary.dayStart)}</span><b>Parti da ${placeName(result.start)}</b></p>
       ${rows.length ? rows.map((row, i) => legHtml(legs[i]) + (row.type ? pauseHtml(row, i) : stopHtml(row, i))).join("") + legHtml(legs[rows.length])
         : `<p class="ui-empty">Di questo giro non ci sono gli orari: ricalcolalo per vederli.</p><button type="button" class="ui-btn ui-btn--main" id="giro-refresh">Ricalcola il giro</button>`}
-      <p class="giro-end"><span class="giro-time">${escapeHtml(finalLeg.arrivalTime)}</span><b>${place(result.end)}</b></p>
+      <p class="giro-end"><span class="giro-time">${escapeHtml(finalLeg.arrivalTime)}</span><b>${placeName(result.end)}</b></p>
       ${late > 0 ? `<p class="giro-late">Rientro ${durationShort(late)} dopo il limite delle ${escapeHtml(result.maxReturnTime)}</p>` : ""}
       ${others.map(w => `<p class="giro-total">${warningHtml(w)}</p>`).join("")}
       <p class="giro-total">Guida ${durationShort(summary.totalDriveMinutes)} · Lavoro ${durationShort(summary.totalWorkMinutes)}${state.showCosts ? ` · Costo ${euro(calcResultCosts(summary).totalCost)}` : ""}</p>
@@ -4951,8 +5332,8 @@ function copyRouteLog() {
   navigator.clipboard.writeText(log.join("\n")).then(() => showToast("Log copiato negli appunti")).catch(() => showToast("Errore copia log"));
 }
 
-function sendWhatsApp(key) {
-  const result = asShown(normalizeSavedRoute(state.result)), row = result.rows.find(r => !r.type && stopKeyOf(r) === key);
+function sendWhatsApp(key, route = normalizeSavedRoute(state.result)) {
+  const result = asShown(route), row = result.rows.find(r => !r.type && stopKeyOf(r) === key);
   const number = formatPhoneForWhatsApp(preferredPhone(row)?.number || ""), msg = buildWhatsAppMessage(result, row);
   if (number) window.open(`https://wa.me/${number}${msg ? `?text=${encodeURIComponent(msg)}` : ""}`, "_blank", "noopener");
 }
@@ -4980,8 +5361,8 @@ function onGiroClick(e) {
   else if (hit("[data-edit-stop]")) openGiroStop(hit("[data-edit-stop]").dataset.editStop);
   else if (hit("[data-added]")) openGiroStop(hit("[data-added]").dataset.added);
   else if (hit("[data-wa]")) sendWhatsApp(hit("[data-wa]").dataset.wa);
-  // Senza numero `wa.me/?text=` e `tel:` danno un errore su molti telefoni: meglio dire che cosa manca.
-  else if (hit("[data-no-phone]")) showToast("Nessun numero per questa tappa: aggiungilo al contatto in Archivio");
+  else if (hit("[data-no-phone]")) noPhoneToast();
+  else if (hit("[data-done]")) { const key = hit("[data-done]").dataset.done; setStopDone(normalizeSavedRoute(state.result), key, !doneOf(state.result.id)[key]); }
   else if (move) moveInOrder(move.dataset.move, Number(move.dataset.step));
   else if (hit("#giro-edit")) openGiroMenu();
   else if (hit("#giro-notes")) openNotesSheet();
@@ -4992,18 +5373,23 @@ function onGiroClick(e) {
   else if (hit("#giro-cancel")) cancelGiro();
 }
 
+// Ridisegna un pezzo di schermata tenendo il fuoco sullo stesso pulsante
+function redraw(view, html) {
+  const active = view.contains(document.activeElement) ? document.activeElement : null;
+  const again = active && [...active.attributes].filter(a => a.name === "id" || a.name.startsWith("data-")).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
+  view.innerHTML = html;
+  if (again) view.querySelector(again)?.focus({ preventScroll: true });
+}
+
 // Ridisegna la parte che cambia: elenco, mappa o ordine, più la barra delle modifiche in sospeso
 function refreshGiro() {
   const root = document.getElementById("giro"), g = state.giro;
   if (!root) return;
   const result = normalizeSavedRoute(state.result), ordering = g.mode === "order", words = pendingWords(), bar = root.querySelector("#giro-bar");
-  const view = root.querySelector("#giro-view"), active = view.contains(document.activeElement) ? document.activeElement : null;
-  const again = active && [...active.attributes].filter(a => a.name === "id" || a.name.startsWith("data-")).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
   root.querySelector(".giro-top").hidden = ordering;
   root.querySelectorAll("[data-giro-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.giroView === g.mode));
-  view.innerHTML = ordering ? giroOrderHtml(result) : g.mode === "map" ? giroMapHtml(result) : giroListHtml(asShown(result));
+  redraw(root.querySelector("#giro-view"), ordering ? giroOrderHtml(result) : g.mode === "map" ? giroMapHtml(result) : giroListHtml(asShown(result)));
   if (g.mode === "map") mountRouteMap(result);
-  if (again) view.querySelector(again)?.focus({ preventScroll: true }); // stesso pulsante, appena ridisegnato
   bar.hidden = !ordering && !words.length;
   document.body.classList.toggle("ui-has-bar", !bar.hidden);
   bar.querySelector("p").textContent = words.length ? `Modifiche da applicare: ${words.join(", ")}` : "Sposta le tappe con le frecce";
@@ -5011,14 +5397,6 @@ function refreshGiro() {
 }
 
 function renderResult() {
-  if (state.resultMultiDay) { renderResultMultiDay(); return; }
-  if (!state.result) {
-    app.innerHTML = `<section class="ui">
-      <p class="ui-empty">Nessun giro aperto: calcolane uno nuovo o aprine uno salvato.</p>
-      <div class="ui-pair"><button type="button" class="ui-btn" data-tab-jump="saved">Giri salvati</button><button type="button" class="ui-btn ui-btn--main" data-tab-jump="route">Nuovo giro</button></div>
-    </section>`;
-    return;
-  }
   app.innerHTML = `
     <section class="ui giro" id="giro">
       <div class="giro-top">
@@ -5476,10 +5854,12 @@ function render() {
   document.body.classList.remove("auth-only");
   document.body.dataset.tab = state.activeTab;
   document.body.classList.toggle("ui-has-bar", state.activeTab === "route"); // il giro calcolato la accende da sé
-  if (state.activeTab === "route") renderRoute();
+  if (state.activeTab === "today") renderToday();
+  else if (state.activeTab === "route") renderRoute();
   else if (state.activeTab === "saved") renderSaved();
   else if (state.activeTab === "archive") renderArchive();
   else if (state.activeTab === "result") renderResult();
+  else if (state.activeTab === "multiday") renderResultMultiDay();
   else if (state.activeTab === "google-contacts") renderGoogleContactsTab();
 }
 
@@ -5599,7 +5979,8 @@ async function handleShareImport(token) {
     delete flat.id;
     const saved = await api("/api/routes", { method: "POST", body: JSON.stringify(flat) });
     hideSpinner();
-    showRouteResult(normalizeSavedRoute({ ...flat, id: saved.id }));
+    showRouteResult(normalizeSavedRoute({ ...flat, id: saved.id }), { tab: "saved" });
+    if (flat.scheduledDate === toISODate()) pickToday(saved.id);
     showToast(`Giro "${name}" importato`);
     refreshSavedRoutesInBackground();
     // Pulisci l'URL dal token
@@ -5706,10 +6087,13 @@ function buildReplanPayload(route, changes = {}) {
     lat: lunchRow.lat, lng: lunchRow.lng,
     weeklyHours: lunchRow.weeklyHours || null, addressId: lunchRow.addressId ?? null
   } : null);
+  // Le tappe già fatte restano in testa: una tappa aggiunta durante la giornata entra dopo di loro
+  const doneStopUids = scheduledDate === (result.scheduledDate || "") ? Object.keys(doneOf(result.id)) : [];
   return {
     id: result.id,
     name: result.name || "Percorso giornaliero",
     scheduledDate,
+    ...(doneStopUids.length ? { doneStopUids } : {}),
     start: pick("start", result.start),
     end: pick("end", result.end),
     startTime: pick("startTime", result.startTime || result.summary.dayStart || "07:00"),
@@ -5761,17 +6145,29 @@ async function runReplan(payload, { spinner = "Ricalcolo il giro…", done = "Gi
 }
 
 // Mostra un giro (appena calcolato, aperto o importato): nessuna modifica in sospeso di un altro
-// giro deve restare appesa a questo. Dopo un ricalcolo (`sameRoute`) si resta dove si era.
-function showRouteResult(route, { sameRoute = false } = {}) {
-  const { mode, open } = state.giro;
+// giro deve restare appesa a questo. Dopo un ricalcolo (`sameRoute`) si resta dove si era. Si apre dentro la
+// scheda da cui lo si è chiesto; quello appena calcolato sta fra i salvati. `stop`: tappa da aprire.
+function showRouteResult(route, { sameRoute = false, tab, stop = "" } = {}) {
+  const { mode, open } = state.giro, here = barTab(state.activeTab);
   state.result = route;
-  state.resultMultiDay = null; // la vista risultato dà precedenza al piano di più giorni
-  state.mdEdit = null;
-  state.mdDirty = false;
   state.giro = newGiro();
   if (sameRoute) Object.assign(state.giro, { mode: mode === "map" ? "map" : "list", open });
-  else { state.showCosts = false; state.resultCostRates = null; }
+  else Object.assign(state, { showCosts: false, resultCostRates: null });
+  keepInList(route);
+  if (!sameRoute) _tabScroll.result = 0;
+  openGiroIn(tab || (["today", "archive"].includes(here) ? here : "saved"), stop);
+}
+function openGiroIn(tab, stop = "") {
+  state.giroTab = tab;
+  if (stop) Object.assign(state.giro, { open: stop }, state.giro.mode === "map" && { mode: "list" });
   setActiveTab("result");
+  if (stop) document.querySelector(`[data-open-stop="${CSS.escape(stop)}"]`)?.closest("article").scrollIntoView({ block: "start" });
+}
+// Lo stesso giro con modifiche non ancora ricalcolate si riapre com'era: rileggendolo andrebbero perse
+function reopenGiro(id, stop = "") {
+  if (String(state.result?.id) !== String(id) || !pendingWords().length) return false;
+  openGiroIn(barTab(state.activeTab), stop);
+  return true;
 }
 
 // Ricalcola il giro aperto con le modifiche in sospeso (impostazioni, tappe, ordine) più quelle passate
@@ -5789,7 +6185,7 @@ async function saveRouteNotes() {
   const notes = route?.notesDraft;
   if (notes === undefined || !route.id || notes === (route.notes || "")) return false;
   state._notesSaving = api(`/api/routes/${route.id}`, { method: "PATCH", body: JSON.stringify({ notes }) })
-    .then(() => { route.notes = notes; })
+    .then(() => { route.notes = notes; keepInList(route); })
     .finally(() => { state._notesSaving = null; });
   await state._notesSaving;
   return true;
@@ -5797,6 +6193,7 @@ async function saveRouteNotes() {
 
 // Apre un giro salvato leggendolo dal server (l'elenco non contiene righe e orari).
 async function openSavedRoute(id) {
+  if (reopenGiro(id)) return;
   showToast("Carico giro…");
   try {
     showRouteResult(normalizeSavedRoute(_routeRecordToFlat(await api(`/api/routes/${id}`))));
@@ -5880,6 +6277,7 @@ async function planCurrentRoute() {
     state.stopFilter = "";
     _tabScroll.route = 0;
     showRouteResult(route);
+    if (route.scheduledDate === toISODate()) pickToday(route.id); // è l'ultimo fatto per oggi: "Oggi" mostra questo
     showToast("Giro calcolato e salvato");
     refreshSavedRoutesInBackground();
   } catch (e) {
@@ -5891,7 +6289,7 @@ async function planCurrentRoute() {
 }
 
 // Pianificazione multi-giorno (V5): suddivide le tappe in più giornate (base unica
-// casa, finestra oraria, km minimi, n. giorni auto) e mostra l'elenco nel tab Risultato.
+// casa, finestra oraria, km minimi, n. giorni auto) e mostra l'elenco dentro la scheda "Percorso".
 // Non svuota le tappe del form e non salva: il piano è una panoramica ricalcolabile.
 async function planMultiDayAction() {
   if (!routeReady()) return;
@@ -5905,9 +6303,7 @@ async function planMultiDayAction() {
     state.mdBaseReq = baseReq;
     state.mdStops = stops;      // tappe originali (per Salva giro / ricalcolo)
     state.mdSavedPlanId = null; // giro NUOVO: il primo salvataggio crea, non aggiorna
-    state.resultMultiDay = res;
-    initMdEdit(res);
-    setActiveTab("result");
+    showMultiDayPlan(res);
     showToast(`Pianificate ${res.summary?.totalDays || res.days?.length || 0} giornate`);
   } catch (e) {
     showToast(e.message);
@@ -5915,6 +6311,22 @@ async function planMultiDayAction() {
     hideSpinner();
     state.planning = false;
   }
+}
+
+function showMultiDayPlan(res) {
+  state.resultMultiDay = res;
+  initMdEdit(res);
+  state.planOpen = true;
+  _tabScroll.multiday = 0;
+  setActiveTab("multiday");
+}
+
+// Nel nuovo giro: il piano di più giorni appena chiuso si riapre da qui, con gli spostamenti fatti a mano
+function openPlanHtml() {
+  const days = state.resultMultiDay && state.mdEdit;
+  return days ? `<div class="ui-card"><button type="button" class="ui-row" id="md-reopen">
+    <span class="ui-row-text"><b>Piano su ${days.length} ${days.length === 1 ? "giorno" : "giorni"}</b><small>${tappe(days.flat().length)}, l'ultimo calcolato</small></span>
+    <span class="ui-more-word">Riapri</span></button></div>` : "";
 }
 
 // ── multi-giorno: riorganizzazione manuale ────────────────────────────────────
@@ -5998,6 +6410,7 @@ async function mdCreateRoutes() {
     await refreshFolders();
     await refreshSavedRoutes();
     state.savedFolderId = folder?.id ?? null;
+    state.planOpen = false; // i giri ci sono: "Percorso" torna al modulo, il piano si riapre da lì
     showToast(`${created} giri creati nella cartella "${name}"`);
     setActiveTab("saved");
   } catch (e) {
@@ -6893,7 +7306,7 @@ function syncFormOf(el) {
 
 function bindEvents() {
   document.getElementById("menu-btn")?.addEventListener("click", () => openMenu());
-  document.getElementById("route-back").addEventListener("click", () => setActiveTab("saved"));
+  document.getElementById("route-back").addEventListener("click", goBack);
   document.getElementById("route-share").addEventListener("click", () => shareRoute(state.result.id));
   document.querySelector(".tabs").addEventListener("click", e => {
     const b = e.target.closest("[data-tab]");
@@ -6903,7 +7316,7 @@ function bindEvents() {
         state.addressSearch = "";
         state.archiveShowAll = false;
       }
-      setActiveTab(b.dataset.tab);
+      openTab(b.dataset.tab);
     }
   });
 
@@ -6996,6 +7409,7 @@ function bindEvents() {
   app.addEventListener("click", async e => {
     const tabJump = e.target.closest("[data-tab-jump]");
     if (tabJump) { setActiveTab(tabJump.dataset.tabJump); return; }
+    if (e.target.closest("#md-reopen")) { state.planOpen = true; setActiveTab("multiday"); return; }
 
     if (e.target.closest("#copy-md-debug-btn")) {
       const log = state.resultMultiDay?.debug;
@@ -7119,8 +7533,9 @@ function bindEvents() {
       const id = deleteRoute.dataset.deleteRoute;
       try {
         await api(`/api/routes/${id}`, { method: "DELETE" });
-        // Se era aperto nella scheda Risultato, un ricalcolo lo avrebbe fatto riapparire.
-        if (String(state.result?.id) === String(id)) state.result = null;
+        // Se era aperto, un ricalcolo lo avrebbe fatto riapparire.
+        if (String(state.result?.id) === String(id)) Object.assign(state, { result: null, giroTab: null });
+        dropMarks(id);
         await refreshSavedRoutes();
         renderSaved();
       } catch (err) { showToast(err.message); }
@@ -7605,6 +8020,7 @@ async function onLoginOk(user) {
   document.body.classList.remove("auth-only");
   await initApp();
   hideSplash();
+  sendMarks(); // tappe segnate senza rete e rimaste sul telefono
   try { localStorage.setItem("_lastSync", new Date().toISOString()); } catch {}
   _bonificaOutbox().then((sent) => {
     if (!sent) return;
@@ -7783,7 +8199,7 @@ bindEvents();
 
 // Tornata la connessione: se restano modifiche offline in coda (periodo di guasto),
 // riprova a inviarle. Online-first: nessun'altra logica di sync in background.
-window.addEventListener("online", () => { if (state.user) _bonificaOutbox().catch(() => {}); });
+window.addEventListener("online", () => { if (state.user) { sendMarks(); _bonificaOutbox().catch(() => {}); } });
 
 // Sul telefono l'app installata resta in memoria per giorni: tornandoci si riallineano la data
 // proposta e i dati, e si controlla se è uscita una versione nuova.
@@ -7791,10 +8207,19 @@ let _swRegistration = null;
 let _hiddenSince = 0;
 function onAppResume() {
   refreshFormDay();
-  if (!state.user || !_hiddenSince || Date.now() - _hiddenSince < 5 * 60000) return;
-  _swRegistration?.update().catch(() => {});
-  refreshSavedRoutesInBackground();
-  refreshAddressesForRoute();
+  if (!state.user) return;
+  const newDay = state.routesDay && state.routesDay !== toISODate();
+  // Riaperta il giorno dopo col giro di ieri aperto dentro "Oggi": si torna alla prossima tappa di oggi
+  if (newDay && state.giroTab === "today" && !pendingWords().length) {
+    if (state.activeTab === "result") goBack(); else closeInside("today");
+  }
+  sendMarks();
+  if (newDay || (_hiddenSince && Date.now() - _hiddenSince >= 5 * 60000)) {
+    _swRegistration?.update().catch(() => {});
+    refreshSavedRoutesInBackground();
+    refreshAddressesForRoute().then(refreshToday);
+  }
+  if (state.activeTab === "today") { updateGreeting(); refreshToday(); refreshTodayWeather(); }
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { _hiddenSince = Date.now(); return; }
