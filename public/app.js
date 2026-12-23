@@ -56,8 +56,6 @@ const I = {
   arrowUp:  (s) => _svg('<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>', s),
   arrowDown:(s) => _svg('<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>', s),
   check:    (s) => _svg('<polyline points="20 6 9 17 4 12"/>', s),
-  mic:      (s) => _svg('<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>', s),
-  micStop:  (s) => _svg('<rect x="8" y="8" width="8" height="8" rx="1"/>', s),
   print:    (s) => _svg('<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>', s),
   share:    (s) => _svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>', s),
   location: (s) => _svg('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>', s),
@@ -133,10 +131,16 @@ function parseTimeToMinutes(t) {
   return h * 60 + mm;
 }
 
+// Data "YYYY-MM-DD" nel fuso del telefono. toISOString() è in UTC: tra mezzanotte e l'1-2 di
+// notte "oggi" era ancora ieri.
+function toISODate(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function buildWhatsAppMessage(result, row) {
   const senderName = state.user?.nickname || state.user?.username || "";
   const scheduledDate = result.scheduledDate || "";
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toISODate();
   const isPast   = scheduledDate && scheduledDate < todayStr;
   const isToday  = scheduledDate === todayStr;
   // Past date or no date → no message
@@ -177,7 +181,7 @@ function buildWhatsAppMessage(result, row) {
 
 function addressName(a) {
   const primary = a.activity || a.customer || "";
-  const secondary = a.activity && a.customer ? a.customer : (a.location || "");
+  const secondary = a.activity && a.customer && a.customer !== a.activity ? a.customer : (a.location || "");
   return `${primary}${secondary ? ` — ${secondary}` : ""}`.trim();
 }
 
@@ -703,13 +707,29 @@ function timeoutSignal(ms) {
   return c.signal;
 }
 
+// I messaggi del browser ("Failed to fetch", "Load failed", "The user aborted a request")
+// finivano tali e quali nell'avviso: qui diventano una frase che dice cosa fare.
+function networkError(err) {
+  const msg = err?.name === "AbortError"
+    ? "Il server ci sta mettendo troppo: riprova tra poco"
+    : navigator.onLine === false
+      ? "Sei senza connessione: riprova quando torna la rete"
+      : "Connessione non riuscita: controlla la rete e riprova";
+  return Object.assign(new Error(msg), { network: true });
+}
+
 async function api(path, options = {}) {
   if (_isLocal(path)) return localApi(path, options);
-  const res = await fetch(window.location.origin + path, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
-    signal: options.signal || timeoutSignal(options.timeoutMs || 60000)
-  });
+  let res;
+  try {
+    res = await fetch(window.location.origin + path, {
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
+      signal: options.signal || timeoutSignal(options.timeoutMs || 60000)
+    });
+  } catch (err) {
+    throw networkError(err);
+  }
   const payload = await res.json().catch(() => ({}));
   if (res.status === 401) {
     // Online-first: sessione scaduta = si torna al login (com'era prima della v5.065).
@@ -720,7 +740,9 @@ async function api(path, options = {}) {
     renderAuthScreen(false);
     throw new Error("Sessione scaduta. Effettua di nuovo il login.");
   }
-  if (!res.ok) throw new Error(payload.error || `Errore ${res.status}`);
+  if (!res.ok) {
+    throw Object.assign(new Error(payload.error || `Il server non ha risposto (errore ${res.status}): riprova tra poco`), { status: res.status });
+  }
   return payload;
 }
 
@@ -770,7 +792,7 @@ const state = {
   addressForm: { ...emptyForm },
   settings: { kmRate: 0.65, driveHourRate: 22, workHourRate: 60 },
   route: {
-    scheduledDate: new Date().toISOString().slice(0, 10),
+    scheduledDate: toISODate(),
     startLabel: "Casa",
     startAddress: "",
     startTime: "07:00",
@@ -789,11 +811,11 @@ const state = {
     customLat: null, customLng: null,
     id: null,
     stops: [],
-    transcript: "",
     lunchBreak: true,
     lunchBreakMinutes: 45,
     lunchFixedTime: "12:30",
-    departureLatest: "",
+    departureLatest: null, // null → rientro massimo delle impostazioni; "" → tolto per questo giro
+    startLat: null, startLng: null, endLat: null, endLng: null, // punto esatto scelto da mappa/archivio
     routeNotes: ""
   },
   result: null,
@@ -803,9 +825,9 @@ const state = {
   // altrimenti ogni render() (es. dopo aver scelto un luogo sulla mappa) lo richiude.
   rpManualOpen: false,
   dirtyStops: new Set(),
-  resultLunchEnabled: null,
-  lunchFixedSpot: null, // locale pranzo scelto a mano nella vista risultato (persiste via la riga pranzo userPicked)
-  resultRestEnabled: null, // soste automatiche on/off per il giro corrente (null = usa lo stato salvato del giro)
+  resultDraft: null,         // valori scritti nel pannello "Modifica impostazioni giro" e non ancora ricalcolati
+  resultPendingStops: [],    // tappe aggiunte al giro aperto, in attesa di ricalcolo
+  resultManual: {},          // tappa scritta a mano nel giro aperto, non ancora aggiunta
   showCosts: false,
   resultCostRates: null,
   manualOrderRows: null,
@@ -814,11 +836,7 @@ const state = {
   archiveDeletePending: null,
   planning: false,
   stopFilter: "",
-  importWizard: null,
-  whisperConfigured: false,
-  voiceRecording: false,
-  _mediaRecorder: null,
-  _audioChunks: []
+  importWizard: null
 };
 
 // ── theme ────────────────────────────────────────────────────────────────────
@@ -965,88 +983,21 @@ function applyTheme() {
   } catch {}
 }
 
+// Intestazione personale: il nickname scelto in Account, con il saluto o le tappe di oggi.
+// Prima compariva solo appena salvato e al riavvio tornava il titolo generico.
 function updateGreeting() {
-  const nick = state.user?.nickname;
   const eyebrow = document.querySelector(".topbar .eyebrow");
   const h1 = document.querySelector(".topbar h1");
   if (!eyebrow || !h1) return;
-
-  if (!nick) {
-    eyebrow.textContent = "Pianificazione giornaliera";
-    h1.textContent = "Percorsi lavoro";
-    return;
-  }
-
-  const now = new Date();
-  const h = now.getHours();
-  const todayStr = now.toISOString().slice(0, 10);
-
-  // Cerca un giro programmato per oggi
-  const todayRoute = (state.savedRoutes || []).find(r => r.scheduledDate === todayStr);
-  const result = state.lastResult;
-  const hasActiveRoute = !!(todayRoute || result?.rows?.length);
-
-  let eyebrowText = "";
-  let h1Text = nick;
-
-  if (hasActiveRoute) {
-    const result = state.lastResult;
-    // Conta tappe da result se caricato, altrimenti da plannedStops del giro salvato
-    const stops = result?.rows?.filter(r => !r.type)
-      || (todayRoute?.plannedStops || []);
-    const stopCount = stops.length;
-    const lunchRow = result?.rows?.find(r => r.type === "lunch");
-    const dayStart = result?.summary?.dayStart || todayRoute?.startTime || "";
-    const finalTime = result?.finalLeg?.arrivalTime || "";
-
-    if (h < 7) {
-      eyebrowText = "Partenza presto oggi —";
-      h1Text = stopCount ? `${stopCount} tappe in programma` : nick;
-    } else if (dayStart && h < 10) {
-      eyebrowText = "Buona giornata,";
-      h1Text = `Partenza alle ${dayStart}`;
-    } else if (lunchRow && h >= 11 && h < 13) {
-      eyebrowText = "Quasi ora di pranzo —";
-      h1Text = `${stopCount} tappe oggi`;
-    } else if (lunchRow && h >= 13 && h < 15) {
-      eyebrowText = "Buon pranzo,";
-      h1Text = nick;
-    } else if (finalTime && h >= 15) {
-      eyebrowText = "Rientro previsto alle";
-      h1Text = finalTime;
-    } else if (stopCount) {
-      const done = (result?.rows?.filter(r => !r.type) || []).filter(s => {
-        const t = s.serviceEndTime ? (parseInt(s.serviceEndTime.split(":")[0]) * 60 + parseInt(s.serviceEndTime.split(":")[1] || 0)) : null;
-        return t !== null && t < h * 60 + now.getMinutes();
-      }).length;
-      eyebrowText = done > 0 ? `${done} di ${stopCount} tappe completate —` : `${stopCount} tappe oggi —`;
-      h1Text = nick;
-    } else {
-      eyebrowText = "Giro in corso,";
-    }
-  } else {
-    // Nessun giro oggi — saluto orario
-    if (h >= 0 && h < 5) {
-      eyebrowText = "Meglio dormire..";
-      h1Text = nick;
-    } else if (h < 6) {
-      eyebrowText = "Di buon'ora oggi,";
-    } else if (h < 12) {
-      eyebrowText = "Buongiorno,";
-    } else if (h < 14) {
-      eyebrowText = "Buon pranzo,";
-    } else if (h < 18) {
-      eyebrowText = "Buon pomeriggio,";
-    } else if (h < 22) {
-      eyebrowText = "Buonasera,";
-    } else {
-      eyebrowText = "Lavori a quest'ora?";
-      h1Text = nick;
-    }
-  }
-
-  eyebrow.textContent = eyebrowText;
-  h1.textContent = h1Text;
+  const nick = state.user?.nickname;
+  const h = new Date().getHours();
+  const today = state.savedRoutes.find(r => r.scheduledDate === toISODate());
+  const stops = (today?.plannedStops || []).filter(s => s.stopPart !== "afternoon").length;
+  eyebrow.textContent = !nick ? "Pianificazione giornaliera"
+    : stops ? `${stops} ${stops === 1 ? "tappa" : "tappe"} oggi —`
+    : h < 5 ? "Meglio dormire.." : h < 6 ? "Di buon'ora oggi," : h < 12 ? "Buongiorno," : h < 14 ? "Buon pranzo,"
+    : h < 18 ? "Buon pomeriggio," : h < 22 ? "Buonasera," : "Lavori a quest'ora?";
+  h1.textContent = nick || "Percorsi lavoro";
 }
 
 const _splashShown = Date.now();
@@ -1066,14 +1017,40 @@ function hideSplash() {
   }, delay);
 }
 
+// Posizione di scorrimento di ogni scheda. Su telefono scorre #app, su computer la pagina: senza
+// questo la scheda nuova si apriva a metà, alla posizione lasciata in quella precedente.
+const _tabScroll = {};
+const getScroll = () => app.scrollTop || window.scrollY || 0;
+function setScroll(y) { app.scrollTop = y; window.scrollTo(0, y); }
+
 function setActiveTab(tab) {
+  const changed = state.activeTab !== tab;
+  if (changed) _tabScroll[state.activeTab] = getScroll();
   state.activeTab = tab;
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  if (tab === "route") refreshFormDay();
+  render();
+  // Il risultato si legge dall'inizio; negli altri elenchi si torna dove si era.
+  if (changed) setScroll(tab === "result" ? 0 : (_tabScroll[tab] || 0));
   if (tab === "archive") {
-    refreshSavedRoutes().then(() => render());
-  } else {
-    render();
+    // Lo storico visite usa i giri salvati: si aggiornano dietro le quinte, senza far aspettare
+    // l'apertura della scheda (con rete lenta il tocco su "Archivio" sembrava non funzionare).
+    refreshSavedRoutes().then(ok => { if (ok) refreshArchiveList(); });
   }
+}
+
+// App lasciata aperta dal giorno prima: la data proposta per il nuovo giro deve diventare quella
+// di oggi. Si tocca solo se è ancora quella proposta dall'app, mai una data scelta dall'utente.
+let _formDay = toISODate();
+function refreshFormDay() {
+  const today = toISODate();
+  if (today === _formDay) return;
+  const untouched = state.route.scheduledDate === _formDay;
+  _formDay = today;
+  if (!untouched) return;
+  state.route.scheduledDate = today;
+  const inp = document.querySelector('#route-form [name="scheduledDate"]');
+  if (inp) inp.value = today;
 }
 
 function openMenu(section = null) {
@@ -1150,7 +1127,12 @@ function renderMenu() {
     ov.querySelector("#logout-btn")?.addEventListener("click", async () => {
       // Timeout obbligatorio: senza, se il server è lento/giù il logout resta appeso e non succede
       // nulla. Si esce comunque in locale e si mostra la schermata di accesso.
-      try { await fetch(window.location.origin + "/api/auth/logout", { method: "POST", signal: timeoutSignal(6000) }); } catch {}
+      showSpinner("Uscita…");
+      try {
+        const res = await fetch(window.location.origin + "/api/auth/logout", { method: "POST", signal: timeoutSignal(6000) });
+        if (res.ok) { window.location.reload(); return; } // si riparte da zero: niente dell'account resta in memoria
+      } catch { /* senza rete: si esce comunque da questa schermata */ }
+      hideSpinner();
       state.user = null;
       state._authVerified = false;
       state._syncEnabled = false;
@@ -1196,6 +1178,7 @@ function renderMenu() {
         brandColor2: v.brandColor2 || state.settings.brandColor2 || "",
         defaultStopDuration: hhmmToMins(v.defaultStopDuration) || 45
       };
+      const oldStart = state.settings.defaultStartAddress || "";
       let saved;
       try {
         saved = await api("/api/settings", { method: "PUT", body: JSON.stringify(newSettings) });
@@ -1211,16 +1194,9 @@ function renderMenu() {
       state.themePalette = state.settings.themePalette || "default";
       state.route.lunchBreak = state.settings.lunchBreakEnabled !== false;
       state.route.lunchBreakMinutes = state.settings.lunchBreakMinutes || 45;
-      // Pre-compila la partenza dal default SOLO se il form è ancora vuoto: salvare le
-      // impostazioni non deve MAI sovrascrivere una partenza/arrivo già impostati a mano.
-      if ((state.settings.defaultStartLabel || state.settings.defaultStartAddress) && !state.route.startAddress) {
-        state.route.startLabel = state.settings.defaultStartLabel || state.route.startLabel;
-        state.route.startAddress = state.settings.defaultStartAddress || state.route.startAddress;
-        if (state.route.endSameAsStart) {
-          state.route.endLabel = state.route.startLabel;
-          state.route.endAddress = state.route.startAddress;
-        }
-      }
+      // La partenza del nuovo percorso segue quella predefinita solo se è vuota o ancora quella di
+      // prima: una partenza (o un arrivo) scelti a mano non si toccano MAI.
+      useDefaultStart(oldStart);
       applyTheme();
       render(); // aggiorna il form percorso con i nuovi default
       showToast("Impostazioni salvate");
@@ -1264,54 +1240,6 @@ function renderMenu() {
         showToast("Nickname salvato");
       } catch { if (errEl) errEl.textContent = "Errore di rete"; }
     });
-    ov.addEventListener("click", e => {
-      const iconChip = e.target.closest("[data-icon-style]");
-      if (iconChip) {
-        const style = iconChip.dataset.iconStyle;
-        ov.querySelectorAll(".icon-style-chip").forEach(c => c.classList.toggle("active", c.dataset.iconStyle === style));
-        if (state.settings) state.settings.iconStyle = style;
-        // Persist via settings API
-        api("/api/settings", { method: "PUT", body: JSON.stringify({ ...state.settings, iconStyle: style }) })
-          .then(s => { state.settings = s; }).catch(() => {});
-        try { localStorage.setItem("pl_icon_style", style); } catch {}
-        showToast("Icona salvata. Per vederla sulla schermata home rimuovi l'app e aggiungila di nuovo dal browser.", 5000);
-        return;
-      }
-      const paletteChip = e.target.closest("[data-palette]");
-      if (paletteChip && document.getElementById("themePaletteInput")) {
-        document.querySelectorAll(".palette-chip").forEach(c => c.classList.remove("active"));
-        paletteChip.classList.add("active");
-        document.getElementById("themePaletteInput").value = paletteChip.dataset.palette;
-        // Mostra/nascondi color picker aziendali
-        const brandRow = document.getElementById("brand-color-row");
-        if (brandRow) brandRow.style.display = paletteChip.dataset.palette === "custom" ? "" : "none";
-        // live preview
-        state.themePalette = paletteChip.dataset.palette;
-        applyTheme();
-        return;
-      }
-    });
-    ov.addEventListener("change", e => {
-      if (e.target.name === "themeMode") {
-        state.themeMode = e.target.value;
-        applyTheme();
-      }
-      // Live preview colori aziendali
-      if (e.target.name === "brandColor" || e.target.name === "brandColor2") {
-        const c1 = document.getElementById("brandColorInput")?.value || "";
-        const c2 = document.getElementById("brandColor2Input")?.value || "";
-        const p1 = document.getElementById("brand-color-preview");
-        if (p1) p1.textContent = c1;
-        const p2 = document.getElementById("brand-color2-preview");
-        if (p2) p2.textContent = c2;
-        const chip = document.getElementById("palette-chip-custom");
-        if (chip) chip.querySelector(".palette-swatch").style.background = `linear-gradient(135deg,${c1} 50%,${c2 || "#1a1a1a"} 50%)`;
-        if (state.themePalette === "custom") {
-          state.settings = { ...state.settings, brandColor: c1, brandColor2: c2 };
-          applyTheme();
-        }
-      }
-    });
     ov.querySelectorAll("[data-stepper]").forEach(btn => {
       btn.addEventListener("click", () => {
         const name = btn.dataset.stepper;
@@ -1330,10 +1258,9 @@ function renderMenu() {
     const startSugg = ov.querySelector("#settings-start-sugg");
     if (startSearch && startSugg) {
       startSearch.addEventListener("input", () => {
-        const q = startSearch.value.toLowerCase().trim();
+        const q = startSearch.value.trim();
         if (!q) { startSugg.style.display = "none"; startSugg.innerHTML = ""; return; }
-        const allFiltered = state.allAddresses
-          .filter(a => (a.customer + " " + (a.location || "") + " " + (a.fullAddress || "")).toLowerCase().includes(q));
+        const allFiltered = rankAddressMatches(state.allAddresses, q);
         const priority = allFiltered.filter(a => a.addressType === "favorite" || a.addressType === "rest");
         const rest = allFiltered.filter(a => a.addressType !== "favorite" && a.addressType !== "rest");
         const matches = [...priority, ...rest].slice(0, MAX_SUGGESTIONS);
@@ -1360,6 +1287,56 @@ function renderMenu() {
   };
 
   overlay.addEventListener("click", e => { if (e.target === overlay) closeMenu(); });
+  // Icona, tema e colori: ascoltatori sul contenitore, che non cambia passando da una voce all'altra
+  // (agganciati a ogni passaggio si sommavano e una scelta veniva salvata più volte).
+  overlay.addEventListener("click", e => {
+    const iconChip = e.target.closest("[data-icon-style]");
+    if (iconChip) {
+      const style = iconChip.dataset.iconStyle;
+      overlay.querySelectorAll(".icon-style-chip").forEach(c => c.classList.toggle("active", c.dataset.iconStyle === style));
+      if (state.settings) state.settings.iconStyle = style;
+      // Persist via settings API
+      api("/api/settings", { method: "PUT", body: JSON.stringify({ ...state.settings, iconStyle: style }) })
+        .then(s => { state.settings = s; }).catch(() => {});
+      try { localStorage.setItem("pl_icon_style", style); } catch {}
+      showToast("Icona salvata. Per vederla sulla schermata home rimuovi l'app e aggiungila di nuovo dal browser.", 5000);
+      return;
+    }
+    const paletteChip = e.target.closest("[data-palette]");
+    if (paletteChip && document.getElementById("themePaletteInput")) {
+      document.querySelectorAll(".palette-chip").forEach(c => c.classList.remove("active"));
+      paletteChip.classList.add("active");
+      document.getElementById("themePaletteInput").value = paletteChip.dataset.palette;
+      // Mostra/nascondi color picker aziendali
+      const brandRow = document.getElementById("brand-color-row");
+      if (brandRow) brandRow.style.display = paletteChip.dataset.palette === "custom" ? "" : "none";
+      // live preview
+      state.themePalette = paletteChip.dataset.palette;
+      applyTheme();
+      return;
+    }
+  });
+  overlay.addEventListener("change", e => {
+    if (e.target.name === "themeMode") {
+      state.themeMode = e.target.value;
+      applyTheme();
+    }
+    // Live preview colori aziendali
+    if (e.target.name === "brandColor" || e.target.name === "brandColor2") {
+      const c1 = document.getElementById("brandColorInput")?.value || "";
+      const c2 = document.getElementById("brandColor2Input")?.value || "";
+      const p1 = document.getElementById("brand-color-preview");
+      if (p1) p1.textContent = c1;
+      const p2 = document.getElementById("brand-color2-preview");
+      if (p2) p2.textContent = c2;
+      const chip = document.getElementById("palette-chip-custom");
+      if (chip) chip.querySelector(".palette-swatch").style.background = `linear-gradient(135deg,${c1} 50%,${c2 || "#1a1a1a"} 50%)`;
+      if (state.themePalette === "custom") {
+        state.settings = { ...state.settings, brandColor: c1, brandColor2: c2 };
+        applyTheme();
+      }
+    }
+  });
   bindSheetEvents();
 }
 
@@ -1604,7 +1581,7 @@ function renderMenuSettings() {
           </div>
           ${irow("Pausa vietata nei", stp("noBreakBeforeLunchMin", s.noBreakBeforeLunchMin ?? 60, 0, 120, 10), "min prima del pranzo")}
           ${irow("Pausa vietata nei", stp("noBreakAfterLunchMin", s.noBreakAfterLunchMin ?? 120, 0, 180, 10), "min dopo il pranzo")}
-          <p class="sg-hint">Cerca prima i ristoranti salvati in archivio, poi su Maps.</p>
+          <p class="sg-hint">Il locale viene scelto tra i ristoranti salvati in archivio. Per usarne un altro tocca la pausa nel giro e sceglilo sulla mappa.</p>
         </div>
 
         ${secTitle('<path d="M5 17H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v9a2 2 0 0 1-2 2h-3"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>', "Guida e tariffe")}
@@ -1713,10 +1690,10 @@ function renderMenuGuide() {
         <ul>
           <li>Ogni tappa mostra: orario di arrivo, km dalla tappa precedente, durata della visita.</li>
           <li>Bordo <span style="color:var(--error,#ef4444);font-weight:700">rosso</span> = errore (sede chiusa, arrivo fuori orario). Bordo <span style="color:#f59e0b;font-weight:700">ambra</span> = avviso (anticipo, attesa apertura).</li>
-          <li>Premi <b>⋯</b> su una tappa per vedere orari, avvisi dettagliati e meteo.</li>
+          <li><b>Tocca la scheda</b> di una tappa per vedere tempi, contatti, note e avvisi.</li>
           <li>Premi <b>Naviga</b> per aprire Google Maps, Apple Maps o Waze (impostabile in Impostazioni).</li>
           <li>Premi il tasto telefono per chiamare direttamente il cliente.</li>
-          <li>Con i pulsanti <b>↑ ↓</b> puoi riordinare manualmente le tappe e ricalcolare.</li>
+          <li>Con <b>Riordina tappe manualmente</b> sposti le tappe e la pausa pranzo, poi ricalcoli.</li>
         </ul>
       `)}
 
@@ -1734,7 +1711,8 @@ function renderMenuGuide() {
         <ul>
           <li>Premi <b>Condividi</b> su un giro (nel Risultato o nei Giri salvati).</li>
           <li>Si apre il foglio di condivisione iOS: scegli AirDrop, WhatsApp, mail o qualsiasi altra app.</li>
-          <li>Chi riceve il link lo apre, vede una preview del giro e con un tocco lo importa nei propri giri salvati.</li>
+          <li>Chi riceve il link entra con il proprio account e si salva una copia del giro.</li>
+          <li>Nel link ci sono anche indirizzi e numeri di telefono delle tappe: mandalo solo a chi deve averli.</li>
           <li>Il link è valido per <b>5 giorni</b> dalla creazione.</li>
           <li>I contatti del giro condiviso non vengono aggiunti all'archivio del destinatario, ma rimangono incorporati nel giro e sono utilizzabili normalmente.</li>
           <li>I giri importati sono riconoscibili dal bordo viola e dal badge <b>Condiviso da [nome]</b> con il nickname di chi li ha condivisi.</li>
@@ -1747,7 +1725,7 @@ function renderMenuGuide() {
           <li>Vai su <b>Archivio → + Nuovo</b> per aggiungere un contatto.</li>
           <li>Compila nome, attività, sede e indirizzo. I due campi telefono supportano tipo, numero e nome intestatario.</li>
           <li>Gli <b>orari settimanali</b> si impostano giorno per giorno con mattina/pomeriggio, orario continuato o chiusura. <b>Applica a tutti</b> copia l'orario a tutti i giorni.</li>
-          <li>Il campo <b>Durata default</b> determina il tempo allocato per la visita nel giro.</li>
+          <li>La <b>Durata abituale</b> è il tempo previsto per la visita quando aggiungi il contatto a un giro.</li>
           <li>I tipi contatto <b>Sosta</b> e <b>Ristorante</b> vengono usati per le soste automatiche e la pausa pranzo.</li>
           <li>Con <b>Completa con Maps</b> importi automaticamente indirizzo, telefono, coordinate e orari da Google Maps.</li>
         </ul>
@@ -1789,9 +1767,9 @@ function renderMenuGuide() {
         "Soste automatiche", `
         <ul>
           <li>Il planner inserisce soste ogni <b>2 ore</b> di guida+lavoro cumulati (tolleranza −10 / +30 min).</li>
-          <li>Per soste in luoghi specifici aggiungi contatti di tipo <b>Sosta</b> nell'archivio: vengono usati prioritariamente.</li>
-          <li>Senza soste salvate il sistema cerca punti di sosta tramite Google Maps nelle vicinanze.</li>
-          <li>Regole automatiche: nessuna sosta nelle prime 2 ore di giornata, nell'ultima ora prima del rientro, nell'ora prima del pranzo né nelle 2 ore dopo.</li>
+          <li>Per soste in luoghi specifici aggiungi contatti di tipo <b>Sosta</b> nell'archivio: vengono usati quando sono vicini al percorso.</li>
+          <li>Se in archivio non ce n'è una vicina, la pausa resta senza luogo: toccala per sceglierlo sulla mappa.</li>
+          <li>Regole automatiche: nessuna sosta nelle prime 2 ore di giornata, nell'ultima ora prima del rientro, nell'ora prima del pranzo né nelle 2 ore dopo. Se una pausa facesse trovare chiuso un cliente, viene spostata.</li>
           <li>Tutti i parametri (intervallo, tolleranza, durata, orario minimo) sono configurabili in <b>Impostazioni → Soste automatiche</b>.</li>
         </ul>
       `)}
@@ -1805,27 +1783,12 @@ function renderMenuGuide() {
         </ul>
       `)}
 
-      ${sec('<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
-        "Comandi vocali", `
-        <p>Apri il pannello <b>Comando vocale</b> in fondo al tab Percorso e premi <b>Avvia</b>. Esempi:</p>
-        <ul>
-          <li><code>aggiungi [nome]</code> — aggiunge una tappa dall'archivio</li>
-          <li><code>rimuovi [nome]</code> — rimuove la tappa</li>
-          <li><code>ottimizza</code> — calcola il percorso</li>
-          <li><code>partenza alle 8</code> — cambia orario di partenza</li>
-          <li><code>per il 10 giugno</code> / <code>domani</code> — cambia data</li>
-          <li><code>parto da [luogo]</code> — cambia il punto di partenza</li>
-          <li><code>in anticipo di 10 minuti</code> — imposta anticipo arrivo</li>
-        </ul>
-        <p class="guide-note">Richiede Whisper configurato sul server.</p>
-      `)}
-
       ${sec('<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
         "Statistiche", `
         <ul>
           <li>Apri il menu <b>☰ → Statistiche</b>.</li>
-          <li>Mostra km totali, numero giri e ore di lavoro per mese.</li>
-          <li>Mostra i clienti più visitati con numero di giri e km medi.</li>
+          <li><b>Riepilogo</b>: giri, km, ore di guida e di lavoro, costi e numero di clienti.</li>
+          <li><b>Per mese</b>: gli stessi dati, mese per mese.</li>
           <li>I dati vengono calcolati in tempo reale dai giri salvati.</li>
         </ul>
       `)}
@@ -1853,16 +1816,33 @@ function renderMenuInfo() {
         <img src="/icons/icon-192.svg" alt="" style="width:44px;height:44px;border-radius:12px;flex-shrink:0;">
         <div>
           <p style="font-weight:700;font-size:1rem;margin:0;">Percorsi lavoro</p>
-          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.126 &mdash; settembre 2026</p>
+          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.130 &mdash; dicembre 2026</p>
         </div>
       </div>
 
       <p class="stop-meta" style="margin-bottom:14px;">Pianificazione giornaliera giri commerciali con ottimizzazione automatica del percorso, gestione orari di apertura, soste automatiche e stima costi chilometrici.</p>
 
       <p style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Integrazioni</p>
-      <ul class="info-list">
+      <ul class="info-list info-list-icons">
         <li>${state.mapApiConfigured ? _svg('<polyline points="20 6 9 17 4 12"/>', 14) + " Google Maps attivo — percorsi reali e ottimizzazione avanzata" : _svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 14) + " Google Maps non configurato — stime distanze locali"}</li>
-        <li>${state.whisperConfigured ? _svg('<polyline points="20 6 9 17 4 12"/>', 14) + " Comandi vocali attivi (Whisper)" : _svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 14) + " Comandi vocali non configurati"}</li>
+      </ul>
+
+      <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.130 — correzioni in tutta l'app (riepilogo v5.121–5.130)</p>
+      <ul class="info-list">
+        <li><b>Ordine delle tappe</b>: oltre le 7 tappe il percorso viene ottimizzato davvero, prima ci si fermava al primo tentativo.</li>
+        <li><b>Orari richiesti</b>: "Dalle" e "Alle" valgono anche da soli, e un appuntamento a orario fisso non viene più spostato da pranzo e soste.</li>
+        <li><b>Pranzo e soste</b>: il pranzo non spezza più un lavoro per pochi minuti; se una pausa porta un intervento oltre la chiusura del cliente, l'app lo evita o lo segnala.</li>
+        <li><b>Rientro massimo</b>: l'avviso guarda l'ora vera di rientro, e se lo togli da un giro resta tolto.</li>
+        <li><b>Nuovo percorso</b>: data, orari e tappa scritta a mano non si cancellano più mentre li compili; un'app lasciata aperta non propone più il giorno prima.</li>
+        <li><b>Modificare un giro</b>: cambiando data, ordine, pranzo o soste non si perdono più le altre impostazioni; le tappe aggiunte vanno nel punto migliore; le note si salvano da sole.</li>
+        <li><b>Rete debole</b>: elenchi e tappe in attesa non spariscono più, e quando qualcosa non riesce l'app lo dice.</li>
+        <li><b>Indirizzi</b>: se Google non trova un indirizzo l'app si ferma e dice quale, invece di calcolare chilometri inventati.</li>
+        <li><b>Naviga</b> avvia le indicazioni invece di mostrare solo il segnaposto; nel percorso completo non ci sono più punti fantasma.</li>
+        <li><b>Giri condivisi</b>: chi li riceve può anche chiamare i clienti.</li>
+        <li><b>Schermo del telefono</b>: pannelli, orari e pulsanti non escono più dal bordo e i messaggi non coprono il menu in basso.</li>
+        <li><b>Più giorni</b>: le località lontane e isolate si raggruppano in una giornata sola.</li>
+        <li><b>Meteo</b>: di nuovo da Open-Meteo, ora per ora e nel punto esatto della tappa.</li>
+        <li><b>Comandi vocali</b> eliminati.</li>
       </ul>
 
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.120 — archivio, navigazione e più giorni (riepilogo v5.111–5.120)</p>
@@ -1932,7 +1912,7 @@ function renderMenuInfo() {
 
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.049</p>
       <ul class="info-list">
-        <li>Fix URL assoluti in tutti i fetch (logout, cambio password, profilo, condivisione, trascrizione vocale) — risolve l'errore "The string did not match the expected pattern" su Safari PWA.</li>
+        <li>Fix URL assoluti in tutti i fetch (logout, cambio password, profilo, condivisione) — risolve l'errore "The string did not match the expected pattern" su Safari PWA.</li>
       </ul>
 
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.048</p>
@@ -2274,7 +2254,7 @@ function renderMenuInfo() {
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v4.040–v4.048</p>
       <ul class="info-list">
         <li>Pulsante WhatsApp nelle card tappa — messaggi precompilati: conferma appuntamento (data futura) o ETA in tempo reale (oggi)</li>
-        <li>Tracciamento chiamate API esterne nel pannello admin (Google Maps, OpenAI, OpenRoute, Open-Meteo) con grafico giornaliero</li>
+        <li>Tracciamento chiamate API esterne nel pannello admin (Google Maps, OpenRoute, Open-Meteo) con grafico giornaliero</li>
         <li>Pulsante cestino discreto per rimuovere una tappa direttamente dalla vista giro</li>
         <li>Ricalcolo giro aggiorna il record esistente — nome e note vengono preservati</li>
         <li>Nomi giro unici garantiti — rinomina segnala errore se il nome è già in uso</li>
@@ -2356,25 +2336,35 @@ async function refreshAddresses() {
     state.addresses = [];
     return;
   }
-  const q = encodeURIComponent(state.addressSearch);
-  const found = await api(`/api/addresses?search=${q}`).catch(() => []);
-  state.addresses = rankAddressMatches(found, state.addressSearch);
+  const search = state.addressSearch;
+  const found = await api(`/api/addresses?search=${encodeURIComponent(search)}`).catch(() => null);
+  if (state.addressSearch !== search) return; // nel frattempo si è cercato altro: risposta superata
+  state.addresses = rankAddressMatches(found || state.allAddresses, search);
 }
 
-async function refreshAddressesForRoute() {
-  state.allAddresses = await api("/api/addresses?search=").catch(() => []);
+// Se la rete manca si TENGONO i dati già a schermo: prima un errore li sostituiva con un elenco
+// vuoto e i giri (o i contatti) sembravano spariti. Risponde false se non è riuscito ad aggiornare.
+async function refreshList(key, path) {
+  try { state[key] = await api(path); return true; } catch { return false; }
 }
+
+const refreshAddressesForRoute = () => refreshList("allAddresses", "/api/addresses?search=");
+const refreshSavedRoutes = () => refreshList("savedRoutes", "/api/routes");
+const refreshMultiDayPlans = () => refreshList("multiDayPlans", "/api/multiday-plans");
 
 async function refreshAllData() {
-  await Promise.all([refreshAddresses(), refreshAddressesForRoute()]);
+  const ok = await refreshAddressesForRoute(); // prima l'archivio: la ricerca offline si appoggia a questo
+  await refreshAddresses();
+  return ok;
 }
 
-async function refreshSavedRoutes() {
-  state.savedRoutes = await api("/api/routes").catch(() => []);
-}
-
-async function refreshMultiDayPlans() {
-  state.multiDayPlans = await api("/api/multiday-plans").catch(() => []);
+// Aggiorna i giri senza far aspettare l'utente; se l'elenco è a schermo lo ridisegna.
+function refreshSavedRoutesInBackground() {
+  refreshSavedRoutes().then(ok => {
+    if (!ok) return;
+    updateGreeting();
+    if (state.activeTab === "saved") updateSavedList();
+  });
 }
 
 // Elenco dei giri multi-giorno salvati, con Ricalcola (rifà la suddivisione in giornate) ed elimina.
@@ -2420,7 +2410,7 @@ async function recalcSavedMultiDay(id) {
   const plan = (state.multiDayPlans || []).find(p => String(p.id) === String(id));
   if (!plan || !plan.payload) { showToast("Giro non trovato"); return; }
   if (state.planning) return;
-  const baseReq = { ...(plan.payload.baseReq || {}), scheduledDate: new Date().toISOString().slice(0, 10) };
+  const baseReq = { ...(plan.payload.baseReq || {}), scheduledDate: toISODate() };
   // Stessa regola dei giri singoli: il giro salvato conserva una fotografia delle tappe, ma
   // l'ARCHIVIO e' la fonte di verita'. Si riallineano ai contatti prima di ripianificare, altrimenti
   // il ricalcolo userebbe indirizzi/orari/coordinate vecchi.
@@ -2465,7 +2455,7 @@ async function migrateContactNotes() {
   try { done = localStorage.getItem(MIGRATION_KEY) === "1"; } catch {}
   if (done) return;
 
-  const all = await api("/api/addresses?search=").catch(() => []);
+  const all = await api("/api/addresses?search=");
   const emailRe = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/;
   const phoneRe = /(?:\+39[\s.\-]?)?(?:0\d{1,4}[\s.\-]?\d{4,8}|3\d{2}[\s.\-]?\d{6,7})/;
   for (const addr of all) {
@@ -2482,14 +2472,25 @@ async function migrateContactNotes() {
   try { localStorage.setItem(MIGRATION_KEY, "1"); } catch {}
 }
 
+// Mette nel nuovo percorso la partenza predefinita, se il campo è vuoto o contiene ancora quella
+// predefinita di prima. L'arrivo la segue finché è "= partenza".
+function useDefaultStart(previous = "") {
+  const { defaultStartLabel: label, defaultStartAddress: address } = state.settings;
+  const r = state.route;
+  if (!address || (r.startAddress && r.startAddress !== previous)) return;
+  const point = key => Object.assign(r, { [`${key}Label`]: label || address, [`${key}Address`]: address, [`${key}Lat`]: null, [`${key}Lng`]: null });
+  point("start");
+  if (r.endSameAsStart) point("end");
+}
+
 async function loadInitialData() {
-  const [health, config, settings] = await Promise.all([
+  const [health, config, loadedSettings] = await Promise.all([
     api("/api/health", { timeoutMs: 6000 }).catch(() => ({})),
     api("/api/config", { timeoutMs: 6000 }).catch(() => ({})),
-    api("/api/settings", { timeoutMs: 6000 }).catch(() => state.settings)
+    api("/api/settings", { timeoutMs: 15000 }).catch(() => null)
   ]);
+  const settings = loadedSettings || state.settings;
   state.mapApiConfigured = health.mapApiConfigured || false;
-  state.whisperConfigured = health.whisperConfigured || false;
   state.googleMapsKey = config.googleMapsKey || "";
   state.googleClientId = config.googleClientId || "";
   state.settings = settings;
@@ -2499,19 +2500,14 @@ async function loadInitialData() {
   if (settings.brandColor) state.settings = { ...state.settings, brandColor: settings.brandColor };
   state.route.lunchBreak = settings.lunchBreakEnabled !== false;
   state.route.lunchBreakMinutes = settings.lunchBreakMinutes || 45;
-  // Pre-compila la partenza dal default solo se il form è vuoto (non sovrascrivere una scelta manuale)
-  if ((settings.defaultStartLabel || settings.defaultStartAddress) && !state.route.startAddress) {
-    state.route.startLabel = settings.defaultStartLabel || state.route.startLabel;
-    state.route.startAddress = settings.defaultStartAddress || state.route.startAddress;
-    if (state.route.endSameAsStart) {
-      state.route.endLabel = state.route.startLabel;
-      state.route.endAddress = state.route.startAddress;
-    }
-  }
+  useDefaultStart();
   applyTheme();
   document.querySelector("#map-status").textContent = state.mapApiConfigured ? "Google Maps" : "Stima locale";
-  await Promise.all([refreshAddressesForRoute(), refreshSavedRoutes(), refreshMultiDayPlans()]);
-  migrateContactNotes().catch(() => {});
+  const loaded = await Promise.all([refreshAddressesForRoute(), refreshSavedRoutes(), refreshMultiDayPlans(), refreshFolders()]);
+  if (state.user && (loaded.includes(false) || !loadedSettings)) {
+    showToast("Alcuni dati non sono arrivati: controlla la connessione e riapri l'app", 6000);
+  }
+  if (loaded[0]) migrateContactNotes().catch(() => {});
 }
 
 // ── normalize saved route ─────────────────────────────────────────────────────
@@ -2541,6 +2537,8 @@ function addressById(id) {
 
 // `obj` puo' essere una RIGA del risultato (campo `address`) o una TAPPA salvata (`fullAddress`):
 // l'indirizzo aggiornato viene scritto nella chiave che l'oggetto gia' usa.
+const CONTACT_KEYS = ["phone", "phoneType", "phoneName", "phone2", "phone2Type", "phone2Name", "phonePreferred", "email"];
+
 function hydrateRowFromArchive(obj) {
   const row = obj;
   if (!row || row.type || row.addressId == null) return row;
@@ -2558,8 +2556,7 @@ function hydrateRowFromArchive(obj) {
     customer: a.customer || row.customer,
     activity: a.activity ?? row.activity,
     location: a.location ?? row.location,
-    phone: a.phone ?? row.phone,
-    email: a.email ?? row.email,
+    ...Object.fromEntries(CONTACT_KEYS.map(k => [k, a[k] ?? row[k]])),
     weeklyHours: wh,
     ...flat
   };
@@ -2576,8 +2573,25 @@ function hydrateRowFromArchive(obj) {
   return next;
 }
 
+// Chiave stabile di una tappa: resta la stessa da un ricalcolo all'altro (tiene insieme mattina e
+// pomeriggio di una tappa spezzata, l'ordine manuale, la tappa a cui è legato il pranzo).
+const stopKeyOf = (row) => row.stopUid || row.uid || "";
+
+// I giri vecchi non hanno l'uid sulle righe: si ricava dall'id d'archivio o dalla posizione.
+function withStopKey(row, idx) {
+  if (!row || row.type === "lunch" || stopKeyOf(row)) return row;
+  return { ...row, stopUid: row.addressId != null ? `addr-${row.addressId}` : `idx-${idx}` };
+}
+
+// Durata TOTALE di una tappa: se è spezzata (pausa o chiusura) si sommano le due parti.
+function totalDurationOf(rows, row) {
+  if (row.editedDuration) return row.editedDuration;
+  if (!row.stopPart) return Number(row.durationMinutes || 0);
+  return rows.filter(x => !x.type && stopKeyOf(x) === stopKeyOf(row)).reduce((t, x) => t + Number(x.durationMinutes || 0), 0);
+}
+
 function normalizeSavedRoute(route) {
-  const rows = (Array.isArray(route?.rows) ? route.rows : []).map(hydrateRowFromArchive);
+  const rows = (Array.isArray(route?.rows) ? route.rows : []).map(withStopKey).map(hydrateRowFromArchive);
   const lastRow = rows[rows.length - 1] || {};
   const finalLeg = route?.finalLeg || {};
   const summary = route?.summary || {};
@@ -2623,49 +2637,55 @@ function navPoint(o) {
 // true se il punto è una coppia di coordinate (serve a Waze, che ha un parametro dedicato)
 function isCoordPoint(p) { return /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(p); }
 
+// Punti del giro in ordine di visita. Le pause contano solo se hanno un locale scelto: quelle
+// neutre hanno una posizione stimata a metà strada, e il navigatore ci faceva passare davvero.
 function routePoints(result) {
-  const points = [];
-  const s = result.start;
-  if (s) points.push(navPoint(s));
-  for (const row of (result.rows || [])) {
-    if (row.type === "lunch") continue; // lunch has no physical location
-    points.push(navPoint(row));
-  }
-  const e = result.end;
-  if (e) points.push(navPoint(e));
-  return points.filter(Boolean);
+  const stops = (result.rows || []).filter(row => !row.type || row.placeAssigned);
+  const points = [result.start, ...stops, result.end].map(navPoint).filter(Boolean);
+  return points.filter((p, i) => p !== points[i - 1]); // mattina e pomeriggio nella stessa sede
 }
 
-function navUrl(result, pref) {
+// Prossima tappa del giro: oggi la prima non ancora raggiunta, altrimenti la prima della giornata.
+function nextStopRow(result) {
+  const stops = (result.rows || []).filter(row => !row.type && row.stopPart !== "afternoon");
+  if (result.scheduledDate !== toISODate()) return stops[0];
+  const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+  return stops.find(row => hhmmToMins(row.serviceEndTime) > nowMin) || stops[stops.length - 1];
+}
+
+// Google Maps accetta al massimo 9 tappe intermedie per link: i giri più lunghi si aprono a pezzi,
+// ognuno riparte da dove finisce il precedente (prima le tappe in più sparivano).
+const GMAPS_MAX_POINTS = 11;
+
+function navLinks(result, pref) {
+  if (pref === "waze") {
+    const next = nextStopRow(result); // Waze va verso una sola destinazione
+    return next ? [{ label: "Naviga alla prossima tappa", url: stopNavUrl(next, pref) }] : [];
+  }
   const pts = routePoints(result);
-  if (!pts.length) return "#";
+  if (pts.length < 2) return [];
   if (pref === "apple") {
-    const stops = pts.map(p => encodeURIComponent(p)).join("+to:");
-    return `http://maps.apple.com/?daddr=${stops}`;
+    return [{ label: "Apri percorso completo", url: `http://maps.apple.com/?daddr=${pts.map(p => encodeURIComponent(p)).join("+to:")}` }];
   }
-  if (pref === "waze") {
-    // Waze only supports a single destination; use the last stop before home.
-    // Con le coordinate si usa `ll` (parametro dedicato al GPS), non `q` che è una ricerca testuale.
-    const dest = pts[pts.length - 1];
-    return isCoordPoint(dest)
-      ? `https://waze.com/ul?ll=${encodeURIComponent(dest)}&navigate=yes`
-      : `https://waze.com/ul?q=${encodeURIComponent(dest)}&navigate=yes`;
-  }
-  const origin = encodeURIComponent(pts[0]);
-  const dest = encodeURIComponent(pts[pts.length - 1]);
-  const wps = pts.slice(1, -1).map(p => encodeURIComponent(p)).join("|");
-  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${wps ? "&waypoints=" + wps : ""}`;
+  const parts = [];
+  for (let i = 0; i < pts.length - 1; i += GMAPS_MAX_POINTS - 1) parts.push(pts.slice(i, i + GMAPS_MAX_POINTS));
+  return parts.map((part, i) => {
+    const [origin, ...rest] = part.map(p => encodeURIComponent(p));
+    const destination = rest.pop();
+    return {
+      label: parts.length > 1 ? `Apri percorso ${i + 1}/${parts.length}` : "Apri percorso completo",
+      url: `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}${rest.length ? "&waypoints=" + rest.join("|") : ""}&travelmode=driving`
+    };
+  });
 }
 
+// Naviga verso una tappa: indicazioni stradali pronte a partire, non un segnaposto da toccare ancora.
 function stopNavUrl(row, pref) {
-  const addr = navPoint(row);   // coordinate salvate → si naviga sul GPS, non sul testo
-  if (pref === "apple") return `http://maps.apple.com/?q=${encodeURIComponent(addr)}`;
-  if (pref === "waze") {
-    return isCoordPoint(addr)
-      ? `https://waze.com/ul?ll=${encodeURIComponent(addr)}&navigate=yes`
-      : `https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes`;
-  }
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+  const point = navPoint(row);   // coordinate salvate → si naviga sul GPS, non sul testo
+  const dest = encodeURIComponent(point);
+  if (pref === "apple") return `http://maps.apple.com/?daddr=${dest}&dirflg=d`;
+  if (pref === "waze") return `https://waze.com/ul?${isCoordPoint(point) ? "ll" : "q"}=${dest}&navigate=yes`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving&dir_action=navigate`;
 }
 
 // ── Google Maps display ───────────────────────────────────────────────────────
@@ -2709,11 +2729,23 @@ async function loadGoogleMapsScript() {
   return _mapsLoadPromise;
 }
 
-async function renderGoogleMap(result) {
-  const el = document.querySelector("#route-map");
-  if (!el) return;
+// La mappa del giro costa chiamate a Google ogni volta che nasce: finché i punti non cambiano si
+// rimette a schermo quella già disegnata (la vista si ridisegna a ogni tocco su costi e riordino).
+let _routeMap = null; // { key, el }
+
+function mountRouteMap(result) {
+  const slot = document.querySelector("#route-map");
+  if (!slot) return;
+  const key = JSON.stringify([document.documentElement.dataset.theme, navPoint(result.start), navPoint(result.end),
+    result.rows.map(r => [r.type, r.stopNumber, r.customer, navPoint(r)])]);
+  if (_routeMap?.key === key) { slot.replaceWith(_routeMap.el); return; }
+  _routeMap = { key, el: slot };
+  requestAnimationFrame(() => renderGoogleMap(slot, result));
+}
+
+async function renderGoogleMap(el, result) {
   const ready = await loadGoogleMapsScript();
-  if (!ready || !window.google?.maps) { el.style.display = "none"; return; }
+  if (!ready || !window.google?.maps) { el.style.display = "none"; _routeMap = null; return; }
 
   // Geocode an address string using Google Geocoder
   const geocodeStr = (addressStr) => new Promise(resolve => {
@@ -2797,6 +2829,7 @@ async function renderGoogleMap(result) {
   const allPoints = [];
   if (startCoord) allPoints.push(startCoord);
   for (const row of rows) {
+    if (row.type && !row.placeAssigned) continue; // pausa senza locale: posizione solo stimata
     if (row.lat && row.lng) allPoints.push({ lat: Number(row.lat), lng: Number(row.lng) });
   }
   if (endCoord) allPoints.push(endCoord);
@@ -2869,6 +2902,52 @@ function renderStopSuggestions() {
     : "");
 }
 
+// Finestra oraria di una tappa: si può dare anche un solo limite ("Dalle" o "Alle").
+function stopWindowState(stop) {
+  const fixed = stop.timeWindowMode === "fixed";
+  const both = Boolean(stop.timeFrom && stop.timeTo);
+  const span = both ? hhmmToMins(stop.timeTo) - hhmmToMins(stop.timeFrom) : 0;
+  const durationLocked = fixed && span > 0; // orario fisso completo: la durata è la finestra
+  return { fixed, both, any: Boolean(stop.timeFrom || stop.timeTo), durationLocked, duration: durationLocked ? span : Number(stop.durationMinutes || 0) };
+}
+
+function stopWindowText(stop) {
+  const { fixed, both, any } = stopWindowState(stop);
+  if (!any) return "";
+  if (both) return `${fixed ? "Fissa" : "Disponibile"} ${stop.timeFrom}–${stop.timeTo}`;
+  if (stop.timeFrom) return fixed ? `Fissa alle ${stop.timeFrom}` : `Dalle ${stop.timeFrom}`;
+  return fixed ? `Fine alle ${stop.timeTo}` : `Entro le ${stop.timeTo}`;
+}
+
+function stopWindowInfo(stop) {
+  const txt = stopWindowText(stop);
+  return txt
+    ? `<span class="stop-window-badge">${_svg('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',13)} ${escapeHtml(txt)}</span>`
+    : stopHoursHint(stop, state.route.scheduledDate);
+}
+
+// Aggiorna in place i comandi che dipendono dalla finestra oraria (etichetta, modalità, durata).
+// Prima si ridisegnava tutto il modulo: il campo toccato subito dopo spariva sotto il dito e i
+// valori appena scritti tornavano indietro.
+function refreshWindowControls(card, stop) {
+  if (!card) return;
+  const w = stopWindowState(stop);
+  const info = card.querySelector("[data-stop-window-info]");
+  if (info) info.innerHTML = stopWindowInfo(stop);
+  const mode = card.querySelector(".stop-window-mode");
+  if (mode) {
+    mode.classList.toggle("disabled", !w.any);
+    mode.querySelectorAll(".stop-window-mode-opt").forEach(opt => {
+      const radio = opt.querySelector("input");
+      radio.disabled = !w.any;
+      radio.checked = (radio.value === "fixed") === w.fixed;
+      opt.classList.toggle("active", radio.checked);
+    });
+  }
+  const dur = card.querySelector("[data-duration-hhmm]");
+  if (dur) { dur.disabled = w.durationLocked; dur.value = minsToHHMM(w.duration); }
+}
+
 function renderStops() {
   const q = state.stopFilter.trim().toLowerCase();
   const visible = q
@@ -2879,10 +2958,10 @@ function renderStops() {
   if (!visible.length) return `<div class="empty">Nessuna tappa corrisponde alla ricerca.</div>`;
   return `<div class="stop-list">${visible.map((stop, i) => {
     const globalIdx = state.route.stops.indexOf(stop);
-    const isFirst = globalIdx === 0;
     const isPinned = stop.fixedFirst === true;
+    const w = stopWindowState(stop);
     return `
-    <article class="card stop-card${isPinned ? " stop-card--pinned" : ""}">
+    <article class="card stop-card${isPinned ? " stop-card--pinned" : ""}" data-stop-card="${stop.uid}">
       <div class="stop-head">
         <div class="stop-head-info">
           <p class="stop-title">
@@ -2894,19 +2973,19 @@ function renderStops() {
         <button class="btn danger icon-btn" data-remove-stop="${stop.uid}" title="Rimuovi">${I.close(13)}</button>
       </div>
       <div class="stop-fields">
-        <label class="field">Durata<input type="time" step="300" value="${stop.timeFrom && stop.timeTo && stop.timeWindowMode === "fixed" ? minsToHHMM(Math.max(0, hhmmToMins(stop.timeTo) - hhmmToMins(stop.timeFrom))) : minsToHHMM(stop.durationMinutes)}" data-stop="${stop.uid}:durationMinutes" data-duration-hhmm ${stop.timeFrom && stop.timeTo && stop.timeWindowMode === "fixed" ? "disabled" : ""}/></label>
-        <div class="field">${stop.timeFrom && stop.timeTo ? `<span class="stop-window-badge">${_svg('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',13)} ${stop.timeWindowMode === "fixed" ? "Fissa" : "Disponibile"} ${escapeHtml(stop.timeFrom)}–${escapeHtml(stop.timeTo)}</span>` : stopHoursHint(stop, state.route.scheduledDate)}</div>
+        <label class="field">Durata<input type="time" step="300" value="${minsToHHMM(w.duration)}" data-stop="${stop.uid}:durationMinutes" data-duration-hhmm ${w.durationLocked ? "disabled" : ""}/></label>
+        <div class="field" data-stop-window-info>${stopWindowInfo(stop)}</div>
       </div>
       <div class="stop-window-block">
         <div class="stop-window-row">
           <span class="stop-opt-label">Finestra oraria</span>
-          <div class="stop-window-mode${!stop.timeFrom && !stop.timeTo ? " disabled" : ""}">
-            <label class="stop-window-mode-opt${(!stop.timeWindowMode || stop.timeWindowMode === "available") ? " active" : ""}">
-              <input type="radio" name="twm-${stop.uid}" value="available" data-stop="${stop.uid}:timeWindowMode" ${(!stop.timeWindowMode || stop.timeWindowMode === "available") ? "checked" : ""} ${!stop.timeFrom && !stop.timeTo ? "disabled" : ""} />
+          <div class="stop-window-mode${w.any ? "" : " disabled"}">
+            <label class="stop-window-mode-opt${w.fixed ? "" : " active"}">
+              <input type="radio" name="twm-${stop.uid}" value="available" data-stop="${stop.uid}:timeWindowMode" ${w.fixed ? "" : "checked"} ${w.any ? "" : "disabled"} />
               <span>Disponibilità</span>
             </label>
-            <label class="stop-window-mode-opt${stop.timeWindowMode === "fixed" ? " active" : ""}">
-              <input type="radio" name="twm-${stop.uid}" value="fixed" data-stop="${stop.uid}:timeWindowMode" ${stop.timeWindowMode === "fixed" ? "checked" : ""} ${!stop.timeFrom && !stop.timeTo ? "disabled" : ""} />
+            <label class="stop-window-mode-opt${w.fixed ? " active" : ""}">
+              <input type="radio" name="twm-${stop.uid}" value="fixed" data-stop="${stop.uid}:timeWindowMode" ${w.fixed ? "checked" : ""} ${w.any ? "" : "disabled"} />
               <span>Fissa</span>
             </label>
           </div>
@@ -2930,16 +3009,15 @@ function renderStops() {
   }).join("")}</div>`;
 }
 
-function syncEndIfSameAsStart() {
-  if (!state.route.endSameAsStart) return;
-  state.route.endLabel = state.route.startLabel;
-  state.route.endAddress = state.route.startAddress;
-  const nameEl = document.getElementById("rp-end-name");
-  if (nameEl) nameEl.textContent = state.route.startLabel || state.route.startAddress || "= partenza";
-  const lh = document.getElementById("rp-end-label-h");
-  const ah = document.getElementById("rp-end-addr-h");
-  if (lh) lh.value = state.route.endLabel;
-  if (ah) ah.value = state.route.endAddress;
+// Contatti trovati per una ricerca, da mostrare sotto il campo. `attr` è l'attributo con l'id.
+function suggestionsHtml(query, attr, extra = "") {
+  if (!query.trim()) return "";
+  const matches = rankAddressMatches(state.allAddresses, query).slice(0, MAX_SUGGESTIONS);
+  return matches.map(a => `
+    <div class="stop-suggestion-item" ${attr}="${a.id}" ${extra}>
+      <span class="stop-suggestion-name">${escapeHtml(addressName(a))}</span>
+      <span class="stop-suggestion-addr">${escapeHtml(a.fullAddress || "")}</span>
+    </div>`).join("") || `<div class="stop-suggestion-empty">Nessun risultato</div>`;
 }
 
 function renderRoute() {
@@ -2963,7 +3041,7 @@ function renderRoute() {
           </label>
           <label class="rp-when-time">
             <span class="rp-label">Rientro max</span>
-            <input name="departureLatest" type="time" step="300" value="${escapeHtml(r.departureLatest || state.settings.maxReturnTime || "")}" />
+            <input name="departureLatest" type="time" step="300" value="${escapeHtml(r.departureLatest ?? state.settings.maxReturnTime ?? "")}" />
           </label>
         </div>
         <div style="margin-top:8px;">
@@ -3070,9 +3148,6 @@ function renderRoute() {
                 Indirizzo<input name="customAddress" id="rp-custom-address" value="${escapeHtml(r.customAddress)}" />
               </label>
               ${state.googleMapsKey ? `<div class="field full" style="padding-top:0"><button type="button" class="btn" id="rp-custom-map-btn">${I.map(14)} Scegli sulla mappa</button></div>` : ""}
-              <input type="hidden" id="rp-custom-lat" value="${r.customLat || ''}" />
-              <input type="hidden" id="rp-custom-lng" value="${r.customLng || ''}" />
-              <input type="hidden" id="rp-custom-phone" value="${escapeHtml(r.customPhone || '')}" />
               <label class="field">Durata<input name="customDuration" type="time" step="300" value="${minsToHHMM(r.customDuration || state.settings.defaultStopDuration || 45)}" data-duration-hhmm /></label>
             </div>
             ${renderWeeklyHoursSection(r.customWeeklyHours || null)}
@@ -3095,35 +3170,6 @@ function renderRoute() {
       </div>
       ${renderMultiDayPlansList()}
 
-      <!-- Comando vocale (in fondo, non prominente) -->
-      <div class="rp-section">
-        <details class="panel-details">
-          <summary>🎤 Comando vocale
-            <details class="voice-help-wrap" style="display:inline-block;margin-left:8px;">
-              <summary class="btn ghost" style="min-height:24px;padding:0 6px;font-size:0.75rem;list-style:none">❓</summary>
-              <div class="voice-help-panel">
-                <ul>
-                  <li><b>aggiungi [nome cliente]</b> — aggiunge tappa dall'archivio</li>
-                  <li><b>aggiungi X e aggiungi Y</b> — più tappe in un comando</li>
-                  <li><b>rimuovi [nome cliente]</b> — rimuove la tappa</li>
-                  <li><b>ottimizza</b> · <b>salva e vai</b> — calcola il percorso</li>
-                  <li><b>partenza alle 8</b> — cambia orario di partenza</li>
-                  <li><b>primo arrivo alle 9:30</b> — orario primo cliente</li>
-                  <li><b>in anticipo di 10 minuti</b> — minuti prima apertura</li>
-                  <li><b>per il 10 giugno</b> · <b>domani</b> — cambia la data</li>
-                  <li><b>parto da [luogo]</b> — cambia punto di partenza</li>
-                </ul>
-              </div>
-            </details>
-          </summary>
-          <label class="field" style="margin-top:8px;"><textarea name="transcript" id="transcript">${escapeHtml(r.transcript)}</textarea></label>
-          <div class="actions" style="margin-top:6px;">
-            <button type="button" class="btn${state.voiceRecording ? " recording" : ""}" id="listen-command">${state.voiceRecording ? `${I.micStop(14)} Stop` : `${I.mic(14)} Avvia`}</button>
-            <button type="button" class="btn" id="apply-command">${I.check(14)} Applica</button>
-          </div>
-        </details>
-      </div>
-
     </form>`;
 
   // Manual stop panel toggle
@@ -3138,8 +3184,6 @@ function renderRoute() {
 
   // Lunch break inline toggle
   const lunchCheck = document.getElementById("lunch-break-check");
-  const lunchMin = document.getElementById("lunch-break-minutes");
-  const lunchFixed = document.getElementById("lunch-fixed-time");
   if (lunchCheck) {
     lunchCheck.addEventListener("change", () => {
       const show = lunchCheck.checked;
@@ -3169,134 +3213,47 @@ function renderRoute() {
     });
   }
 
-  // Map picker buttons for start/end
-  document.querySelectorAll(".rp-map-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const labelName = btn.dataset.mapLabel;
-      const addrName = btn.dataset.mapAddress;
-      const form = document.getElementById("route-form");
-      openMapPickerForField({
-        labelEl: form.querySelector(`[name="${labelName}"]`),
-        addressEl: form.querySelector(`[name="${addrName}"]`)
-      });
-    });
+  bindEndpoint("start");
+  bindEndpoint("end");
+}
+
+// Partenza o arrivo del modulo: stato, campi nascosti e nome mostrato restano sempre allineati.
+function setFormEndpoint(key, { label, address, lat, lng }) {
+  Object.assign(state.route, {
+    [`${key}Label`]: label || address || "", [`${key}Address`]: address || "",
+    [`${key}Lat`]: lat ?? null, [`${key}Lng`]: lng ?? null
   });
+  document.getElementById(`rp-${key}-label-h`).value = state.route[`${key}Label`];
+  document.getElementById(`rp-${key}-addr-h`).value = state.route[`${key}Address`];
+  document.getElementById(`rp-${key}-name`).textContent = state.route[`${key}Label`] || (key === "start" ? "Imposta partenza" : "Imposta arrivo");
+  if (key === "start" && state.route.endSameAsStart) setFormEndpoint("end", { label, address, lat, lng });
+}
 
-  // Archive inline search helper
-  const bindArchiveSearch = ({ btnId, panelId, searchId, sugId, labelHiddenId, addrHiddenId, nameDisplayId, mapsLinkSelector, dataAttr, onSelect }) => {
-    const btn = document.getElementById(btnId);
-    const panel = document.getElementById(panelId);
-    const search = document.getElementById(searchId);
-    const sug = document.getElementById(sugId);
-    if (!btn || !panel || !search || !sug) return;
-    btn.addEventListener("click", () => {
-      panel.style.display = panel.style.display === "none" ? "block" : "none";
-      if (panel.style.display !== "none") search.focus();
-    });
-    search.addEventListener("input", () => {
-      const q = search.value.toLowerCase();
-      const matches = state.allAddresses.filter(a => {
-        const n = (a.customer + " " + (a.location || "") + " " + (a.fullAddress || "")).toLowerCase();
-        return q && n.includes(q);
-      }).slice(0, 8);
-      sug.innerHTML = matches.map(a =>
-        `<div class="stop-suggestion-item" data-${dataAttr}="${escapeHtml(a.id)}">${escapeHtml(addressName(a))}<span class="stop-meta">${escapeHtml(a.fullAddress || "")}</span></div>`
-      ).join("");
-    });
-    sug.addEventListener("click", e => {
-      const item = e.target.closest(`[data-${dataAttr}]`);
-      if (!item) return;
-      const addr = state.allAddresses.find(a => String(a.id) === item.dataset[dataAttr.replace(/-([a-z])/g, (_, c) => c.toUpperCase())]);
-      if (!addr) return;
-      const labelH = document.getElementById(labelHiddenId);
-      const addrH = document.getElementById(addrHiddenId);
-      const nameEl = document.getElementById(nameDisplayId);
-      if (labelH) labelH.value = addr.customer || "";
-      if (addrH) addrH.value = addr.fullAddress || "";
-      if (nameEl) nameEl.textContent = addr.customer || addr.fullAddress || "";
-      // Update state immediately
-      if (onSelect) onSelect(addr);
-      // Update Maps link
-      const mapsLink = document.querySelector(mapsLinkSelector);
-      if (mapsLink) mapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr.fullAddress || "")}`;
-      panel.style.display = "none";
-      search.value = "";
-      sug.innerHTML = "";
-    });
+// Il punto si sceglie sulla mappa, dall'archivio o scrivendo l'indirizzo.
+function bindEndpoint(key) {
+  const el = name => document.getElementById(`rp-${key}-${name}`);
+  const toggle = (panel, field) => {
+    const open = panel.style.display === "none";
+    panel.style.display = open ? "" : "none";
+    if (open) { field.focus(); field.select(); }
   };
-
-  bindArchiveSearch({
-    btnId: "rp-start-archive-btn", panelId: "rp-start-archive",
-    searchId: "rp-start-archive-search", sugId: "rp-start-archive-suggestions",
-    labelHiddenId: "rp-start-label-h", addrHiddenId: "rp-start-addr-h",
-    nameDisplayId: "rp-start-name", mapsLinkSelector: "#rp-start-card .rp-ep-nav",
-    dataAttr: "rp-addr-start",
-    onSelect: addr => {
-      state.route.startLabel = addr.customer || "";
-      state.route.startAddress = addr.fullAddress || "";
-      syncEndIfSameAsStart();
-    }
+  el("map-btn").addEventListener("click", () => openMapPicker({
+    lat: state.route[`${key}Lat`], lng: state.route[`${key}Lng`], saveAs: "favorite",
+    onPick: point => setFormEndpoint(key, point)
+  }));
+  el("edit-btn").addEventListener("click", () => toggle(el("edit-panel"), el("edit-input")));
+  el("edit-input").addEventListener("input", e => setFormEndpoint(key, { address: e.target.value.trim() }));
+  const search = el("archive-search"), suggestions = el("archive-suggestions");
+  el("archive-btn").addEventListener("click", () => toggle(el("archive"), search));
+  search.addEventListener("input", () => { suggestions.innerHTML = suggestionsHtml(search.value, "data-endpoint-id"); });
+  suggestions.addEventListener("click", e => {
+    const contact = addressById(e.target.closest("[data-endpoint-id]")?.dataset.endpointId);
+    if (!contact) return;
+    setFormEndpoint(key, { label: contact.customer, address: contact.fullAddress, lat: contact.lat, lng: contact.lng });
+    el("edit-input").value = contact.fullAddress || "";
+    el("archive").style.display = "none";
+    search.value = ""; suggestions.innerHTML = "";
   });
-
-  bindArchiveSearch({
-    btnId: "rp-end-archive-btn", panelId: "rp-end-archive",
-    searchId: "rp-end-archive-search", sugId: "rp-end-archive-suggestions",
-    labelHiddenId: "rp-end-label-h", addrHiddenId: "rp-end-addr-h",
-    nameDisplayId: "rp-end-name", mapsLinkSelector: "#rp-end-card .rp-ep-nav",
-    dataAttr: "rp-addr-end",
-    onSelect: addr => { state.route.endLabel = addr.customer || ""; state.route.endAddress = addr.fullAddress || ""; }
-  });
-
-  // Map picker buttons for start/end endpoints
-  const bindMapBtn = (btnId, labelHiddenId, addrHiddenId, nameDisplayId, stateKey) => {
-    const btn = document.getElementById(btnId);
-    if (!btn) return;
-    btn.addEventListener("click", () => {
-      const labelEl = document.getElementById(labelHiddenId);
-      const addressEl = document.getElementById(addrHiddenId);
-      openMapPickerForField({
-        labelEl, addressEl,
-        onConfirm: (label, address) => {
-          if (labelEl) labelEl.value = label;
-          if (addressEl) addressEl.value = address;
-          const nameEl = document.getElementById(nameDisplayId);
-          if (nameEl) nameEl.textContent = label || address || "";
-          state.route[stateKey + "Label"] = label;
-          state.route[stateKey + "Address"] = address;
-          if (stateKey === "start") syncEndIfSameAsStart();
-        }
-      });
-    });
-  };
-  bindMapBtn("rp-start-map-btn", "rp-start-label-h", "rp-start-addr-h", "rp-start-name", "start");
-  bindMapBtn("rp-end-map-btn", "rp-end-label-h", "rp-end-addr-h", "rp-end-name", "end");
-
-  // Edit buttons — testo libero per indirizzo partenza/arrivo
-  const bindEditBtn = (btnId, panelId, inputId, labelHiddenId, addrHiddenId, nameDisplayId, stateKey) => {
-    const btn = document.getElementById(btnId);
-    const panel = document.getElementById(panelId);
-    const input = document.getElementById(inputId);
-    if (!btn || !panel || !input) return;
-    btn.addEventListener("click", () => {
-      const isOpen = panel.style.display !== "none";
-      panel.style.display = isOpen ? "none" : "";
-      if (!isOpen) { input.focus(); input.select(); }
-    });
-    input.addEventListener("input", () => {
-      const val = input.value.trim();
-      const labelEl = document.getElementById(labelHiddenId);
-      const addrEl = document.getElementById(addrHiddenId);
-      const nameEl = document.getElementById(nameDisplayId);
-      if (labelEl) labelEl.value = val;
-      if (addrEl) addrEl.value = val;
-      if (nameEl) nameEl.textContent = val || (stateKey === "start" ? "Imposta partenza" : "Imposta arrivo");
-      state.route[stateKey + "Label"] = val;
-      state.route[stateKey + "Address"] = val;
-      if (stateKey === "start") syncEndIfSameAsStart();
-    });
-  };
-  bindEditBtn("rp-start-edit-btn", "rp-start-edit-panel", "rp-start-edit-input", "rp-start-label-h", "rp-start-addr-h", "rp-start-name", "start");
-  bindEditBtn("rp-end-edit-btn", "rp-end-edit-panel", "rp-end-edit-input", "rp-end-label-h", "rp-end-addr-h", "rp-end-name", "end");
 }
 
 // ── weekly hours helper ───────────────────────────────────────────────────────
@@ -3335,7 +3292,7 @@ function renderWeeklyHoursSection(weeklyHours) {
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
       <label class="wh-label" style="margin-bottom:0">Orari settimanali</label>
       <div style="display:flex;gap:6px;">
-        ${state.googleMapsKey ? `<button type="button" class="btn" id="complete-with-maps-btn" data-cwm-btn>${I.map(14)} Completa con Maps</button>` : ""}
+        ${state.googleMapsKey ? `<button type="button" class="btn" id="complete-with-maps-btn">${I.map(14)} Completa con Maps</button>` : ""}
         <button type="button" class="btn wh-fill-all" id="wh-fill-all-btn">${I.arrowDown(14)} Applica a tutti</button>
       </div>
     </div>
@@ -3393,16 +3350,22 @@ function deriveHoursFromWeekly(wh) {
   return { openMorning: day.openMorning || "", closeMorning: day.closeMorning || "", openAfternoon: day.openAfternoon || "", closeAfternoon: day.closeAfternoon || "" };
 }
 
-function readWeeklyHours() {
+// Abilita i campi orario di un giorno secondo "Chiuso" e "Cont."
+function refreshHoursRow(row) {
+  const closed = row.querySelector(".wh-closed").checked, cont = row.querySelector(".wh-cont").checked;
+  row.querySelector(".wh-row-times").style.display = closed ? "none" : "";
+  for (const sel of [".wh-cont", ".wh-om", ".wh-ca"]) row.querySelector(sel).disabled = closed;
+  for (const sel of [".wh-cm", ".wh-oa"]) row.querySelector(sel).disabled = closed || cont;
+}
+
+function readWeeklyHours(root = document) {
   const result = {};
-  document.querySelectorAll(".wh-row").forEach(row => {
+  root.querySelectorAll(".wh-row[data-day]").forEach(row => {
     const d = Number(row.dataset.day);
     const closed = row.querySelector(".wh-closed")?.checked;
     const cont = row.querySelector(".wh-cont")?.checked;
-    const om = row.querySelector(".wh-om")?.value || "";
-    const cm = row.querySelector(".wh-cm")?.value || "";
-    const oa = row.querySelector(".wh-oa")?.value || "";
-    const ca = row.querySelector(".wh-ca")?.value || "";
+    const time = sel => snapTime5(row.querySelector(sel)?.value || "");
+    const om = time(".wh-om"), cm = time(".wh-cm"), oa = time(".wh-oa"), ca = time(".wh-ca");
     if (closed || om || cm || oa || ca) {
       result[d] = { closed: !!closed, continuous: !!cont, openMorning: om, closeMorning: cont ? "" : cm, openAfternoon: cont ? "" : oa, closeAfternoon: ca };
     }
@@ -3413,9 +3376,7 @@ function readWeeklyHours() {
 // ── render: saved tab ─────────────────────────────────────────────────────────
 
 // ── cartelle giri: sincronizzate lato server ───────────────────────────────────
-async function refreshFolders() {
-  state.folders = await api("/api/folders").catch(() => []);
-}
+const refreshFolders = () => refreshList("folders", "/api/folders");
 
 function folderById(id) { return state.folders.find(f => String(f.id) === String(id)) || null; }
 // L'assegnazione cartella vive sul giro stesso (campo folderId restituito dall'API)
@@ -3549,7 +3510,7 @@ function renderSavedCard(route) {
     <p class="saved-card-name">${escapeHtml(route.name)}${route.source === "imported" ? ` <span class="badge badge-imported">${route.sharedBy ? "Condiviso da " + escapeHtml(route.sharedBy) : "Importato"}</span>` : ""}</p>
     <div class="saved-card-info">
       <input type="date" class="saved-date-input" data-reschedule-route="${route.id}" value="${escapeHtml(route.scheduledDate || "")}" title="Cambia data e ricalcola" onclick="event.stopPropagation()" />
-      <span>${escapeHtml(route.startTime || "--:--")}</span>
+      <span>${escapeHtml(route.dayStart || route.startTime || "--:--")}</span>
       <span>${Number(route.totalKm).toFixed(1)} km</span>
     </div>
     <div class="stop-meta saved-card-route">${escapeHtml(route.startLabel || "—")} → ${escapeHtml(route.endLabel || "—")}</div>
@@ -3611,7 +3572,7 @@ function renderSaved() {
 
 function getVisitDates(addressId) {
   // Returns array of { date: "YYYY-MM-DD", routeId, name, isPast }
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toISODate();
   const visits = [];
   for (const r of state.savedRoutes) {
     const stops = Array.isArray(r.plannedStops) ? r.plannedStops
@@ -3650,7 +3611,7 @@ function renderVisitCalendar(addressId) {
   const days = ["L","M","M","G","V","S","D"];
   let cells = days.map(d => `<span class="vcal-head">${d}</span>`).join("");
   for (let i = 0; i < startDow; i++) cells += `<span></span>`;
-  const todayStr = today.toISOString().slice(0, 10);
+  const todayStr = toISODate(today);
   for (let d = 1; d <= lastDay.getDate(); d++) {
     const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const v = byDate[dateStr];
@@ -3728,6 +3689,12 @@ function buildArchiveListHTML() {
   }).join("") || `<div class="empty" style="grid-column:1/-1">Nessun contatto trovato.</div>`;
 }
 
+// Ridisegna solo l'elenco: il modulo del contatto (magari a metà) resta com'è.
+function refreshArchiveList() {
+  const el = document.querySelector(".archive-list");
+  if (state.activeTab === "archive" && el) el.innerHTML = buildArchiveListHTML();
+}
+
 function renderArchive() {
   const form = state.addressForm;
   const showingResults = state.archiveShowAll || state.addressSearch;
@@ -3770,6 +3737,7 @@ function renderArchive() {
             <div>
               <span class="import-wizard-step">Contatto ${state.importWizard.index + 1} di ${state.importWizard.contacts.length}</span>
               <span class="stop-meta"> · ${state.importWizard.saved} salvati, ${state.importWizard.skipped} saltati</span>
+              ${inArchive(form) ? `<div class="stop-meta">Questo nome è già in archivio: salvandolo avrai un doppione.</div>` : ""}
             </div>
             <div style="display:flex;gap:6px;">
               <button type="button" class="btn" id="wizard-skip">Salta ${I.arrowR(14)}</button>
@@ -3810,8 +3778,8 @@ function renderArchive() {
             <option value="restaurant" ${form.addressType === "restaurant" ? "selected" : ""}>Ristorante (pranzo)</option>
             <option value="favorite" ${form.addressType === "favorite" ? "selected" : ""}>Preferito (casa, ecc.)</option>
           </select></label>
-          <label class="field" style="flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="isRestStop" ${form.isRestStop ? "checked" : ""} /> Usabile come sosta caffè ☕</label>
-          <label class="field" style="flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="isLunchStop" ${form.isLunchStop ? "checked" : ""} /> Usabile come luogo pranzo 🍽</label>
+          <label class="field" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="isRestStop" ${form.isRestStop ? "checked" : ""} /> Usabile come sosta caffè ☕</label>
+          <label class="field" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="isLunchStop" ${form.isLunchStop ? "checked" : ""} /> Usabile come luogo pranzo 🍽</label>
           <label class="field">Email<input name="email" type="email" value="${escapeHtml(form.email)}" /></label>
           <label class="field full">Note<textarea name="notes" id="contact-notes">${escapeHtml(form.notes)}</textarea></label>
           ${renderWeeklyHoursSection(form.weeklyHours)}
@@ -3823,8 +3791,8 @@ function renderArchive() {
               ${state.googleMapsKey ? `<button type="button" class="btn" id="open-map-picker">${I.map(14)} Scegli sulla mappa</button>` : ""}
             </div>
             <div class="form-grid" style="margin-top:8px;">
-              <label class="field">Latitudine<input name="lat" id="coord-lat" type="number" step="0.000001" value="${escapeHtml(form.lat ?? "")}" /></label>
-              <label class="field">Longitudine<input name="lng" id="coord-lng" type="number" step="0.000001" value="${escapeHtml(form.lng ?? "")}" /></label>
+              <label class="field">Latitudine<input name="lat" id="coord-lat" type="number" step="any" value="${escapeHtml(form.lat ?? "")}" /></label>
+              <label class="field">Longitudine<input name="lng" id="coord-lng" type="number" step="any" value="${escapeHtml(form.lng ?? "")}" /></label>
             </div>
           </div>
         </div>
@@ -3838,19 +3806,52 @@ function renderArchive() {
 
 // ── render: result tab ────────────────────────────────────────────────────────
 
+// L'icona segue la descrizione del cielo; gli avvisi (vento, ghiaccio) hanno già la loro etichetta.
+// Prima "rovesci", "coperto" e persino "non disponibile" mostravano il sole.
 function weatherIcon(w) {
-  const t = `${w.description || ""} ${(w.warnings || []).join(" ")}`.toLowerCase();
-  if (t.includes("temporale")) return "⛈";
-  if (t.includes("vento")) return "💨";
-  if (t.includes("ghiaccio") || t.includes("neve")) return "❄";
-  if (t.includes("piogg") || t.includes("precip")) return "🌧";
-  if (t.includes("nuvol")) return "☁";
+  const t = (w.description || "").toLowerCase();
+  if (!t || /non disponibile/.test(t)) return "";
+  if (/temporal/.test(t)) return "⛈";
+  if (/neve|nevic|ghiacc|gelat/.test(t)) return "❄";
+  if (/piogg|piov|rovesc/.test(t)) return "🌧";
+  if (/nuvol|copert|nebbi/.test(t)) return "☁";
   return "☀";
 }
 
 function getRvStopRow(idx) {
   if (!state.result?.rows) return null;
   return state.result.rows.filter(r => !r.type && (!r.stopPart || r.stopPart === "morning"))[Number(idx)] ?? null;
+}
+
+// Modifica di una tappa dalla sua scheda nel giro: si scrive nella riga (a schermo restano gli
+// orari già calcolati) e vale dal prossimo "Ricalcola", da qualunque pulsante parta.
+function editResultStop(el) {
+  const [idx, key] = el.dataset.rvStop.split(":");
+  const row = getRvStopRow(idx);
+  if (!row) return;
+  if (el.type === "checkbox") {
+    row[key] = el.checked;
+    if (key === "fixedFirst" && el.checked) {
+      // Una sola "Prima tappa": spuntandone un'altra si toglie la precedente.
+      state.result.rows.forEach(r => { if (r !== row) r.fixedFirst = false; });
+      document.querySelectorAll('[data-rv-stop$=":fixedFirst"]').forEach(box => { box.checked = box === el; });
+    }
+  } else if (key === "durationMinutes") {
+    const minutes = hhmmToMins(snapTime5(el.value));
+    if (!minutes) return; // campo vuoto mentre si scrive: resta la durata di prima
+    row.editedDuration = minutes;
+  } else {
+    row[key] = key === "timeFrom" || key === "timeTo" ? snapTime5(el.value) : el.value;
+  }
+  state.dirtyStops.add(idx);
+  const card = el.closest(".rv-stop-edit");
+  card?.querySelector(".rv-stop-replan-btn")?.classList.add("primary");
+  if (key === "timeWindowMode") refreshResultWindow(card, idx);
+}
+
+function refreshResultWindow(card, idx) {
+  const row = getRvStopRow(idx);
+  if (row) refreshWindowControls(card, { ...row, durationMinutes: totalDurationOf(state.result.rows, row) });
 }
 
 function stopDetailExtra(result, row, addr, stopIdx) {
@@ -3929,20 +3930,21 @@ function stopDetailExtra(result, row, addr, stopIdx) {
 
   // Per-stop settings edit block (always shown for non-split stops)
   if (stopIdx !== undefined && stopIdx >= 0) {
-    const hasWindow = !!(row.timeFrom && row.timeTo);
-    const twMode = row.timeWindowMode || "available";
-    const isDurFixed = hasWindow && twMode === "fixed";
-    const twDisabled = hasWindow ? "" : " disabled";
+    // Durata TOTALE anche per le tappe spezzate da pranzo o chiusura: prima si vedeva (e si
+    // modificava) solo la parte del mattino.
+    const w = stopWindowState({ ...row, durationMinutes: totalDurationOf(result.rows, row) });
+    const twMode = w.fixed ? "fixed" : "available";
+    const twDisabled = w.any ? "" : " disabled";
     parts.push(`
       <div class="rv-stop-edit">
         <span class="rc-section-label">Impostazioni tappa</span>
         <div class="rv-stop-edit-row">
           <span class="rv-stop-edit-label">Durata</span>
-          <input type="time" step="300" value="${isDurFixed ? minsToHHMM(Math.max(0, hhmmToMins(row.timeTo) - hhmmToMins(row.timeFrom))) : minsToHHMM(row.durationMinutes)}" data-rv-stop="${stopIdx}:durationMinutes" data-duration-hhmm${isDurFixed ? " disabled" : ""} />
+          <input type="time" step="300" value="${minsToHHMM(w.duration)}" data-rv-stop="${stopIdx}:durationMinutes" data-duration-hhmm${w.durationLocked ? " disabled" : ""} />
         </div>
         <div class="rv-stop-edit-row">
           <span class="rv-stop-edit-label">Finestra oraria</span>
-          <div class="stop-window-mode${hasWindow ? "" : " disabled"}">
+          <div class="stop-window-mode${w.any ? "" : " disabled"}">
             <label class="stop-window-mode-opt${twMode !== "fixed" ? " active" : ""}">
               <input type="radio" name="rvswm-${stopIdx}" value="available" data-rv-stop="${stopIdx}:timeWindowMode" ${twMode !== "fixed" ? "checked" : ""}${twDisabled} /><span>Disponibilità</span>
             </label>
@@ -3967,19 +3969,9 @@ function stopDetailExtra(result, row, addr, stopIdx) {
   return parts.length ? `<div class="stop-detail-extra">${parts.join("")}</div>` : "";
 }
 
-function weatherPill(result, stopNumber) {
-  const w = (result.weather || []).find(x => Number(x.stopNumber) === Number(stopNumber));
-  if (!w) return "";
-  const temp = w.temperatureC != null ? `${Math.round(w.temperatureC)}°C` : "--";
-  const warnings = (w.warnings || []).map(s => `<span class="badge warning">${escapeHtml(s)}</span>`).join(" ");
-  const inner = `${weatherIcon(w)} <strong>${temp}</strong> <span class="stop-meta">${escapeHtml(w.description || "")}</span>${warnings ? " " + warnings : ""}`;
-  if (w.sourceUrl) return `<div class="weather-pill"><a href="${escapeHtml(w.sourceUrl)}" target="_blank" rel="noopener" class="weather-source-link">${inner}</a></div>`;
-  return `<div class="weather-pill">${inner}</div>`;
-}
-
 function weatherCompact(result, stopNumber) {
   const w = (result.weather || []).find(x => Number(x.stopNumber) === Number(stopNumber));
-  if (!w) return "";
+  if (!w || (w.temperatureC == null && !w.warnings?.length)) return "";
   const temp = w.temperatureC != null ? `${Math.round(w.temperatureC)}°C` : "";
   const wind = w.windKmh > 20 ? ` · 💨 ${Math.round(w.windKmh)} km/h` : "";
   const alerts = (w.warnings || []).map(s => `<span class="badge warning">${escapeHtml(s)}</span>`).join(" ");
@@ -4012,11 +4004,11 @@ function renderManualOrder(result) {
       <summary>Riordina tappe manualmente</summary>
       <div class="order-list" style="margin-top:10px;">
         ${(() => { let n = 0; return rows.filter(r => !r.stopPart || r.stopPart === "morning").map((row, i) => {
-          // La numerazione conta solo le TAPPE: la pausa pranzo sta nell'elenco ma non è una tappa.
-          if (row.type !== "lunch") n++;
+          // La numerazione conta solo le TAPPE: pranzo e soste stanno nell'elenco ma non lo sono.
+          if (!row.type) n++;
           return `
-          <div class="order-item${row.type === "lunch" ? " order-item--lunch" : ""}">
-            <span class="order-num">${row.type === "lunch" ? I.fork(14) : n}</span>
+          <div class="order-item${row.type ? " order-item--lunch" : ""}">
+            <span class="order-num">${row.type === "lunch" ? I.fork(14) : row.type === "rest" ? I.coffee(14) : n}</span>
             <span>${row.type === "lunch"
               ? `Pausa pranzo <span class="stop-meta">${minutesLabel(row.durationMinutes)}</span>`
               : `${escapeHtml(row.customer)} ${escapeHtml(row.location || "")}`}</span>
@@ -4058,7 +4050,7 @@ function renderResultMultiDay() {
     // abbassata è peggio di una giornata in più — e dipende dal GIORNO DELLA SETTIMANA, che cambia
     // quando il piano guadagna o perde una giornata.
     const lateStops = (!dirty && res.days[i]?.lateStops) || [];
-    const date = fmtDate(mdAddDaysISO(baseDate, i));
+    const date = fmtDate((!dirty && res.days[i]?.scheduledDate) || mdAddDaysISO(baseDate, i));
     const rowsHtml = dayStops.map((st, j) => `
         <div class="row md-stop-row" data-md-row="${i}:${j}" style="gap:6px;align-items:center;padding:5px 0;border-top:1px solid var(--line);">
           <span class="md-grip" data-md-handle="${i}:${j}" style="touch-action:none;cursor:grab;color:var(--muted);flex-shrink:0;display:flex;">${grip}</span>
@@ -4197,7 +4189,7 @@ function renderResult() {
       ${state.googleMapsKey ? `<div id="route-map" style="height:280px;border-radius:8px;border:1px solid var(--line);margin-bottom:14px;"></div>` : ""}
 
       <div class="nav-panel">
-        <a class="btn primary" href="${navUrl(result, pref)}" target="_blank" rel="noopener">${I.navigate(14)} Apri percorso completo</a>
+        ${navLinks(result, pref).map(l => `<a class="btn primary" href="${l.url}" target="_blank" rel="noopener">${I.navigate(14)} ${l.label}</a>`).join("")}
       </div>
 
       ${renderResultEditPanels(result)}
@@ -4214,25 +4206,23 @@ function renderResult() {
           if (!row.stopPart || row.stopPart === "morning") rvStopIdx++;
           const thisStopIdx = (!row.stopPart || row.stopPart === "morning") ? rvStopIdx : -1;
           const isAfternoon = row.stopPart === "afternoon";
-          const prefPhone = preferredPhone(addr || {});
-          const phone = addr?.phone || row.phone || "";
-          const phone2 = addr?.phone2 || row.phone2 || "";
-          const email = addr?.email || row.email || "";
+          // Recapiti: `row` è già allineata all'archivio (hydrateRowFromArchive)
+          const prefPhone = preferredPhone(row);
+          const phone = row.phone || "", phone2 = row.phone2 || "", email = row.email || "";
           const emailSubject = encodeURIComponent(`Appuntamento ${row.customer} - ${result.scheduledDate || ""} ore ${row.arrivalTime}`);
           const emailBody = buildWhatsAppMessage(result, row);
           const emailHref = email
             ? `mailto:${escapeHtml(email)}?subject=${emailSubject}${emailBody ? "&body=" + encodeURIComponent(emailBody) : ""}`
             : `mailto:?subject=${emailSubject}${emailBody ? "&body=" + encodeURIComponent(emailBody) : ""}`;
-          const waPhone = formatPhoneForWhatsApp(prefPhone?.number || phone);
           const partBadge = row.stopPart === "morning" ? `<span class="badge" style="background:color-mix(in srgb,#3b82f6 15%,var(--surface));color:#1d4ed8">mattina</span> ` : row.stopPart === "afternoon" ? `<span class="badge" style="background:color-mix(in srgb,#f97316 15%,var(--surface));color:#c2410c">pomeriggio</span> ` : "";
           const stopTitle = `${row.stopNumber}. ${escapeHtml(row.customer)}${row.location ? ` — ${escapeHtml(row.location)}` : ""}`;
-          const phoneBtn = !isAfternoon
-            ? (prefPhone
-                ? `<a class="btn icon-btn" href="tel:${escapeHtml(prefPhone.number)}" title="${escapeHtml(prefPhone.number)}">${phoneIcon(prefPhone.type)}</a>`
-                : phone
-                  ? `<a class="btn icon-btn" href="tel:${escapeHtml(phone)}" title="${escapeHtml(phone)}">${I.phone(15)}</a>`
-                  : `<a class="btn icon-btn" href="tel:" title="Chiama">${I.phone(15)}</a>`)
-            : "";
+          // Senza numero i pulsanti restano al loro posto ma spenti: toccandoli si spiega il perché.
+          const noNumber = prefPhone ? "" : ` data-no-phone style="opacity:0.35"`;
+          const phoneBtn = isAfternoon ? ""
+            : prefPhone ? `<a class="btn icon-btn" href="tel:${escapeHtml(prefPhone.number)}" title="${escapeHtml(prefPhone.number)}">${phoneIcon(prefPhone.type)}</a>`
+            : `<button type="button" class="btn icon-btn"${noNumber} title="Nessun numero">${I.phone(15)}</button>`;
+          const waBtn = isAfternoon ? ""
+            : `<button type="button" class="btn icon-btn rc-wa-btn" data-wa-stop="${escapeHtml(stopKeyOf(row))}" title="WhatsApp"${noNumber || ' style="color:#25d366"'}>${I.whatsapp(15)}</button>`;
           const warnLevel = worstWarningLevel(row.warnings);
           const cardClass = warnLevel === "error" ? " card-error" : warnLevel === "warn" ? " card-warn" : "";
           const warnMsg = warnLevel ? (row.warnings.find(w => w.level === warnLevel || (warnLevel==="error" && /(chiusa|dopo|oltre)/.test(w.msg||w)))?.msg || "") : "";
@@ -4260,8 +4250,8 @@ function renderResult() {
               ${!isAfternoon ? `<a class="btn primary rc-nav-btn" href="${stopNavUrl(row, state.navigatorPref)}" target="_blank" rel="noopener">${I.navigate(14)} Naviga</a>` : ""}
               ${phoneBtn}
               ${!isAfternoon ? `<a class="btn icon-btn" href="${emailHref}" title="${escapeHtml(email) || "Email"}">${I.email(15)}</a>` : ""}
-              ${!isAfternoon ? `<button class="btn icon-btn rc-wa-btn" data-wa-stop="${row.stopUid || row.uid || row.stopNumber}" title="WhatsApp" style="color:#25d366">${I.whatsapp(15)}</button>` : ""}
-              ${!isAfternoon ? `<button class="btn icon-btn rc-remove-stop-btn" data-remove-stop="${row.stopUid || row.uid || row.stopNumber}" title="Rimuovi tappa">${I.trash(14)}</button>` : ""}
+              ${waBtn}
+              ${!isAfternoon ? `<button class="btn icon-btn rc-remove-stop-btn" data-remove-stop="${escapeHtml(stopKeyOf(row))}" title="Rimuovi tappa">${I.trash(14)}</button>` : ""}
             </div>
             <div class="rc-details" data-stop-details="${expandId}"${state.expandedStops.has(expandId) ? "" : " hidden"}>
               <div class="rc-timing-strip">
@@ -4270,10 +4260,10 @@ function renderResult() {
                 <span>${I.check(13)} ${escapeHtml(row.serviceEndTime)}</span>
                 ${!isAfternoon ? `<span class="rc-ts-muted">${I.arrowUp(13)} ${escapeHtml(row.departureTime)}</span>` : ""}
               </div>
-              ${phone && !row.stopPart ? `<div class="rc-contact rc-contact--phone">${phoneIcon(addr?.phoneType)} <a href="tel:${escapeHtml(phone)}">${escapeHtml(phone)}</a>${addr?.phoneName ? ` <span class="phone-name-badge">${escapeHtml(addr.phoneName)}</span>` : ""}${addr?.phonePreferred !== "phone2" && phone2 ? " ★" : ""}</div>` : ""}
-              ${phone2 && !row.stopPart ? `<div class="rc-contact rc-contact--phone">${phoneIcon(addr?.phone2Type)} <a href="tel:${escapeHtml(phone2)}">${escapeHtml(phone2)}</a>${addr?.phone2Name ? ` <span class="phone-name-badge">${escapeHtml(addr.phone2Name)}</span>` : ""}${addr?.phonePreferred === "phone2" ? " ★" : ""}</div>` : ""}
-              ${email && !row.stopPart ? `<div class="rc-contact">${I.email(14)} <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></div>` : ""}
-              ${row.notes && !row.stopPart ? `<div class="rc-notes">${escapeHtml(row.notes)}</div>` : ""}
+              ${phone && !isAfternoon ? `<div class="rc-contact rc-contact--phone">${phoneIcon(row.phoneType)} <a href="tel:${escapeHtml(phone)}">${escapeHtml(phone)}</a>${row.phoneName ? ` <span class="phone-name-badge">${escapeHtml(row.phoneName)}</span>` : ""}${row.phonePreferred !== "phone2" && phone2 ? " ★" : ""}</div>` : ""}
+              ${phone2 && !isAfternoon ? `<div class="rc-contact rc-contact--phone">${phoneIcon(row.phone2Type)} <a href="tel:${escapeHtml(phone2)}">${escapeHtml(phone2)}</a>${row.phone2Name ? ` <span class="phone-name-badge">${escapeHtml(row.phone2Name)}</span>` : ""}${row.phonePreferred === "phone2" ? " ★" : ""}</div>` : ""}
+              ${email && !isAfternoon ? `<div class="rc-contact">${I.email(14)} <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></div>` : ""}
+              ${row.notes && !isAfternoon ? `<div class="rc-notes">${escapeHtml(row.notes)}</div>` : ""}
               ${warnLevel ? warningBadges(row.warnings) : ""}
               ${(!row.stopPart || row.stopPart === "morning") ? stopDetailExtra(result, row, addr, thisStopIdx) : ""}
             </div>
@@ -4352,9 +4342,7 @@ function renderResult() {
       }).join(" ")}
     </section>`;
 
-  if (state.googleMapsKey) {
-    requestAnimationFrame(() => renderGoogleMap(result));
-  }
+  if (state.googleMapsKey) mountRouteMap(result);
 }
 
 // ── cost calculation (client-side, uses per-route rates) ─────────────────────
@@ -4398,7 +4386,7 @@ function _buildPrintDoc(withPhones, withCosts, result, routeName, date, costOver
     }
     if (row.type === "rest") {
       const extra = withPhones ? "<td></td>" : "";
-      return `<tr class="brk"><td>☕</td><td colspan="2"><span class="n">${_esc(row.customer)}${row.location ? " — " + _esc(row.location) : ""}</span></td>${extra}<td class="num">${_esc(row.serviceStartTime)}–${_esc(row.serviceEndTime)}</td><td>${_mins(row.durationMinutes)}</td><td></td><td></td></tr>`;
+      return `<tr class="brk"><td>☕</td><td colspan="2"><span class="n">${_esc(row.customer || "Sosta")}${row.location ? " — " + _esc(row.location) : ""}</span></td>${extra}<td class="num">${_esc(row.serviceStartTime)}–${_esc(row.serviceEndTime)}</td><td>${_mins(row.durationMinutes)}</td><td></td><td></td></tr>`;
     }
     const phoneLines = [];
     if (row.phone) phoneLines.push(_esc(row.phone) + (row.phoneName ? '<br><span class="ph">'+_esc(row.phoneName)+"</span>" : ""));
@@ -4519,7 +4507,8 @@ function printRoute() {
     "pc": _buildPrintDoc(true,  !!_costData, _r, routeName, date, _costData),
   };
   const costsAvailable = !!_costData;
-  const payload = JSON.stringify({ variants, routeName, date });
+  // Il nome può arrivare da un giro condiviso: nessun "<" deve chiudere lo script della finestra.
+  const payload = JSON.stringify({ variants }).replace(/</g, "\\u003c");
 
   const _dt = document.documentElement.dataset.theme || "night";
   const _isDk = !["day","neon-giorno","luxury-giorno","metallo-giorno","pietra-giorno","foresta-giorno","legno-giorno"].includes(_dt);
@@ -4536,7 +4525,7 @@ function printRoute() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stampa — ${routeName}</title>
+<title>Stampa — ${escapeHtml(routeName)}</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, "Segoe UI", Arial, sans-serif; background: ${_bg}; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px 16px; color: ${_text}; }
@@ -4566,7 +4555,7 @@ function printRoute() {
     <div class="card-icon">🖨</div>
     <h2>Opzioni stampa</h2>
   </div>
-  <div class="sub">${routeName}${date ? " · " + date : ""}</div>
+  <div class="sub">${escapeHtml(routeName)}${date ? " · " + date : ""}</div>
   <div class="options">
     <label>
       <div class="check-wrap"><input type="checkbox" id="opt-phones" checked></div>
@@ -4601,7 +4590,9 @@ function generate() {
 </html>`;
 
   const w = window.open("", "_blank");
-  if (w) { w.document.write(html); w.document.close(); }
+  if (!w) { showToast("Il telefono ha bloccato la finestra di stampa: consenti i popup e riprova", 5000); return; }
+  w.document.write(html);
+  w.document.close();
 }
 
 // ── render: statistics (menu panel) ──────────────────────────────────────────
@@ -4634,7 +4625,8 @@ function renderMenuStats() {
 
   // ── unique clients count (for summary KPI) ───────────────────────────────
   const clientNames = new Set();
-  for (const r of routes) for (const row of r.rows) if (!row.type && row.customer) clientNames.add(row.customer);
+  // l'elenco dei giri arriva leggero, senza le righe del programma: i clienti sono nelle tappe
+  for (const r of routes) for (const row of (r.rows.length ? r.rows : r.plannedStops || [])) if (!row.type && row.customer) clientNames.add(row.customer);
 
   // ── totals ────────────────────────────────────────────────────────────────
   const totals = routes.reduce((t, r) => {
@@ -4714,31 +4706,68 @@ function render() {
 
 // ── route form helpers ────────────────────────────────────────────────────────
 
+// Copia il modulo nello stato. Viene chiamata a OGNI modifica (vedi syncForms in bindEvents):
+// lo stato è sempre allineato a ciò che si vede, quindi qualunque ridisegno ritrova i valori
+// appena scritti. I campi non presenti a schermo (es. "Arrivo target" nelle altre modalità)
+// NON vanno azzerati: conservano l'ultimo valore.
 function updateRouteFromForm() {
   const form = document.querySelector("#route-form");
   if (!form) return;
   const v = readForm(form);
-  Object.assign(state.route, {
+  const r = state.route;
+  const defaultDuration = state.settings.defaultStopDuration || 45;
+  const customDuration = hhmmToMins(snapTime5(v.customDuration));
+  if ((v.customAddress || "") !== (r.customAddress || "")) r.customLat = r.customLng = null; // il punto di prima non vale più
+  Object.assign(r, {
     scheduledDate: v.scheduledDate,
     startLabel: v.startLabel, startAddress: v.startAddress,
-    startTime: v.startTime, timingMode: v.timingMode,
-    arrivalLeadMinutes: Number(v.arrivalLeadMinutes || 10),
-    firstArrivalTime: v.firstArrivalTime,
+    startTime: snapTime5(v.startTime), timingMode: v.timingMode,
+    arrivalLeadMinutes: v.arrivalLeadMinutes === undefined ? r.arrivalLeadMinutes : Number(v.arrivalLeadMinutes || 10),
+    firstArrivalTime: v.firstArrivalTime === undefined ? r.firstArrivalTime : snapTime5(v.firstArrivalTime),
     endSameAsStart: Boolean(v.endSameAsStart),
     endLabel: v.endLabel, endAddress: v.endAddress,
-    firstArrivalRequired: v.firstArrivalRequired || "",
-    selectedAddressId: v.selectedAddressId || state.route.selectedAddressId,
+    selectedAddressId: v.selectedAddressId || r.selectedAddressId,
     customCustomer: v.customCustomer, customLocation: v.customLocation,
-    customAddress: v.customAddress, customDuration: hhmmToMins(snapTime5(v.customDuration)) || state.settings.defaultStopDuration || 45,
-    transcript: v.transcript || "",
+    customAddress: v.customAddress,
+    customDuration: customDuration && customDuration !== defaultDuration ? customDuration : null,
+    customWeeklyHours: readWeeklyHours(form),
     lunchBreak: v.lunchBreak === "on" || v.lunchBreak === true,
     lunchBreakMinutes: Number(v.lunchBreakMinutes || 45),
-    lunchFixedTime: v.lunchFixedTime || "",
-    departureLatest: v.departureLatest || ""
+    lunchFixedTime: snapTime5(v.lunchFixedTime) || "",
+    departureLatest: snapTime5(v.departureLatest) || ""
   });
 }
 
-function addressToStop(address, durationOverride = null) {
+// Tappa scritta a mano, nel nuovo percorso o in un giro già calcolato. Con `save` diventa anche un
+// contatto dell'archivio, UNA volta sola. Se manca qualcosa o il salvataggio non riesce lo dice e
+// non aggiunge niente: prima senza rete rispondeva "Tappa aggiunta e salvata".
+let _savingManualStop = false;
+async function manualStop({ customer, location, address, minutes, phone, weeklyHours, lat, lng }, save) {
+  const fullAddress = (address || "").trim(), name = (customer || "").trim();
+  if (!fullAddress || (save && !name)) { showToast(save ? "Servono cliente e indirizzo" : "Serve l'indirizzo"); return null; }
+  const contact = {
+    customer: name || fullAddress.split(",")[0], location: (location || "").trim(), fullAddress,
+    phone: phone || "", phoneType: detectPhoneType(phone) || "cell",
+    weeklyHours: weeklyHours || null, ...deriveHoursFromWeekly(weeklyHours),
+    lat: lat || null, lng: lng || null,
+    defaultDuration: minutes || state.settings.defaultStopDuration || 45
+  };
+  if (!save) return { ...addressToStop({ ...contact, id: null }), temporary: true };
+  if (_savingManualStop) return null; // doppio tocco: un contatto solo
+  _savingManualStop = true;
+  try {
+    const saved = await api("/api/addresses", { method: "POST", body: JSON.stringify(contact) });
+    state.allAddresses = [saved, ...state.allAddresses];
+    return addressToStop(saved);
+  } catch (err) {
+    showToast(err.message);
+    return null;
+  } finally {
+    _savingManualStop = false;
+  }
+}
+
+function addressToStop(address) {
   return {
     uid: crypto.randomUUID(),
     addressId: address.id,
@@ -4747,7 +4776,8 @@ function addressToStop(address, durationOverride = null) {
     openMorning: address.openMorning, closeMorning: address.closeMorning,
     openAfternoon: address.openAfternoon, closeAfternoon: address.closeAfternoon,
     weeklyHours: address.weeklyHours || null,
-    durationMinutes: Number(durationOverride || address.defaultDuration || state.settings.defaultStopDuration || 45),
+    durationMinutes: Number(address.defaultDuration || state.settings.defaultStopDuration || 45),
+    ...Object.fromEntries(CONTACT_KEYS.map(k => [k, address[k]])),
     lat: address.lat, lng: address.lng, recognized: true
   };
 }
@@ -4755,26 +4785,28 @@ function addressToStop(address, durationOverride = null) {
 // ── share route ───────────────────────────────────────────────────────────────
 
 async function shareRoute(routeId) {
+  let route, url, days;
+  showSpinner("Generazione link…");
   try {
-    showSpinner("Generazione link…");
-    // Online-first: il giro si legge dal server e si invia "piatto" allo snapshot di condivisione.
-    const raw = await api(`/api/routes/${routeId}`);
-    const data = await api(`/api/routes/${routeId}/share`, {
-      method: "POST",
-      body: JSON.stringify({ routeData: _routeRecordToFlat(raw) })
-    });
+    // Fotografia completa, con i recapiti di oggi: chi la riceve non ha il nostro archivio, e senza
+    // questo i pulsanti per chiamare restavano spenti.
+    route = normalizeSavedRoute(_routeRecordToFlat(await api(`/api/routes/${routeId}`)));
+    ({ url, expiresInDays: days = 5 } = await api(`/api/routes/${routeId}/share`, { method: "POST", body: JSON.stringify({ routeData: route }) }));
+  } catch (err) {
+    showToast(err.message);
+    return;
+  } finally {
     hideSpinner();
-    const url = data.url;
-    if (navigator.share) {
-      const routeName = state.result?.name || state.savedRoutes.find(r => String(r.id) === String(routeId))?.name || "Giro";
-      await navigator.share({ title: routeName, text: `Giro di lavoro: ${routeName}`, url }).catch(() => {});
-    } else {
-      await navigator.clipboard.writeText(url).catch(() => {});
-      showToast(`Link copiato — scade tra ${data.expiresInDays || 5} giorni`);
-    }
-  } catch (e) {
-    hideSpinner();
-    showToast(e.message);
+  }
+  const title = route.name || "Giro";
+  try {
+    if (navigator.share) { await navigator.share({ title, text: `Giro di lavoro: ${title}`, url }); return; }
+    await navigator.clipboard.writeText(url);
+    showToast(`Link copiato — scade tra ${days} giorni`);
+  } catch (err) {
+    if (err?.name === "AbortError") return; // foglio di condivisione chiuso
+    // Dopo l'attesa della rete il telefono può negare condivisione e copia: il link però c'è già.
+    window.prompt(`Link del giro, scade tra ${days} giorni. Copialo da qui:`, url);
   }
 }
 
@@ -4813,14 +4845,10 @@ async function handleShareImport(token) {
     flat.stops = strip(flat.stops);
     delete flat.id;
     const saved = await api("/api/routes", { method: "POST", body: JSON.stringify(flat) });
-    state.result = normalizeSavedRoute({ ...flat, id: saved.id });
-    state.resultMultiDay = null; // il giro importato è singolo: via l'eventuale piano multi-giorno
-    state.mdEdit = null;
-    state.mdDirty = false;
-    await refreshSavedRoutes();
     hideSpinner();
-    setActiveTab("result");
+    showRouteResult(normalizeSavedRoute({ ...flat, id: saved.id }));
     showToast(`Giro "${name}" importato`);
+    refreshSavedRoutesInBackground();
     // Pulisci l'URL dal token
     history.replaceState(null, "", "/");
   } catch (e) {
@@ -4833,66 +4861,64 @@ async function handleShareImport(token) {
 
 function _readResultEditForm() {
   const f = document.querySelector("#rv-settings-form");
-  if (!f) return {};
-  const fd = new FormData(f);
-  return Object.fromEntries(fd.entries());
+  if (!f) return null;
+  const v = Object.fromEntries(new FormData(f).entries());
+  for (const key of ["startTime", "departureLatest", "firstArrivalTime", "lunchFixedTime"]) {
+    if (v[key]) v[key] = snapTime5(v[key]);
+  }
+  return v;
 }
 
 // Ricostruisce le tappe del giro a partire dalle righe di risultato, riunendo i
 // tronconi delle tappe spezzate (mattina/pomeriggio) in un'unica tappa con la durata
 // TOTALE. La deduplica è per stopUid (non per addressId), così più tappe temporanee
 // — che hanno tutte addressId null — non vengono collassate in una sola.
+// L'uid si CONSERVA: è il legame con il pranzo posizionato a mano e con l'ordine scelto.
 // La durata personalizzata viene sempre preservata; il default (45) si applica solo
 // quando una tappa non ha alcuna durata valida.
 function rebuildStopsFromResultRows(rows) {
-  const all = rows || [];
-  const stopIdOf = (x, idx) => x.stopUid || x.uid || (x.addressId != null ? `addr-${x.addressId}` : `idx-${idx}`);
+  const all = (rows || []).map(withStopKey);
   const seen = new Set();
   const out = [];
   // Iterate ALL rows in order so assigned-break stops keep their position in the route.
-  all.forEach((r, idx) => {
+  for (const r of all) {
     // Break rows (sosta/pranzo):
-    // - scelti MANUALMENTE da Maps (userPicked) → diventano una vera tappa fissa, persistente
-    //   (il planner non può ri-derivarli perché non sono in archivio).
+    // - SOSTA scelta MANUALMENTE da Maps (userPicked) → diventa una vera tappa fissa, persistente
+    //   (il planner non può ri-derivarla perché non è in archivio).
+    // - PRANZO scelto a mano → NON diventa una tappa (deriverebbe fuori posto): il suo locale
+    //   viaggia come lunchFixedSpot e il planner lo tiene a metà giornata.
     // - riempiti dall'ARCHIVIO o neutri → scartati qui: il planner li ri-deriva ad ogni replan
     //   (restano gestiti automaticamente e modificabili).
-    if (r.type === "lunch" || r.type === "rest") {
-      if (!r.userPicked || r.lat == null || !r.address) return;
-      // Il PRANZO scelto a mano NON diventa una tappa (deriverebbe fuori posto): il suo
-      // locale viaggia come lunchFixedSpot e il planner lo tiene a metà giornata.
-      if (r.type === "lunch") return;
+    if (r.type) {
+      if (r.type !== "rest" || !r.userPicked || r.lat == null || !r.address) continue;
       out.push({
-        uid: crypto.randomUUID(),
+        uid: stopKeyOf(r) || crypto.randomUUID(),
         addressId: r.addressId ?? null,   // collega all'archivio se la sosta ne proviene
-        customer: r.customer || (r.type === "lunch" ? "Pausa pranzo" : "Sosta"),
+        customer: r.customer || "Sosta",
         location: r.location || "",
         fullAddress: r.address,
         notes: r.notes || "",
-        durationMinutes: Number(r.durationMinutes) || (r.type === "lunch" ? 45 : 15),
+        durationMinutes: Number(r.durationMinutes) || 15,
         lat: r.lat, lng: r.lng,
         weeklyHours: r.weeklyHours || null,
-        ignoreHours: true,        // bar/ristorante: visitato all'orario della pausa, fuori dalle finestre
-        breakOrigin: r.type,      // marcatore: questa tappa nasce da una sosta/pranzo
+        ignoreHours: true,        // bar: visitato all'orario della pausa, fuori dalle finestre
+        breakOrigin: r.type,      // marcatore: questa tappa nasce da una sosta
         recognized: true
       });
-      return;
+      continue;
     }
-    if (r.type) return; // altri tipi speciali
-    if (r.stopPart === "afternoon") return; // riunito con la sua parte "morning"
-    const key = stopIdOf(r, idx);
-    if (seen.has(key)) return;
+    const key = stopKeyOf(r);
+    if (seen.has(key)) continue; // altra parte della stessa tappa, già riunita
     seen.add(key);
-    // Somma tutte le parti (mattina + pomeriggio) della stessa tappa
-    const sameStop = all.filter((x, j) => !x.type && stopIdOf(x, j) === key);
-    const totalDuration = sameStop.reduce((t, x) => t + Number(x.durationMinutes || 0), 0);
-    const addr = r.addressId != null ? (state.allAddresses || []).find(a => String(a.id) === String(r.addressId)) : null;
+    const addr = addressById(r.addressId);
+    const window = stopWindowState({ ...r, durationMinutes: totalDurationOf(all, r) });
     out.push({
-      uid: crypto.randomUUID(),
+      uid: key,
       addressId: r.addressId ?? null,
       customer: r.customer, location: r.location,
       fullAddress: r.address || r.fullAddress, notes: r.notes,
-      phone: r.phone || addr?.phone || "", email: r.email || addr?.email || "",
-      durationMinutes: totalDuration || 45,
+      ...Object.fromEntries(CONTACT_KEYS.map(k => [k, r[k] || addr?.[k] || ""])),
+      durationMinutes: window.duration || 45,
       // come per telefono/orari, se la riga non ha le coordinate si prendono dall'archivio:
       // una tappa salvata prima che il contatto fosse geocodificato torna così ad avere il GPS
       lat: r.lat ?? addr?.lat ?? null, lng: r.lng ?? addr?.lng ?? null,
@@ -4908,105 +4934,238 @@ function rebuildStopsFromResultRows(rows) {
       timeWindowMode: r.timeWindowMode || "available",
       recognized: true
     });
-  });
+  }
   return out;
 }
 
-async function replanFromResult() {
-  const result = normalizeSavedRoute(state.result);
-  const v = _readResultEditForm();
+// Scrive un punto (scelto, dalla mappa o digitato) nei campi di partenza o arrivo del pannello.
+function setResultEndpoint(key, point, text = point.label || point.address) {
+  const set = (id, value) => { const el = document.getElementById(id); if (el) el.value = value ?? ""; };
+  set(`rv-${key}-search`, text);
+  set(`rv-${key}-addr-h`, point.address);
+  set(`rv-${key}-label-h`, point.label);
+  set(`rv-${key}-lat-h`, point.lat);
+  set(`rv-${key}-lng-h`, point.lng);
+  // Con "= partenza" l'arrivo segue la partenza anche se poi si toglie la spunta.
+  if (key === "start" && document.getElementById("rv-end-same")?.checked) setResultEndpoint("end", point, text);
+  state.resultDraft = _readResultEditForm();
+}
 
-  // Reconstruct stops from current result rows (skip breaks), preserving custom durations
-  const stops = rebuildStopsFromResultRows(result.rows);
+// Partenza/arrivo dal pannello: se l'indirizzo non è cambiato si tiene il punto già noto (con le
+// sue coordinate), altrimenti è un punto NUOVO e non eredita niente, nemmeno il nome "Casa".
+function endpointFromDraft(v, key, current) {
+  const address = (v[`${key}Address`] || "").trim();
+  const label = (v[`${key}Label`] || "").trim();
+  if (!address || address === (current?.address || current?.fullAddress || "")) return current;
+  const lat = Number(v[`${key}Lat`]) || null, lng = Number(v[`${key}Lng`]) || null;
+  return { label: label || address, address, ...(lat && lng ? { lat, lng } : {}) };
+}
 
-  // Add any newly queued stops from the result-view add-stop panel
-  for (const s of (state.resultPendingStops || [])) stops.push(s);
-  state.resultPendingStops = [];
-
-  if (!stops.length) { showToast("Nessuna tappa nel giro"); return; }
-
-  const timingMode = v.timingMode || result.timingMode || "first_open_minus";
-  // Pranzo con locale scelto a mano: il planner lo tiene a metà giornata (lunchBreak:true)
-  // forzando SOLO il locale. Lo spot arriva dallo stato (scelta appena fatta) o dalla riga
-  // pranzo del giro (userPicked → persiste tra replan e riaperture).
-  const pickedLunchRow = result.rows.find(r => r.type === "lunch" && r.userPicked && r.lat != null);
-  const lunchFixedSpot = state.lunchFixedSpot
-    || (pickedLunchRow ? {
-        customer: pickedLunchRow.customer || "Pausa pranzo", address: pickedLunchRow.address || "",
-        lat: pickedLunchRow.lat, lng: pickedLunchRow.lng,
-        weeklyHours: pickedLunchRow.weeklyHours || null, addressId: pickedLunchRow.addressId ?? null
-      } : null);
-  // Se l'utente ha scelto una SOSTA (rest) manuale, quella tappa è già nei stops: nessun auto-inserimento del pranzo solo per quello.
-  const lunchAssigned = stops.some(s => s.breakOrigin === "lunch"); // (legacy: pranzo-come-tappa dei giri vecchi)
-  const lunchBreak = state.resultLunchEnabled === false ? false  // pranzo disattivato esplicitamente → vince
-    : lunchFixedSpot ? true
-    : lunchAssigned ? false
-    : state.resultLunchEnabled !== null
-      ? state.resultLunchEnabled
-      : result.rows.some(r => r.type === "lunch"); // preserva lo stato pranzo CORRENTE del giro (eliminato resta eliminato)
-  // Soste automatiche: stato del giro (disattivate → non tornano al replan). null = usa lo stato salvato.
-  const restBreaks = state.resultRestEnabled !== null ? state.resultRestEnabled : (result.restBreaks !== false);
-  const routePayload = {
-    name: result.name || "Percorso giornaliero",
-    id: result.id,
-    scheduledDate: v.scheduledDate || result.scheduledDate || "",
-    start: { label: v.startLabel || result.start?.label || "", address: v.startAddress || result.start?.address || "" },
-    end: { sameAsStart: v.endSameAsStart === "on", label: v.endLabel || result.end?.label || "", address: v.endAddress || result.end?.address || "" },
-    startTime: v.startTime || result.startTime || result.summary?.dayStart || "07:00",
-    timingMode,
-    arrivalLeadMinutes: Number(v.arrivalLeadMinutes ?? result.arrivalLeadMinutes ?? 10),
-    firstArrivalTime: v.firstArrivalTime || result.firstArrivalTime || "08:30",
-    firstArrivalRequired: v.firstArrivalRequired || result.firstArrivalRequired || "",
-    departureLatest: v.departureLatest || result.maxReturnTime || result.departureLatest || "",
-    stops, rates: state.settings,
-    manualOrder: true,
-    lunchBreak,
-    lunchBreakMinutes: Number(v.lunchBreakMinutes || result.lunchBreakMinutes || 45),
-    lunchFixedTime: v.lunchFixedTime || result.lunchFixedTime || "",
-    lunchFixedSpot: lunchFixedSpot || undefined, // locale pranzo scelto a mano (posizione decisa dal planner)
-    // Posizione del pranzo scelta col riordino: va conservata anche nei ricalcoli fatti
-    // dagli altri pannelli, altrimenti il pranzo tornerebbe dove dice il planner.
-    lunchBeforeStopUid: result.lunchBeforeStopUid || undefined,
-    restBreaks // soste automatiche on/off del giro
+// Modifiche scritte nel pannello impostazioni e non ancora applicate: valgono per QUALUNQUE
+// ricalcolo del giro aperto, non solo per il pulsante del pannello.
+function resultDraftChanges(result) {
+  if (!state.resultDraft) return {};
+  const v = state.resultDraft = _readResultEditForm() || state.resultDraft;
+  const start = endpointFromDraft(v, "start", result.start);
+  const lunchFixedTime = v.lunchFixedTime || ""; // campo disattivato = nessun orario fisso
+  return {
+    scheduledDate: v.scheduledDate || undefined,
+    startTime: v.startTime || undefined,
+    departureLatest: v.departureLatest ?? "", // vuoto = nessun rientro massimo
+    timingMode: v.timingMode || undefined,
+    arrivalLeadMinutes: v.arrivalLeadMinutes === undefined ? undefined : Number(v.arrivalLeadMinutes || 0),
+    firstArrivalTime: v.firstArrivalTime || undefined,
+    start,
+    end: v.endSameAsStart === "on" ? { sameAsStart: true } : endpointFromDraft(v, "end", result.end),
+    lunchBreak: v.lunchBreak === "on",
+    lunchBreakMinutes: Number(v.lunchBreakMinutes) || undefined,
+    lunchFixedTime,
+    // Un nuovo orario fisso è l'ultima scelta esplicita: vince sulla posizione data col riordino.
+    lunchBeforeStopUid: lunchFixedTime && lunchFixedTime !== (result.lunchFixedTime || "") ? "" : undefined
   };
+}
 
+// UN SOLO punto costruisce la richiesta di ricalcolo di un giro esistente. Prima ogni comando
+// (Ricalcola, riordino, pranzo, soste, cambio data, riprogramma) montava la sua a mano e ognuno
+// ne dimenticava un pezzo: rientro massimo, arrivo a orario fisso, soste tolte, posizione del
+// pranzo. `changes` contiene SOLO ciò che cambia; tutto il resto viene dal giro com'è.
+function buildReplanPayload(route, changes = {}) {
+  const result = normalizeSavedRoute(route);
+  // I giri più vecchi hanno solo le tappe pianificate, senza le righe del programma.
+  const rows = changes.rows || (result.rows.length ? result.rows : result.plannedStops || []);
+  const pick = (key, fallback) => (changes[key] !== undefined ? changes[key] : fallback);
+  const timingMode = pick("timingMode", result.timingMode || "first_open_minus");
+  const scheduledDate = pick("scheduledDate", result.scheduledDate || "");
+  const added = changes.addStops || [];
+  const lunchRow = rows.find(r => r.type === "lunch");
+  // Pranzo eliminato → resta eliminato; previsto ma non inserito (giornata corta) → potrà entrare
+  // quando il giro si allunga.
+  const lunchBreak = pick("lunchBreak", result.lunchBreak ?? Boolean(lunchRow));
+  // Locale del pranzo scelto a mano: vive nella riga pranzo del giro (userPicked).
+  const lunchFixedSpot = pick("lunchFixedSpot", lunchRow?.userPicked && lunchRow.lat != null ? {
+    customer: lunchRow.customer || "Pausa pranzo", address: lunchRow.address || "",
+    lat: lunchRow.lat, lng: lunchRow.lng,
+    weeklyHours: lunchRow.weeklyHours || null, addressId: lunchRow.addressId ?? null
+  } : null);
+  return {
+    id: result.id,
+    name: result.name || "Percorso giornaliero",
+    scheduledDate,
+    start: pick("start", result.start),
+    end: pick("end", result.end),
+    startTime: pick("startTime", result.startTime || result.summary.dayStart || "07:00"),
+    timingMode,
+    arrivalLeadMinutes: Number(pick("arrivalLeadMinutes", result.arrivalLeadMinutes ?? 10)),
+    // L'ora di arrivo vale solo in "Arrivo a orario fisso": mandata sempre, spostava la partenza.
+    firstArrivalTime: timingMode === "arrive_at"
+      ? pick("firstArrivalTime", result.firstArrivalTime || result.firstArrivalRequired || "08:30") : "",
+    departureLatest: pick("departureLatest", result.maxReturnTime || ""),
+    stops: [...rebuildStopsFromResultRows(rows), ...added],
+    insertStopUids: added.map(s => s.uid), // le tappe nuove entrano nel punto migliore, non in fondo
+    rates: state.settings,
+    // L'ordine resta quello del giro. Cambiando giorno cambiano gli orari di apertura: si
+    // riottimizza, a meno che l'ordine non l'abbia deciso l'utente.
+    manualOrder: pick("manualOrder", scheduledDate === (result.scheduledDate || "") || result.userOrder === true),
+    userOrder: pick("userOrder", result.userOrder === true), // ordine deciso dall'utente (vale al cambio data)
+    lunchBreak,
+    lunchBreakMinutes: Number(pick("lunchBreakMinutes", result.lunchBreakMinutes || state.settings.lunchBreakMinutes || 45)),
+    lunchFixedTime: pick("lunchFixedTime", result.lunchFixedTime || ""),
+    lunchFixedSpot: (lunchBreak && lunchFixedSpot) || undefined,
+    lunchBeforeStopUid: pick("lunchBeforeStopUid", result.lunchBeforeStopUid || ""),
+    restBreaks: pick("restBreaks", result.restBreaks !== false) // soste automatiche on/off del giro
+  };
+}
+
+// UN SOLO punto esegue il ricalcolo. Finché il server non risponde non cambia NULLA: se la rete
+// manca o un indirizzo non si trova, il giro a schermo e le modifiche in attesa restano com'erano.
+async function runReplan(payload, { spinner = "Ricalcolo percorso…", done = "Percorso ricalcolato" } = {}) {
+  if (state.planning) return null;
+  if (!payload.stops.length) { showToast("Il giro resterebbe senza tappe: per cancellarlo usa Elimina in Giri salvati", 4500); return null; }
   state.planning = true;
-  showSpinner("Ricalcolo percorso…");
-  render();
+  showSpinner(spinner);
   try {
-    state.result = await api("/api/plan", { method: "POST", body: JSON.stringify(routePayload) });
-    state.manualOrderRows = null;
-    state.expandedStops = new Set();
-    state.expandedPanels = new Set();
-    state.resultLunchEnabled = null;
-    state.lunchFixedSpot = null; // consumato: ora il locale pranzo vive nella riga userPicked del risultato
-    state.resultRestEnabled = null; // consumato: lo stato soste ora vive in result.restBreaks
-    state.showCosts = false;
-    state.resultCostRates = null;
-    state.dirtyStops = new Set();
-    await refreshSavedRoutes();
-    setActiveTab("result");
-    showToast("Percorso ricalcolato");
+    const sameRoute = String(state.result?.id) === String(payload.id);
+    if (sameRoute) await saveRouteNotes(); // note scritte e non ancora salvate
+    const next = await api("/api/plan", { method: "POST", body: JSON.stringify(payload) });
+    showRouteResult(next, { keepCosts: sameRoute });
+    showToast(typeof done === "function" ? done(next) : done);
+    refreshSavedRoutesInBackground();
+    return next;
   } catch (e) {
-    showToast(e.message);
+    showToast(e.message, 5000);
+    return null;
   } finally {
     hideSpinner();
     state.planning = false;
-    render();
+  }
+}
+
+// Mostra un giro (appena calcolato, aperto o importato): nessuna modifica in sospeso di un altro
+// giro deve restare appesa a questo.
+function showRouteResult(route, { keepCosts = false } = {}) {
+  state.result = route;
+  state.resultMultiDay = null; // la vista risultato dà precedenza al piano di più giorni
+  state.mdEdit = null;
+  state.mdDirty = false;
+  state.resultDraft = null;
+  state.resultPendingStops = [];
+  state.resultManual = {};
+  state.manualOrderRows = null;
+  state.manualLunchMoved = false;
+  state.expandedStops = new Set();
+  state.expandedPanels = new Set();
+  state.dirtyStops = new Set();
+  if (!keepCosts) { state.showCosts = false; state.resultCostRates = null; }
+  setActiveTab("result");
+}
+
+// Ricalcola il giro aperto con le modifiche in sospeso (pannello impostazioni, schede tappa, tappe
+// aggiunte) più quelle passate dal comando toccato.
+async function replanFromResult(extra = {}, opts = {}) {
+  if (!state.result) return null;
+  const changes = {
+    ...resultDraftChanges(normalizeSavedRoute(state.result)),
+    addStops: state.resultPendingStops,
+    ...extra
+  };
+  return runReplan(buildReplanPayload(state.result, changes), opts);
+}
+
+// Note del giro: si salvano da sole uscendo dal campo e prima di ogni ricalcolo. Prima un
+// "Ricalcola" premuto senza "Salva note" le cancellava.
+async function saveRouteNotes() {
+  if (state._notesSaving) await state._notesSaving; // un salvataggio alla volta, in ordine
+  const route = state.result;
+  const notes = route?.notesDraft;
+  if (notes === undefined || !route.id || notes === (route.notes || "")) return true;
+  state._notesSaving = api(`/api/routes/${route.id}`, { method: "PATCH", body: JSON.stringify({ notes }) })
+    .then(() => {
+      route.notes = notes;
+      const saved = document.getElementById("rv-notes-saved");
+      if (saved) { saved.style.display = "inline"; setTimeout(() => { saved.style.display = "none"; }, 2000); }
+    })
+    .finally(() => { state._notesSaving = null; });
+  await state._notesSaving;
+  return true;
+}
+
+// Apre un giro salvato leggendolo dal server (l'elenco non contiene righe e orari).
+async function openSavedRoute(id) {
+  showToast("Carico giro…");
+  try {
+    showRouteResult(normalizeSavedRoute(_routeRecordToFlat(await api(`/api/routes/${id}`))));
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+// Il campo data scatta a ogni cifra battuta e a ogni tocco sul calendario: si ricalcola quando la
+// scelta è ferma, o appena si esce dal campo. Se il ricalcolo non riesce il campo torna alla data
+// del giro.
+let _dateTimer = null;
+function onDateSettled(input, currentDate, run) {
+  clearTimeout(_dateTimer);
+  input.onblur = async () => {
+    clearTimeout(_dateTimer);
+    input.onblur = null;
+    const date = input.value;
+    const ok = /^20\d\d-\d\d-\d\d$/.test(date) && date !== currentDate() && await run(date);
+    if (!ok) input.value = currentDate();
+  };
+  _dateTimer = setTimeout(input.onblur, 1200);
+}
+
+// Cambia la data di un giro salvato, senza toccare quello che si sta componendo in "Percorso".
+async function rescheduleSavedRoute(id, scheduledDate) {
+  try {
+    const route = _routeRecordToFlat(await api(`/api/routes/${id}`));
+    return await runReplan(buildReplanPayload(route, { scheduledDate }), { spinner: "Ricalcolo per la nuova data…" });
+  } catch (err) {
+    showToast(err.message);
+    return null;
   }
 }
 
 function renderResultEditPanels(result) {
   const s = result.summary || {};
-  const hasLunch = result.rows?.some(r => r.type === "lunch");
-  const timingMode = result.timingMode || "first_open_minus";
-  const startAddr = result.start?.address || "";
-  const endAddr = result.end?.address || "";
-  const endSame = startAddr && startAddr === endAddr;
-  const scheduledDate = result.scheduledDate || "";
-  const lunchBreakMinutes = result.lunchBreakMinutes || 45;
-  const arrivalLeadMinutes = result.arrivalLeadMinutes ?? 10;
-  const firstArrivalTime = result.firstArrivalTime || "08:30";
+  const m = state.resultManual;
+  // Valori scritti nel pannello e non ancora ricalcolati: vincono su quelli del giro, così un
+  // ridisegno (aggiunta di una tappa, costi…) non li cancella.
+  const d = state.resultDraft;
+  const timingMode = d?.timingMode || result.timingMode || "first_open_minus";
+  const startAddr = d?.startAddress ?? (result.start?.address || "");
+  const startLabel = d?.startLabel ?? (result.start?.label || "");
+  const endAddr = d?.endAddress ?? (result.end?.address || "");
+  const endLabel = d?.endLabel ?? (result.end?.label || "");
+  const endSame = d ? d.endSameAsStart === "on" : Boolean(startAddr && startAddr === endAddr);
+  const scheduledDate = d?.scheduledDate ?? (result.scheduledDate || "");
+  const startTime = d?.startTime || result.startTime || s.dayStart || "07:00";
+  const maxReturn = d?.departureLatest ?? result.maxReturnTime ?? state.settings.maxReturnTime ?? "";
+  const lunchOn = d ? d.lunchBreak === "on" : (result.lunchBreak ?? result.rows?.some(r => r.type === "lunch"));
+  const lunchBreakMinutes = d?.lunchBreakMinutes || result.lunchBreakMinutes || 45;
+  const lunchFixedTime = d ? (d.lunchFixedTime || "") : (result.lunchFixedTime || "");
+  const arrivalLeadMinutes = d?.arrivalLeadMinutes ?? result.arrivalLeadMinutes ?? 10;
+  const firstArrivalTime = d?.firstArrivalTime || result.firstArrivalTime || "08:30";
 
   return `
     <details class="rv-panel" id="rv-settings-panel"${state.expandedPanels.has("rv-settings-panel") ? " open" : ""}>
@@ -5016,8 +5175,8 @@ function renderResultEditPanels(result) {
       <form id="rv-settings-form" class="rv-settings-form" onsubmit="return false">
         <div class="rv-fields">
           <label class="rp-when-date"><span class="rp-label">Data</span><input name="scheduledDate" type="date" value="${escapeHtml(scheduledDate)}" /></label>
-          <label class="rp-when-time"><span class="rp-label">Orario partenza</span><input name="startTime" type="time" step="300" value="${escapeHtml(result.startTime || s.dayStart || "07:00")}" /></label>
-          <label class="rp-when-time"><span class="rp-label">Rientro max</span><input name="departureLatest" type="time" step="300" value="${escapeHtml(result.maxReturnTime || result.departureLatest || state.settings.maxReturnTime || "")}" /></label>
+          <label class="rp-when-time"><span class="rp-label">Orario partenza</span><input name="startTime" type="time" step="300" value="${escapeHtml(startTime)}" /></label>
+          <label class="rp-when-time"><span class="rp-label">Rientro max</span><input name="departureLatest" type="time" step="300" value="${escapeHtml(maxReturn)}" /></label>
         </div>
         <div class="rv-field-full">
           <label class="rp-label" style="display:block;margin-bottom:4px;">Modalità arrivo</label>
@@ -5035,9 +5194,11 @@ function renderResultEditPanels(result) {
           <span class="rp-label" style="display:block;margin-bottom:4px;">Partenza da</span>
           <div class="rv-addr-block">
             <div class="rv-addr-row">
-              <input id="rv-start-search" type="text" value="${escapeHtml(result.start?.label || startAddr)}" placeholder="Cerca archivio o digita indirizzo…" autocomplete="off" />
+              <input id="rv-start-search" type="text" value="${escapeHtml(startLabel || startAddr)}" placeholder="Cerca archivio o digita indirizzo…" autocomplete="off" />
               <input type="hidden" name="startAddress" id="rv-start-addr-h" value="${escapeHtml(startAddr)}" />
-              <input type="hidden" name="startLabel" id="rv-start-label-h" value="${escapeHtml(result.start?.label || '')}" />
+              <input type="hidden" name="startLabel" id="rv-start-label-h" value="${escapeHtml(startLabel)}" />
+              <input type="hidden" name="startLat" id="rv-start-lat-h" value="${escapeHtml(d?.startLat ?? "")}" />
+              <input type="hidden" name="startLng" id="rv-start-lng-h" value="${escapeHtml(d?.startLng ?? "")}" />
               ${state.googleMapsKey ? `<button type="button" class="btn icon-btn rv-addr-map-btn" data-rv-addr="start" title="Scegli sulla mappa">${I.map(15)}</button>` : ""}
             </div>
             <div id="rv-start-sugg" class="stop-suggestions"></div>
@@ -5050,26 +5211,28 @@ function renderResultEditPanels(result) {
         <div class="rv-field-full" id="rv-end-addr-wrap" ${endSame ? 'style="display:none"' : ""}>
           <div class="rv-addr-block">
             <div class="rv-addr-row">
-              <input id="rv-end-search" type="text" value="${escapeHtml(result.end?.label || endAddr)}" placeholder="Cerca archivio o digita indirizzo…" autocomplete="off" />
+              <input id="rv-end-search" type="text" value="${escapeHtml(endLabel || endAddr)}" placeholder="Cerca archivio o digita indirizzo…" autocomplete="off" />
               <input type="hidden" name="endAddress" id="rv-end-addr-h" value="${escapeHtml(endAddr)}" />
-              <input type="hidden" name="endLabel" id="rv-end-label-h" value="${escapeHtml(result.end?.label || '')}" />
+              <input type="hidden" name="endLabel" id="rv-end-label-h" value="${escapeHtml(endLabel)}" />
+              <input type="hidden" name="endLat" id="rv-end-lat-h" value="${escapeHtml(d?.endLat ?? "")}" />
+              <input type="hidden" name="endLng" id="rv-end-lng-h" value="${escapeHtml(d?.endLng ?? "")}" />
               ${state.googleMapsKey ? `<button type="button" class="btn icon-btn rv-addr-map-btn" data-rv-addr="end" title="Scegli sulla mappa">${I.map(15)}</button>` : ""}
             </div>
             <div id="rv-end-sugg" class="stop-suggestions"></div>
           </div>
         </div>
-        <div class="rv-field-full" style="display:flex;align-items:center;gap:12px;padding-top:4px;">
+        <div class="rv-field-full" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding-top:4px;">
           <label class="stop-opt-check">
             <input type="hidden" name="lunchBreak" value="off" />
-            <input type="checkbox" name="lunchBreak" ${(state.resultLunchEnabled ?? hasLunch) ? "checked" : ""} />
+            <input type="checkbox" name="lunchBreak" ${lunchOn ? "checked" : ""} />
             <span>${I.fork(14)} Pausa pranzo</span>
           </label>
           <input name="lunchBreakMinutes" type="number" min="15" max="120" step="5" value="${lunchBreakMinutes}" style="width:64px;" /> <span class="stop-meta">min</span>
           <label class="stop-opt-check" style="gap:4px;margin-left:6px;" id="rv-lunch-fixed-label">
-            <input type="checkbox" id="rv-lunch-fixed-enabled" ${result.lunchFixedTime ? "checked" : ""} />
+            <input type="checkbox" id="rv-lunch-fixed-enabled" ${lunchFixedTime ? "checked" : ""} />
             <span>alle</span>
           </label>
-          <input name="lunchFixedTime" type="time" step="300" value="${escapeHtml(result.lunchFixedTime || "12:30")}" id="rv-lunch-fixed-time" style="width:88px;${!result.lunchFixedTime ? "display:none;" : ""}" ${!result.lunchFixedTime ? "disabled" : ""} />
+          <input name="lunchFixedTime" type="time" step="300" value="${escapeHtml(lunchFixedTime || "12:30")}" id="rv-lunch-fixed-time" style="width:88px;${lunchFixedTime ? "" : "display:none;"}" ${lunchFixedTime ? "" : "disabled"} />
         </div>
         <button type="button" class="btn primary" id="rv-replan-btn" style="width:100%;margin-top:10px;">${I.navigate(14)} Ricalcola</button>
       </form>
@@ -5092,17 +5255,13 @@ function renderResultEditPanels(result) {
         <div class="rp-add-stop-actions" style="margin-top:6px;">
           <button type="button" class="btn ghost" id="rv-manual-stop-toggle">+ Manuale</button>
         </div>
-        <div id="rv-manual-stop-panel" style="display:none;margin-top:8px;">
+        <div id="rv-manual-stop-panel" style="${m.open ? "" : "display:none;"}margin-top:8px;">
           <div class="form-grid route-fields">
-            <label class="field">Cliente<input id="rv-custom-customer" /></label>
-            <label class="field">Sede<input id="rv-custom-location" /></label>
-            <label class="field full">Indirizzo<input id="rv-custom-address" /></label>
+            <label class="field">Cliente<input data-rv-manual="customer" id="rv-custom-customer" value="${escapeHtml(m.customer || "")}" /></label>
+            <label class="field">Sede<input data-rv-manual="location" id="rv-custom-location" value="${escapeHtml(m.location || "")}" /></label>
+            <label class="field full">Indirizzo<input data-rv-manual="address" id="rv-custom-address" value="${escapeHtml(m.address || "")}" /></label>
             ${state.googleMapsKey ? `<div class="field full" style="padding-top:0"><button type="button" class="btn" id="rv-custom-map-btn">${I.map(14)} Scegli sulla mappa</button></div>` : ""}
-            <input type="hidden" id="rv-custom-lat" value="" />
-            <input type="hidden" id="rv-custom-lng" value="" />
-            <input type="hidden" id="rv-custom-hours" value="" />
-            <input type="hidden" id="rv-custom-phone" value="" />
-            <label class="field">Durata<input id="rv-custom-duration" type="time" step="300" value="${minsToHHMM(state.settings.defaultStopDuration || 45)}" data-duration-hhmm /></label>
+            <label class="field">Durata<input data-rv-manual="duration" id="rv-custom-duration" type="time" step="300" value="${escapeHtml(m.duration || minsToHHMM(state.settings.defaultStopDuration || 45))}" data-duration-hhmm /></label>
           </div>
           <div class="actions" style="margin-top:8px;">
             <button type="button" class="btn ghost" id="rv-add-temp-stop">+ Usa senza salvare</button>
@@ -5127,7 +5286,7 @@ function renderResultEditPanels(result) {
         ${I.edit(14)} Note giro
       </summary>
       <div class="rv-add-stop-body">
-        <textarea id="rv-notes-input" placeholder="Note libere relative a questo giro…" rows="4" style="width:100%;resize:vertical;font-size:0.88rem;padding:8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg2);color:var(--text);box-sizing:border-box;">${escapeHtml(result.notes || "")}</textarea>
+        <textarea id="rv-notes-input" placeholder="Note libere relative a questo giro…" rows="4" style="width:100%;resize:vertical;font-size:0.88rem;padding:8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg2);color:var(--text);box-sizing:border-box;">${escapeHtml(state.result?.notesDraft ?? result.notes ?? "")}</textarea>
         <button type="button" class="btn primary" id="rv-notes-save" style="margin-top:6px;">${I.check(14)} Salva note</button>
         <span id="rv-notes-saved" style="font-size:0.8rem;color:var(--muted);margin-left:8px;display:none;">Salvato</span>
       </div>
@@ -5136,56 +5295,47 @@ function renderResultEditPanels(result) {
 
 // ── plan route ────────────────────────────────────────────────────────────────
 
+// Parametri del modulo "Nuovo percorso", comuni al giro singolo e a quello su più giorni.
+function routeFormRequest() {
+  const r = state.route;
+  const point = key => ({
+    label: r[`${key}Label`], address: r[`${key}Address`],
+    ...(r[`${key}Lat`] && r[`${key}Lng`] ? { lat: Number(r[`${key}Lat`]), lng: Number(r[`${key}Lng`]) } : {})
+  });
+  return {
+    scheduledDate: r.scheduledDate || toISODate(),
+    start: point("start"),
+    end: r.endSameAsStart ? { sameAsStart: true } : { sameAsStart: false, ...point("end") },
+    startTime: r.startTime,
+    timingMode: r.timingMode,
+    arrivalLeadMinutes: r.arrivalLeadMinutes,
+    firstArrivalTime: r.timingMode === "arrive_at" ? (r.firstArrivalTime || "08:30") : "",
+    rates: state.settings,
+    lunchBreak: r.lunchBreak, lunchBreakMinutes: r.lunchBreakMinutes,
+    lunchFixedTime: r.lunchFixedTime || "",
+    departureLatest: r.departureLatest ?? state.settings.maxReturnTime ?? ""
+  };
+}
+
 async function planCurrentRoute() {
   if (state.planning) return;
   updateRouteFromForm();
   if (!state.route.stops.length) { showToast("Aggiungi almeno una tappa"); return; }
   state.planning = true;
   showSpinner("Calcolo percorso…");
-  render();
   try {
-    const r = state.route;
-    state.result = await api("/api/plan", {
-      method: "POST",
-      body: JSON.stringify({
-        name: r.name || "",
-        id: r.id || undefined,
-        scheduledDate: r.scheduledDate,
-        start: { label: r.startLabel, address: r.startAddress },
-        end: { sameAsStart: r.endSameAsStart, label: r.endLabel, address: r.endAddress },
-        startTime: r.startTime,
-        timingMode: r.timingMode,
-        arrivalLeadMinutes: r.arrivalLeadMinutes,
-        firstArrivalTime: r.firstArrivalTime,
-        firstArrivalRequired: r.firstArrivalRequired,
-        stops: r.stops, rates: state.settings,
-        lunchBreak: r.lunchBreak, lunchBreakMinutes: r.lunchBreakMinutes,
-        lunchFixedTime: r.lunchFixedTime || "",
-        departureLatest: r.departureLatest || ""
-      })
-    });
-    state.resultMultiDay = null;
-    state.manualOrderRows = null;
-    state.expandedStops = new Set();
-    state.expandedPanels = new Set();
-    state.resultLunchEnabled = null;
-    state.lunchFixedSpot = null; // giro nuovo: nessun locale pranzo ereditato
-    state.resultRestEnabled = null; // giro nuovo: soste automatiche secondo il default
-    state.showCosts = false;
-    state.resultCostRates = null;
-    state.dirtyStops = new Set();
+    const route = await api("/api/plan", { method: "POST", body: JSON.stringify({ ...routeFormRequest(), stops: state.route.stops }) });
     state.route.stops = [];
-    state.route.name = "";
-    state.route.id = null;
-    await refreshSavedRoutes();
-    setActiveTab("result");
+    state.stopFilter = "";
+    _tabScroll.route = 0;
+    showRouteResult(route);
     showToast("Percorso calcolato e salvato");
+    refreshSavedRoutesInBackground();
   } catch (e) {
-    showToast(e.message);
+    showToast(e.message, 5000);
   } finally {
     hideSpinner();
     state.planning = false;
-    if (state.activeTab === "route") render();
   }
 }
 
@@ -5200,29 +5350,13 @@ async function planMultiDayAction() {
   showSpinner("Calcolo su più giorni…");
   render();
   try {
-    const r = state.route;
-    // Parametri base riusati anche dal ricalcolo dopo riorganizzazione manuale.
-    const baseReq = {
-      scheduledDate: r.scheduledDate,
-      start: { label: r.startLabel, address: r.startAddress },
-      end: { sameAsStart: r.endSameAsStart, label: r.endLabel, address: r.endAddress },
-      startTime: r.startTime,
-      timingMode: r.timingMode,
-      arrivalLeadMinutes: r.arrivalLeadMinutes,
-      firstArrivalTime: r.firstArrivalTime,
-      firstArrivalRequired: r.firstArrivalRequired,
-      rates: state.settings,
-      lunchBreak: r.lunchBreak, lunchBreakMinutes: r.lunchBreakMinutes,
-      lunchFixedTime: r.lunchFixedTime || "",
-      departureLatest: r.departureLatest || ""
-    };
+    const baseReq = routeFormRequest(); // riusato anche dal ricalcolo dopo la riorganizzazione manuale
+    const stops = state.route.stops.map(s => ({ ...s }));
+    const res = await api("/api/plan-multiday", { method: "POST", body: JSON.stringify({ ...baseReq, stops }) });
+    // Solo a calcolo riuscito: altrimenti il piano ancora a schermo si ricalcolerebbe coi dati nuovi.
     state.mdBaseReq = baseReq;
-    state.mdStops = r.stops.map(s => ({ ...s })); // tappe originali (per Salva giro / ricalcolo)
+    state.mdStops = stops;      // tappe originali (per Salva giro / ricalcolo)
     state.mdSavedPlanId = null; // giro NUOVO: il primo salvataggio crea, non aggiorna
-    const res = await api("/api/plan-multiday", {
-      method: "POST",
-      body: JSON.stringify({ ...baseReq, stops: r.stops })
-    });
     state.resultMultiDay = res;
     initMdEdit(res);
     setActiveTab("result");
@@ -5457,134 +5591,6 @@ function mdPointerDown(e) {
   window.addEventListener("pointercancel", finish);
 }
 
-// ── voice ─────────────────────────────────────────────────────────────────────
-
-function updateVoiceButton() {
-  const btn = document.querySelector("#listen-command");
-  if (!btn) return;
-  if (state.voiceRecording) {
-    btn.innerHTML = `${I.micStop(14)} Stop`;
-    btn.classList.add("recording");
-  } else {
-    btn.innerHTML = `${I.mic(14)} Avvia`;
-    btn.classList.remove("recording");
-  }
-}
-
-async function transcribeBlob(blob, mimeType) {
-  showToast("Trascrizione in corso…");
-  const res = await fetch(window.location.origin + "/api/voice/transcribe", {
-    method: "POST",
-    headers: { "Content-Type": mimeType },
-    body: blob
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Errore trascrizione");
-  return data.text || "";
-}
-
-function startSpeechRecognitionFallback() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { showToast("Riconoscimento vocale non disponibile"); return; }
-  const rec = new SR();
-  rec.lang = "it-IT"; rec.interimResults = false; rec.maxAlternatives = 1;
-  rec.onresult = e => {
-    const t = e.results[0][0].transcript;
-    const ta = document.querySelector("#transcript");
-    if (ta) ta.value = t;
-    state.route.transcript = t;
-    showToast("Voce acquisita");
-  };
-  rec.onerror = () => showToast("Voce non acquisita");
-  rec.start();
-}
-
-async function toggleVoiceRecording() {
-  // Stop ongoing recording
-  if (state.voiceRecording && state._mediaRecorder) {
-    state._mediaRecorder.stop();
-    return;
-  }
-
-  // Use Whisper if configured and MediaRecorder available
-  if (state.whisperConfigured && window.MediaRecorder && navigator.mediaDevices?.getUserMedia) {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      state._audioChunks = [];
-      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]
-        .find(t => MediaRecorder.isTypeSupported(t)) || "audio/webm";
-      const mr = new MediaRecorder(stream, { mimeType });
-      mr.ondataavailable = e => { if (e.data.size > 0) state._audioChunks.push(e.data); };
-      mr.onstop = async () => {
-        stream.getTracks().forEach(t => t.stop());
-        state.voiceRecording = false;
-        updateVoiceButton();
-        try {
-          const blob = new Blob(state._audioChunks, { type: mimeType });
-          const text = await transcribeBlob(blob, mimeType);
-          const ta = document.querySelector("#transcript");
-          if (ta) ta.value = text;
-          state.route.transcript = text;
-          showToast("Elaboro il comando…");
-          await applyVoiceCommand();
-        } catch (err) {
-          showToast(err.message);
-        }
-      };
-      state._mediaRecorder = mr;
-      mr.start();
-      state.voiceRecording = true;
-      updateVoiceButton();
-      return;
-    } catch {
-      // mic permission denied or not available — fall through
-    }
-  }
-
-  // Fallback: Web Speech API
-  startSpeechRecognitionFallback();
-}
-
-async function applyVoiceCommand() {
-  updateRouteFromForm();
-  if (!state.route.transcript.trim()) return;
-  const endpoint = state.whisperConfigured ? "/api/voice/understand" : "/api/voice/parse";
-  const parsed = await api(endpoint, { method: "POST", body: JSON.stringify({ text: state.route.transcript }) });
-
-  if (parsed.start) {
-    state.route.startLabel = parsed.start.label || state.route.startLabel;
-    state.route.startAddress = parsed.start.address || state.route.startAddress;
-  }
-  if (parsed.startTime) state.route.startTime = parsed.startTime;
-  if (parsed.firstArrivalTime) state.route.firstArrivalTime = parsed.firstArrivalTime;
-  if (parsed.arrivalLeadMinutes != null) state.route.arrivalLeadMinutes = parsed.arrivalLeadMinutes;
-  if (parsed.scheduledDate) state.route.scheduledDate = parsed.scheduledDate;
-  if (parsed.end) {
-    state.route.endSameAsStart = false;
-    state.route.endLabel = parsed.end.label || state.route.endLabel;
-    state.route.endAddress = parsed.end.address || state.route.endAddress;
-  }
-  for (const stop of parsed.stops || []) state.route.stops.push({ ...stop, uid: crypto.randomUUID() });
-  for (const rem of parsed.removeStops || []) {
-    state.route.stops = state.route.stops.filter(s => {
-      if (rem.id && s.addressId && String(s.addressId) === String(rem.id)) return false;
-      const a = `${rem.customer} ${rem.location || ""}`.toLowerCase().trim();
-      const b = `${s.customer} ${s.location || ""}`.toLowerCase().trim();
-      return a !== b;
-    });
-  }
-
-  const msg = parsed.needsConfirmation?.length
-    ? `Da confermare: ${parsed.needsConfirmation.join(", ")}`
-    : parsed.removeStops?.length
-    ? `${parsed.removeStops.length} tappa rimossa`
-    : "Comando applicato";
-  showToast(msg);
-
-  if (parsed.action === "optimize") await planCurrentRoute();
-  else render();
-}
-
 // ── contact import ────────────────────────────────────────────────────────────
 
 function parseVcf(text) {
@@ -5722,126 +5728,20 @@ function parseCsv(text) {
   });
 }
 
-async function geocodeOne(address, apiKey) {
-  if (!address || !apiKey) return null;
-  try {
-    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&region=it&key=${apiKey}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    const data = await res.json();
-    if (data.status === "OK" && data.results[0]) {
-      const loc = data.results[0].geometry.location;
-      return { lat: loc.lat, lng: loc.lng };
-    }
-  } catch { /* ignore */ }
-  return null;
-}
-
-function showImportPreview(rawContacts) {
-  const existing = new Set(state.addresses.map(a => a.customer.toLowerCase().trim()));
-  // Flag duplicates but still show them (user decides)
-  const contacts = rawContacts.map(c => ({
-    ...c,
-    _dup: existing.has(c.customer.toLowerCase().trim())
-  }));
-
-  const hasAddr = contacts.some(c => c.fullAddress);
-  const canGeo  = hasAddr && Boolean(state.googleMapsKey);
-
-  const overlay = document.createElement("div");
-  overlay.id = "import-preview-overlay";
-  overlay.className = "map-picker-overlay";
-  overlay.innerHTML = `
-    <div class="map-picker-box" style="max-height:90dvh;display:flex;flex-direction:column;">
-      <div class="map-picker-header">
-        <span>Anteprima importazione</span>
-        <button class="btn ghost" id="import-close">×</button>
-      </div>
-      <div style="padding:12px 16px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-        <span class="stop-meta"><b>${contacts.length}</b> contatti trovati · <b>${contacts.filter(c => c._dup).length}</b> già presenti</span>
-        <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;margin-left:auto;">
-          <input type="checkbox" id="import-select-all" checked style="width:16px;min-height:16px;height:16px;" />
-          Seleziona tutti
-        </label>
-        ${canGeo ? `<label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;">
-          <input type="checkbox" id="import-geocode" style="width:16px;min-height:16px;height:16px;" />
-          Geocodifica indirizzi 📍
-        </label>` : ""}
-      </div>
-      <div id="import-list" style="flex:1;overflow-y:auto;padding:8px 12px;display:grid;gap:6px;">
-        ${contacts.map((c, i) => `
-          <label class="import-contact-row${c._dup ? " import-dup" : ""}">
-            <input type="checkbox" class="import-cb" data-idx="${i}" ${c._dup ? "" : "checked"} style="width:16px;min-height:16px;height:16px;flex-shrink:0;" />
-            <div style="min-width:0;">
-              <div style="font-weight:700;font-size:0.88rem;">${escapeHtml(c.customer)}${c.location ? ` <span style="font-weight:400;color:var(--muted)">— ${escapeHtml(c.location)}</span>` : ""}${c._dup ? ' <span class="badge" style="font-size:0.7rem;vertical-align:middle;">già presente</span>' : ""}</div>
-              ${c.phone ? `<div class="stop-meta">${phoneIcon(c.phoneType)} ${escapeHtml(c.phone)}${c.phone2 ? ` · ${phoneIcon(c.phone2Type)} ${escapeHtml(c.phone2)}` : ""}</div>` : ""}
-              ${c.fullAddress ? `<div class="stop-meta" style="font-size:0.78rem;">${escapeHtml(c.fullAddress)}</div>` : ""}
-              ${c.email ? `<div class="stop-meta" style="font-size:0.78rem;">${I.email(12)} ${escapeHtml(c.email)}</div>` : ""}
-            </div>
-          </label>`).join("")}
-      </div>
-      <div style="padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;">
-        <div id="import-progress" class="stop-meta" style="flex:1;"></div>
-        <button class="btn" id="import-close-btn">Annulla</button>
-        <button class="btn primary" id="import-confirm-btn">Importa selezionati</button>
-      </div>
-    </div>`;
-  document.body.appendChild(overlay);
-
-  // Select all toggle
-  const selectAll = overlay.querySelector("#import-select-all");
-  selectAll?.addEventListener("change", () => {
-    overlay.querySelectorAll(".import-cb").forEach(cb => cb.checked = selectAll.checked);
-  });
-
-  // Close
-  const close = () => overlay.remove();
-  overlay.querySelector("#import-close")?.addEventListener("click", close);
-  overlay.querySelector("#import-close-btn")?.addEventListener("click", close);
-
-  // Confirm
-  overlay.querySelector("#import-confirm-btn")?.addEventListener("click", async () => {
-    const geocode = overlay.querySelector("#import-geocode")?.checked ?? false;
-    const selected = [...overlay.querySelectorAll(".import-cb:checked")]
-      .map(cb => contacts[Number(cb.dataset.idx)]);
-
-    if (!selected.length) { showToast("Nessun contatto selezionato"); return; }
-
-    const confirmBtn = overlay.querySelector("#import-confirm-btn");
-    const closeBtn   = overlay.querySelector("#import-close-btn");
-    const progress   = overlay.querySelector("#import-progress");
-    confirmBtn.disabled = true;
-    closeBtn.disabled   = true;
-
-    let added = 0;
-    for (let i = 0; i < selected.length; i++) {
-      const c = { ...selected[i] };
-      delete c._dup;
-      if (progress) progress.textContent = `${i + 1} / ${selected.length}…`;
-
-      if (geocode && c.fullAddress && !c.lat) {
-        const geo = await geocodeOne(c.fullAddress, state.googleMapsKey);
-        if (geo) { c.lat = geo.lat; c.lng = geo.lng; }
-      }
-
-      try {
-        await api("/api/addresses", { method: "POST", body: JSON.stringify(c) });
-        added++;
-      } catch { /* skip on error */ }
-    }
-
-    await refreshAllData();
-    renderArchive();
-    close();
-    showToast(`${added} contatti importati`);
-  });
-}
-
 function startImportWizard(contacts) {
   if (!contacts.length) { showToast("Nessun contatto trovato nel file"); return; }
   state.importWizard = { contacts, index: 0, saved: 0, skipped: 0 };
   loadWizardContact(0);
   setActiveTab("archive");
   renderArchive();
+}
+
+// Contatto da importare già presente: stesso nome e, se indicato, stesso indirizzo.
+function inArchive(contact) {
+  const norm = s => String(s || "").trim().toLowerCase();
+  if (!norm(contact.customer)) return false;
+  return state.allAddresses.some(a => norm(a.customer) === norm(contact.customer)
+    && (!norm(contact.fullAddress) || !norm(a.fullAddress) || norm(a.fullAddress) === norm(contact.fullAddress)));
 }
 
 function loadWizardContact(index) {
@@ -6084,45 +5984,89 @@ async function importFromGoogleContacts() {
 
 // ── save address form ─────────────────────────────────────────────────────────
 
-async function saveAddressForm(form) {
-  // Guardia anti doppio-submit: un secondo tap su "Salva" mentre il primo è ancora in corso
-  // (tipico con server lento) NON deve creare un doppione. Rimane attiva per tutta la durata,
-  // incluso il refresh finale, così la scheda non si duplica mai per una modifica.
-  if (state._savingAddress) return;
-  state._savingAddress = true;
-  try {
+// Contenuto del modulo contatto. Scritto nello stato a ogni modifica (syncForms): cercare,
+// selezionare, eliminare o tornare da un'altra scheda ridisegna l'archivio, e prima cancellava il
+// contatto che si stava scrivendo.
+function readAddressForm(form) {
   const v = readForm(form);
-  const wh = readWeeklyHours();
-  const payload = {
+  return {
     customer: v.customer, activity: v.activity || "", location: v.location, fullAddress: v.fullAddress,
     addressType: v.addressType || "customer",
     phone: v.phone || "", phoneType: v.phoneType || "cell", phoneName: v.phoneName || "",
     phone2: v.phone2 || "", phone2Type: v.phone2Type || "fisso", phone2Name: v.phone2Name || "",
     phonePreferred: v.phonePreferred || "phone",
     email: v.email || "", notes: v.notes,
-    weeklyHours: wh,
-    // Derive legacy fields from Mon or first working day for backward compat
-    ...deriveHoursFromWeekly(wh),
-    defaultDuration: hhmmToMins(v.defaultDuration) || 45,
+    weeklyHours: readWeeklyHours(form),
+    defaultDuration: hhmmToMins(snapTime5(v.defaultDuration)) || 45,
     lat: v.lat ? Number(v.lat) : null, lng: v.lng ? Number(v.lng) : null,
     isRestStop: form.elements.isRestStop?.checked ?? false,
     isLunchStop: form.elements.isLunchStop?.checked ?? false
   };
-  if (state.addressForm.id) {
-    await api(`/api/addresses/${state.addressForm.id}`, { method: "PUT", body: JSON.stringify(payload) });
-  } else {
-    await api("/api/addresses", { method: "POST", body: JSON.stringify(payload) });
-  }
-  if (!state.importWizard) {
+}
+
+function syncAddressForm(form = document.getElementById("address-form")) {
+  if (form) state.addressForm = { ...state.addressForm, ...readAddressForm(form) };
+}
+
+// Scrive valori nel modulo contatto e lo ridisegna, senza toccare il resto di ciò che è a schermo.
+function patchAddressForm(changes) {
+  syncAddressForm();
+  state.addressForm = { ...state.addressForm, ...changes };
+  const top = getScroll();
+  renderArchive();
+  setScroll(top);
+}
+
+// Sul telefono il modulo sta sotto l'elenco: "Nuovo" e "Modifica" ci portano, "Annulla" e "Salva"
+// riportano dove si era.
+function openAddressForm(contact) {
+  state.archiveReturnTo = getScroll();
+  // Contatti di vecchia data: gli orari valgono per tutti i giorni ma non sono nella tabella
+  // settimanale, e il primo salvataggio li cancellava.
+  const old = contact && !contact.weeklyHours && (contact.openMorning || contact.openAfternoon);
+  const everyDay = old && {
+    closed: false, continuous: Boolean(!contact.closeMorning && !contact.openAfternoon && contact.closeAfternoon),
+    openMorning: contact.openMorning || "", closeMorning: contact.closeMorning || "",
+    openAfternoon: contact.openAfternoon || "", closeAfternoon: contact.closeAfternoon || ""
+  };
+  state.addressForm = { ...emptyForm, ...contact, ...(old ? { weeklyHours: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [d, everyDay])) } : {}) };
+  renderArchive();
+  requestAnimationFrame(() => document.getElementById("address-form")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+}
+
+function closeAddressForm() {
+  state.addressForm = { ...emptyForm };
+  render();
+  if (state.archiveReturnTo != null) setScroll(state.archiveReturnTo);
+  state.archiveReturnTo = null;
+}
+
+async function saveAddressForm(form) {
+  // Guardia anti doppio-submit: un secondo tap su "Salva" mentre il primo è ancora in corso
+  // (tipico con server lento) NON deve creare un doppione. Rimane attiva per tutta la durata,
+  // incluso il refresh finale, così la scheda non si duplica mai per una modifica.
+  if (state._savingAddress) return false;
+  state._savingAddress = true;
+  try {
+    const payload = readAddressForm(form);
+    // Derive legacy fields from Mon or first working day for backward compat
+    Object.assign(payload, deriveHoursFromWeekly(payload.weeklyHours));
+    const id = state.addressForm.id;
+    const before = id ? addressById(id) : null;
+    // Indirizzo riscritto a mano ma GPS rimasto quello di prima: il navigatore usa il GPS, quindi
+    // continuerebbe a portare al vecchio posto.
+    const sameSpot = before && before.lat != null && Number(before.lat) === payload.lat && Number(before.lng) === payload.lng;
+    if (sameSpot && payload.fullAddress.trim() !== (before.fullAddress || "").trim()
+        && confirm("L'indirizzo è cambiato, ma la posizione sulla mappa è ancora quella di prima.\n\nOK = la aggiorno al nuovo indirizzo\nAnnulla = tengo il punto attuale")) {
+      payload.lat = null; payload.lng = null; // senza coordinate le ricalcola il server
+    }
+    await api(id ? `/api/addresses/${id}` : "/api/addresses", { method: id ? "PUT" : "POST", body: JSON.stringify(payload) });
     // Prima ricarica i dati (l'id resta valido durante l'attesa), POI azzera e ridisegna:
     // così, se durante il refresh lento arriva un altro submit, resta una PUT, mai una POST.
     await refreshAllData();
-    state.addressForm = { ...emptyForm };
-    render();
-  } else {
-    await refreshAllData();
-  }
-  showToast("Contatto salvato");
+    if (!state.importWizard) closeAddressForm();
+    showToast("Contatto salvato");
+    return true;
   } finally {
     state._savingAddress = false;
   }
@@ -6130,115 +6074,55 @@ async function saveAddressForm(form) {
 
 // ── manual order helpers ──────────────────────────────────────────────────────
 
-// Returns the ordered list of unique stops (no split-afternoon duplicates, no breaks)
-// from either manualOrderRows (already filtered) or result.rows.
-// Elenco riordinabile. Include anche la PAUSA PRANZO: l'utente deve poterla spostare
-// prima/dopo un intervento senza doverle imporre un orario fisso (la posizione diventa
-// `lunchBeforeStopUid` nel payload — vedi replanWithOrder).
+// Elenco riordinabile. Include anche la PAUSA PRANZO (la posizione diventa `lunchBeforeStopUid`
+// nel payload — vedi replanWithOrder) e le SOSTE scelte a mano, che sono fermate vere: prima non
+// comparivano e un riordino le cancellava.
 function getOrderableStops(result) {
   if (state.manualOrderRows) return [...state.manualOrderRows];
   return result.rows.filter(r =>
-    (!r.type && (!r.stopPart || r.stopPart === "morning")) || r.type === "lunch");
+    (!r.type && r.stopPart !== "afternoon") || r.type === "lunch" || (r.type === "rest" && r.userPicked));
+}
+
+// Scambia due voci vicine dell'elenco. Se una delle due è il pranzo, la sua posizione è stata
+// scelta: va tenuta. Spostando solo tappe il pranzo resta invece dove lo mette l'orario.
+function moveOrderItem(i, step) {
+  const items = getOrderableStops(normalizeSavedRoute(state.result));
+  const a = items[i], b = items[i + step];
+  if (!a || !b) return;
+  items[i] = b; items[i + step] = a;
+  if (a.type === "lunch" || b.type === "lunch") state.manualLunchMoved = true;
+  state.manualOrderRows = items;
+  render();
 }
 
 // ── manual order replan ───────────────────────────────────────────────────────
 
 async function replanWithOrder(manualOrder) {
+  if (!manualOrder) {
+    // "Ottimizzato": ordine e pranzo tornano a deciderli i calcoli.
+    return replanFromResult({ manualOrder: false, userOrder: false, lunchBeforeStopUid: "" }, { done: "Ordine ottimizzato" });
+  }
   const result = normalizeSavedRoute(state.result);
-  const ordered = manualOrder ? getOrderableStops(result) : result.rows.filter(r => !r.type && (!r.stopPart || r.stopPart === "morning"));
-  // La pausa pranzo sta NELL'ELENCO riordinabile ma non è una tappa: la sua posizione
-  // diventa "pranzo prima di questa tappa" (ancoraggio all'ordine, non all'orario).
-  // Pranzo in fondo = dopo l'ultima tappa → nessun ancoraggio, decide il planner.
-  const lunchAt = ordered.findIndex(r => r.type === "lunch");
-  let lunchBeforeStopUid = "";
-  if (manualOrder && lunchAt >= 0) {
-    const next = ordered.slice(lunchAt + 1).find(r => !r.type);
-    lunchBeforeStopUid = next ? (next.stopUid || next.uid || "") : "";
-  } else if (!manualOrder) {
-    lunchBeforeStopUid = ""; // "Ottimizzato": si torna alla posizione automatica
-  } else {
-    lunchBeforeStopUid = result.lunchBeforeStopUid || "";
+  const ordered = getOrderableStops(result);
+  // Ogni tappa porta con sé tutte le sue parti (mattina e pomeriggio), con le modifiche fatte nel
+  // frattempo nelle schede.
+  const rows = ordered.flatMap(r => {
+    if (r.type === "lunch") return result.rows.filter(x => x.type === "lunch").slice(0, 1);
+    const parts = result.rows.filter(x => x.type !== "lunch" && stopKeyOf(x) === stopKeyOf(r));
+    return parts.length ? parts : [r];
+  });
+  const extra = { rows, userOrder: true };
+  if (state.manualLunchMoved) {
+    // La pausa pranzo sta NELL'ELENCO ma non è una tappa: la posizione diventa "pranzo prima di
+    // questa fermata". In fondo all'elenco = nessun ancoraggio, decide il planner.
+    const lunchAt = ordered.findIndex(r => r.type === "lunch");
+    const next = lunchAt >= 0 ? ordered[lunchAt + 1] : null;
+    extra.lunchBeforeStopUid = next ? stopKeyOf(next) : "";
   }
-  const rows = ordered.filter(r => !r.type);
-  // Tutte le righe cliente (mattina+pomeriggio): servono a RIUNIRE la durata di una tappa
-  // spezzata dal pranzo, altrimenti il riordino manderebbe solo la durata della mattina.
-  const customerRows = result.rows.filter(x => !x.type);
-  const r = state.route;
-  state.planning = true;
-  render();
-  try {
-    state.result = await api("/api/plan", {
-      method: "POST",
-      body: JSON.stringify({
-        id: result.id,
-        name: result.name,
-        scheduledDate: result.scheduledDate,
-        start: result.start,
-        end: result.end,
-        startTime: result.startTime,
-        timingMode: result.timingMode,
-        arrivalLeadMinutes: result.arrivalLeadMinutes,
-        firstArrivalTime: result.firstArrivalTime,
-        firstArrivalRequired: result.firstArrivalRequired,
-        rates: state.settings,
-        stops: rows.map(row => ({
-          uid: row.stopUid || row.uid || crypto.randomUUID(),
-          addressId: row.addressId,
-          customer: row.customer, location: row.location,
-          fullAddress: row.address || row.fullAddress, notes: row.notes,
-          openMorning: row.openMorning, closeMorning: row.closeMorning,
-          openAfternoon: row.openAfternoon, closeAfternoon: row.closeAfternoon,
-          weeklyHours: row.weeklyHours || null,
-          // Durata: se la tappa è spezzata dal pranzo, riunisci mattina+pomeriggio (non solo la mattina).
-          durationMinutes: row.timeWindowMode === "fixed"
-            ? Math.max(0, (row.timeTo && row.timeFrom ? hhmmToMins(row.timeTo) - hhmmToMins(row.timeFrom) : 0))
-            : (row.stopPart === "morning"
-                ? customerRows.filter(x => (x.stopUid || x.uid) === (row.stopUid || row.uid)).reduce((t, x) => t + Number(x.durationMinutes || 0), 0)
-                : Number(row.durationMinutes || 0)),
-          // Preserva finestra oraria personalizzata e flag "prima tappa" anche dopo il riordino
-          timeFrom: row.timeFrom || undefined,
-          timeTo: row.timeTo || undefined,
-          timeWindowMode: row.timeWindowMode || undefined,
-          fixedFirst: row.fixedFirst || undefined,
-          ignoreHours: row.ignoreHours || undefined,
-          lat: row.lat, lng: row.lng
-        })),
-        // Preserva lo stato pausa pranzo del giro: senza questi campi il server
-        // reinserirebbe il pranzo dal default impostazioni (bug: pranzo "risorto" dopo riordino).
-        lunchBreak: result.lunchBreak ?? result.rows.some(r => r.type === "lunch"),
-        lunchBreakMinutes: result.lunchBreakMinutes || state.settings.lunchBreakMinutes || 45,
-        lunchFixedTime: result.lunchFixedTime || "",
-        // Mantieni anche il LOCALE pranzo scelto a mano dopo un riordino
-        lunchFixedSpot: (() => { const p = result.rows.find(x => x.type === "lunch" && x.userPicked && x.lat != null);
-          return p ? { customer: p.customer, address: p.address, lat: p.lat, lng: p.lng, weeklyHours: p.weeklyHours || null, addressId: p.addressId ?? null } : undefined; })(),
-        lunchBeforeStopUid, // posizione del pranzo scelta col riordino manuale
-        restBreaks: state.resultRestEnabled !== null ? state.resultRestEnabled : (result.restBreaks !== false), // preserva stato soste
-        manualOrder
-      })
-    });
-    state.manualOrderRows = null;
-    state.expandedStops = new Set();
-    state.expandedPanels = new Set();
-    state.resultLunchEnabled = null;
-    state.dirtyStops = new Set();
-    await refreshSavedRoutes();
-    showToast("Percorso ricalcolato");
-  } catch (e) {
-    showToast(e.message);
-  } finally {
-    state.planning = false;
-    render();
-  }
+  return replanFromResult(extra);
 }
 
 // ── coordinate helpers ────────────────────────────────────────────────────────
-
-function setCoordFields(lat, lng) {
-  const latEl = document.querySelector("#coord-lat");
-  const lngEl = document.querySelector("#coord-lng");
-  if (latEl) latEl.value = Number(lat).toFixed(6);
-  if (lngEl) lngEl.value = Number(lng).toFixed(6);
-}
 
 async function useCurrentPosition() {
   if (!navigator.geolocation) { showToast("GPS non disponibile su questo dispositivo"); return; }
@@ -6254,498 +6138,259 @@ async function useCurrentPosition() {
 }
 
 
-async function completeFormWithMaps() {
-  if (document.getElementById("cwm-modal")) return;
-
-  const form = document.getElementById("address-form");
-  const isRoutePanel = !form && !!document.getElementById("rp-custom-customer");
-  if (!form && !isRoutePanel) return;
-
-  const fValCtx = name => {
-    if (form) return (form.querySelector(`[name="${name}"]`)?.value || "").trim();
-    if (name === "activity" || name === "customer") return state.route.customCustomer || "";
-    if (name === "fullAddress" || name === "location") return state.route.customAddress || "";
-    if (name === "lat") return String(state.route.customLat || "");
-    if (name === "lng") return String(state.route.customLng || "");
-    return "";
-  };
-
-  // Show modal immediately with loading state
-  const modal = document.createElement("div");
-  modal.id = "cwm-modal";
-  modal.className = "cwm-modal";
-  modal.innerHTML = `
-    <div class="cwm-modal-header">
-      <input id="cwm-search-input" type="text" class="cwm-search-input" placeholder="Cerca un luogo…" autocomplete="off" />
-      <button class="btn" id="cwm-search-btn" style="flex-shrink:0">🔍</button>
-      <button class="btn cwm-close-btn" id="cwm-close">✕</button>
-    </div>
-    <div id="cwm-map-container" class="cwm-map-container">
-      <div class="cwm-map-loading">Caricamento mappa…</div>
-    </div>
-    <div id="cwm-place-bar" class="cwm-place-bar" style="display:none">
-      <div class="cwm-place-info">
-        <span id="cwm-place-name" class="cwm-place-name"></span>
-        <span id="cwm-place-addr" class="cwm-place-addr"></span>
-      </div>
-      <button class="btn primary" id="cwm-use-btn">Usa</button>
-    </div>`;
-  document.body.appendChild(modal);
-
-  const closeModal = () => modal.remove();
-  modal.querySelector("#cwm-close").onclick = closeModal;
-  document.addEventListener("keydown", function escHandler(e) {
-    if (e.key === "Escape") { closeModal(); document.removeEventListener("keydown", escHandler); }
-  });
-
-  const mapEl = modal.querySelector("#cwm-map-container");
-  const placeBar = modal.querySelector("#cwm-place-bar");
-  const placeNameEl = modal.querySelector("#cwm-place-name");
-  const placeAddrEl = modal.querySelector("#cwm-place-addr");
-  const useBtn = modal.querySelector("#cwm-use-btn");
-
-  const fVal = name => fValCtx(name);
-
-  // Load Maps script
-  const ready = await loadGoogleMapsScript();
-  if (!ready || !google?.maps?.places) {
-    mapEl.innerHTML = `<div class="cwm-map-loading" style="color:#ef4444">Google Maps non disponibile.<br>Verifica la configurazione della chiave API.</div>`;
-    return;
-  }
-
-  mapEl.innerHTML = ""; // clear loading text
-
-  let startLat = Number(fVal("lat")) || 0;
-  let startLng = Number(fVal("lng")) || 0;
-  const hasCoords = startLat !== 0 || startLng !== 0;
-  const initCenter = hasCoords ? { lat: startLat, lng: startLng } : { lat: 46.07, lng: 11.12 };
-
-  let map;
-  try {
-    map = new google.maps.Map(mapEl, {
-      center: initCenter,
-      zoom: hasCoords ? 16 : 7,
-      gestureHandling: "greedy",
-      clickableIcons: true,
-      styles: getMapDarkStyles(),
-    });
-  } catch (err) {
-    mapEl.innerHTML = `<div class="cwm-map-loading" style="color:#ef4444">Errore inizializzazione mappa: ${escapeHtml(err.message)}</div>`;
-    return;
-  }
-
-  const svc = new google.maps.places.PlacesService(map);
-  let selectedPlace = null;
-  let activeMarker = null;
-
-  function placeMarker(location, place) {
-    if (activeMarker) activeMarker.setMap(null);
-    activeMarker = new google.maps.Marker({ map, position: location, animation: google.maps.Animation.DROP });
-    map.setCenter(location);
-    map.setZoom(17);
-    if (place) showPlaceBar(place);
-  }
-
-  function showPlaceBar(place) {
-    selectedPlace = place;
-    placeNameEl.textContent = place.name || "";
-    placeAddrEl.textContent = place.formatted_address || place.vicinity || "";
-    placeBar.style.display = "flex";
-  }
-
-  // Auto-center and pin on open
-  const autoQuery = [fVal("activity") || fVal("customer"), fVal("fullAddress") || fVal("location")].filter(Boolean).join(" ");
-  if (hasCoords) {
-    new google.maps.Geocoder().geocode({ location: { lat: startLat, lng: startLng } }, (res, status) => {
-      if (status === "OK" && res[0]) {
-        placeMarker({ lat: startLat, lng: startLng }, {
-          name: fVal("activity") || fVal("customer") || res[0].formatted_address,
-          formatted_address: res[0].formatted_address,
-          place_id: res[0].place_id
-        });
-      }
-    });
-  } else if (autoQuery) {
-    svc.textSearch({ query: autoQuery, region: "it" }, (res, status) => {
-      if (status === google.maps.places.PlacesServiceStatus.OK && res[0]) {
-        svc.getDetails({ placeId: res[0].place_id, fields: ["name", "formatted_address", "geometry", "formatted_phone_number", "international_phone_number", "opening_hours"] }, (detail, s) => {
-          const place = s === google.maps.places.PlacesServiceStatus.OK ? detail : res[0];
-          if (place.geometry?.location) placeMarker(place.geometry.location, place);
-        });
-      }
-    });
-  } else {
-    navigator.geolocation?.getCurrentPosition(pos => {
-      map.setCenter({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-      map.setZoom(14);
-    });
-  }
-
-  // Helper: search by text query and pin result
-  const doTextSearch = q => {
-    if (!q.trim()) return;
-    svc.textSearch({ query: q, region: "it" }, (res, status) => {
-      if (status === google.maps.places.PlacesServiceStatus.OK && res[0]) {
-        svc.getDetails({ placeId: res[0].place_id, fields: ["name", "formatted_address", "geometry", "formatted_phone_number", "international_phone_number", "opening_hours"] }, (detail, s) => {
-          const place = s === google.maps.places.PlacesServiceStatus.OK ? detail : res[0];
-          if (place.geometry?.location) placeMarker(place.geometry.location, place);
-        });
-      } else {
-        showToast("Nessun risultato trovato");
-      }
-    });
-  };
-
-  // Search box — also triggers on Enter key if user doesn't pick autocomplete
-  const searchInput = modal.querySelector("#cwm-search-input");
-  const searchBox = new google.maps.places.SearchBox(searchInput);
-  map.addListener("bounds_changed", () => searchBox.setBounds(map.getBounds()));
-  searchBox.addListener("places_changed", () => {
-    const places = searchBox.getPlaces();
-    if (!places?.length) return;
-    const p = places[0];
-    if (!p.place_id) { if (p.geometry?.location) placeMarker(p.geometry.location, p); return; }
-    svc.getDetails({ placeId: p.place_id, fields: ["name", "formatted_address", "geometry", "formatted_phone_number", "international_phone_number", "opening_hours"] }, (detail, s) => {
-      const place = s === google.maps.places.PlacesServiceStatus.OK ? detail : p;
-      placeMarker(place.geometry?.location || p.geometry.location, place);
-    });
-  });
-  searchInput.addEventListener("keydown", e => {
-    if (e.key === "Enter") { e.preventDefault(); doTextSearch(searchInput.value); }
-  });
-  modal.querySelector("#cwm-search-btn").onclick = () => doTextSearch(searchInput.value);
-
-  // Click on POI — pin it and show place bar
-  map.addListener("click", e => {
-    if (!e.placeId) return;
-    e.stop();
-    svc.getDetails({ placeId: e.placeId, fields: ["name", "formatted_address", "geometry", "formatted_phone_number", "international_phone_number", "opening_hours"] }, (place, status) => {
-      if (status === google.maps.places.PlacesServiceStatus.OK && place.geometry?.location) {
-        placeMarker(place.geometry.location, place);
-      }
-    });
-  });
-
-  useBtn.onclick = async () => {
-    if (!selectedPlace) return;
-    if (!selectedPlace.opening_hours && selectedPlace.place_id) {
-      useBtn.textContent = "…";
-      useBtn.disabled = true;
-      selectedPlace = await new Promise(resolve =>
-        svc.getDetails({ placeId: selectedPlace.place_id, fields: ["name", "formatted_address", "geometry", "formatted_phone_number", "international_phone_number", "opening_hours"] },
-          (p, s) => resolve(s === google.maps.places.PlacesServiceStatus.OK ? p : selectedPlace))
-      );
+// "Completa con Maps": cerca il luogo che si sta scrivendo e ne riempie i campi vuoti. La ricerca è
+// per nome, vicino al punto se è già noto: prima, con le coordinate, si leggeva solo l'indirizzo e
+// gli orari del locale non arrivavano mai.
+function completeWithMaps(form) {
+  const archive = form?.id === "address-form";
+  if (archive) syncAddressForm(form); else updateRouteFromForm();
+  const a = state.addressForm, r = state.route;
+  const known = archive ? { name: a.activity || a.customer, where: a.fullAddress || a.location, lat: a.lat, lng: a.lng }
+    : { name: r.customCustomer, where: r.customAddress || r.customLocation, lat: r.customLat, lng: r.customLng };
+  openMapPicker({
+    lat: known.lat, lng: known.lng, query: [known.name, known.where].filter(Boolean).join(" "),
+    onPick: point => {
+      if (!archive) fillManualStop(point);
+      else if (point.place) applyPlaceToForm(point.place);
+      else setCoordFields(point.lat, point.lng, point.address);
     }
-    closeModal();
-    if (isRoutePanel) { applyPlaceToRoutePanel(selectedPlace); } else { applyPlaceToForm(selectedPlace); }
-  };
+  });
 }
 
-function applyPlaceToRoutePanel(place) {
-  const weeklyHours = googlePeriodsToWeeklyHours(place.opening_hours?.periods);
-  if (!state.route.customCustomer && place.name) state.route.customCustomer = place.name;
-  if (!state.route.customAddress && place.formatted_address) state.route.customAddress = place.formatted_address;
-  if (place.geometry?.location) {
-    state.route.customLat = place.geometry.location.lat();
-    state.route.customLng = place.geometry.location.lng();
-  }
-  if (weeklyHours) state.route.customWeeklyHours = weeklyHours;
+// Dati di un luogo nella scheda "+ Manuale" del nuovo percorso. Nome, orari e telefono già presenti
+// restano; l'indirizzo segue il punto quando lo si sceglie sulla mappa (`moved`).
+function fillManualStop({ label, address, lat, lng, weeklyHours, phone }, moved = false) {
+  const r = state.route;
+  if (moved || !r.customAddress) Object.assign(r, { customAddress: address, customLat: lat, customLng: lng });
+  else if (!r.customLat) Object.assign(r, { customLat: lat, customLng: lng });
+  if (moved || !r.customPhone) r.customPhone = phone || "";
+  if (!r.customCustomer) r.customCustomer = label;
+  if (weeklyHours) r.customWeeklyHours = { ...weeklyHours, ...(r.customWeeklyHours || {}) };
+  state.rpManualOpen = true;
   render();
-  if (!place.opening_hours?.periods) { showToast("Dati compilati — nessun orario disponibile su Maps"); return; }
-  const filled = weeklyHours ? Object.keys(weeklyHours).length : 0;
-  showToast(filled ? `Compilati orari per ${filled} giorni` : "Dati compilati — orari già presenti");
+  showToast(`${weeklyHours ? "Luogo e orari compilati" : "Luogo compilato"} — controlla cliente e sede, poi salva`);
 }
 
-function applyPlaceToForm(place) {
-  const form = document.getElementById("address-form");
-  if (!form) return;
-  const f = name => form.querySelector(`[name="${name}"]`);
-  const setIfEmpty = (name, value) => { const el = f(name); if (el && !el.value.trim() && value) el.value = value; };
-
-  setIfEmpty("activity", place.name);
-  setIfEmpty("customer", place.name);
-  setIfEmpty("fullAddress", place.formatted_address);
-  // Telefono: compila solo se vuoto e, in tal caso, deduci anche il tipo (come il picker mappa).
-  const phoneEl = f("phone");
-  const phoneWasEmpty = phoneEl && !phoneEl.value.trim();
-  const phoneVal = place.formatted_phone_number || place.international_phone_number || "";
-  setIfEmpty("phone", phoneVal);
-  if (phoneWasEmpty && phoneVal) {
-    const sel = f("phoneType");
-    const t = detectPhoneType(phoneVal);
-    if (sel && t) sel.value = t;
+function applyPlaceToForm(place, { moved = false } = {}) {
+  if (!document.getElementById("address-form")) return;
+  syncAddressForm();
+  const form = state.addressForm;
+  const part = (...types) => (place.address_components || []).find(c => types.some(t => c.types.includes(t)))?.long_name || "";
+  const spot = place.geometry?.location;
+  const next = {};
+  const fill = (key, value) => { if (value && !String(form[key] ?? "").trim()) next[key] = value; };
+  fill("customer", place.name);
+  if (form.customer && form.customer !== place.name) fill("activity", place.name);
+  fill("location", part("locality") || part("administrative_area_level_3"));
+  if (moved && place.formatted_address) next.fullAddress = place.formatted_address;
+  else fill("fullAddress", place.formatted_address);
+  const phone = place.formatted_phone_number || place.international_phone_number || "";
+  fill("phone", phone);
+  if (next.phone) next.phoneType = detectPhoneType(phone);
+  if (spot && (moved || form.lat == null || form.lat === "" || form.lng == null || form.lng === "")) {
+    next.lat = Number(spot.lat().toFixed(6));
+    next.lng = Number(spot.lng().toFixed(6));
   }
-  if (place.geometry?.location) {
-    setIfEmpty("lat", place.geometry.location.lat().toFixed(6));
-    setIfEmpty("lng", place.geometry.location.lng().toFixed(6));
-  }
+  const hours = googlePeriodsToWeeklyHours(place.opening_hours?.periods);
+  if (hours) next.weeklyHours = { ...hours, ...(form.weeklyHours || {}) }; // i giorni già compilati restano
+  patchAddressForm(next);
+  showToast(hours ? "Dati e orari compilati da Maps" : "Dati compilati — nessun orario disponibile su Maps");
+}
 
-  if (!place.opening_hours?.periods) { showToast("Dati compilati — nessun orario disponibile su Maps"); return; }
-
-  const fmtTime = t => t?.length === 4 ? `${t.slice(0, 2)}:${t.slice(2)}` : (t || "");
-  const byDay = {};
-  for (const p of place.opening_hours.periods) {
-    const d = p.open?.day ?? -1;
-    if (d < 0) continue;
-    if (!byDay[d]) byDay[d] = [];
-    byDay[d].push({ open: fmtTime(p.open?.time), close: fmtTime(p.close?.time) });
-  }
-
-  let filled = 0;
-  document.querySelectorAll(".wh-row").forEach(row => {
-    const d = Number(row.dataset.day);
-    const om = row.querySelector(".wh-om");
-    if (!om || om.value.trim()) return;
-    const periods = byDay[d];
-    if (!periods) {
-      const closedEl = row.querySelector(".wh-closed");
-      if (closedEl && !closedEl.checked) { closedEl.checked = true; closedEl.dispatchEvent(new Event("change")); filled++; }
-    } else {
-      const p0 = periods[0], p1 = periods[1];
-      const cont = periods.length === 1;
-      const setV = (sel, v) => { const el = row.querySelector(sel); if (el && !el.value.trim()) el.value = v; };
-      setV(".wh-om", p0.open);
-      if (cont) {
-        setV(".wh-ca", p0.close);
-        const contEl = row.querySelector(".wh-cont");
-        if (contEl && !contEl.checked) { contEl.checked = true; contEl.dispatchEvent(new Event("change")); }
-      } else {
-        setV(".wh-cm", p0.close);
-        if (p1) { setV(".wh-oa", p1.open); setV(".wh-ca", p1.close); }
-      }
-      filled++;
-    }
+// Coordinate scelte a mano (posizione attuale, punto toccato sulla mappa)
+function setCoordFields(lat, lng, address = "") {
+  syncAddressForm();
+  patchAddressForm({
+    lat: Number(Number(lat).toFixed(6)), lng: Number(Number(lng).toFixed(6)),
+    ...(address && !state.addressForm.fullAddress ? { fullAddress: address } : {})
   });
-  showToast(filled ? `Compilati orari per ${filled} giorni` : "Dati compilati — orari già presenti");
 }
 
+// Mappa a tutto schermo per scegliere un punto: tocco, trascinamento, attività o ricerca. Chiama
+// `onPick({ label, address, lat, lng, weeklyHours, phone, place })` SOLO se qualcosa è stato scelto:
+// prima confermare senza toccare niente scriveva il centro iniziale della mappa (Trento).
+//  - `pointOnly`: vanno bene anche le sole coordinate, se in quel punto non c'è un indirizzo;
+//  - `saveAs`: mostra anche "Salva", che mette il luogo in archivio (con quel tipo) e lo usa;
+//  - `query`: cerca subito questo testo e propone il primo luogo trovato.
+const PLACE_FIELDS = ["name", "formatted_address", "geometry", "address_components", "formatted_phone_number", "international_phone_number", "opening_hours"];
 
-
-function openMapPicker() {
-  const latEl = document.querySelector("#coord-lat");
-  const lngEl = document.querySelector("#coord-lng");
-  const startLat = Number(latEl?.value) || 46.07;
-  const startLng = Number(lngEl?.value) || 11.12;
-  let pickedLat = startLat, pickedLng = startLng;
-  let pickedPlace = null; // full place data when selected via search
-  let pickedAddress = ""; // real resolved address from geocoding or search
-
+function openMapPicker({ lat, lng, query = "", breakType = "", saveAs = "", pointOnly = false, confirmLabel = "✓ Usa", onPick }) {
+  const start = { lat: Number(lat) || 46.07, lng: Number(lng) || 11.12 };
+  const hint = "Tocca la mappa o cerca un luogo";
   const modal = document.createElement("div");
   modal.className = "map-picker-modal";
   modal.innerHTML = `
     <div class="map-picker-inner">
       <div class="map-picker-header">
-        <input id="map-picker-search" class="map-picker-search" type="text" placeholder="Cerca un posto, indirizzo…" autocomplete="off" />
+        <input id="map-picker-search" class="map-picker-search" type="text" placeholder="${breakType === "lunch" ? "Cerca ristorante, trattoria…" : breakType === "rest" ? "Cerca bar, caffè…" : "Cerca un posto, indirizzo…"}" autocomplete="off" />
         <button class="btn" id="map-picker-cancel">✕</button>
       </div>
       <div id="map-picker-map"></div>
       <div class="map-picker-footer">
-        <span id="map-picker-label" class="stop-meta">Tocca la mappa o cerca un luogo</span>
-        <button class="btn primary" id="map-picker-confirm">✓ Usa</button>
+        <span id="map-picker-label" class="stop-meta">${hint}</span>
+        <div style="display:flex;gap:6px;">
+          ${saveAs ? `<button class="btn ghost" id="map-picker-save" title="Salva nell'archivio e usa">💾 Salva</button>` : ""}
+          <button class="btn primary" id="map-picker-confirm">${confirmLabel}</button>
+        </div>
       </div>
     </div>`;
   document.body.appendChild(modal);
+  const $ = id => modal.querySelector(`#${id}`);
+  const close = () => modal.remove();
+  $("map-picker-cancel").onclick = close; // subito: con la mappa lenta la ✕ non rispondeva
+
+  let choice = null; // promessa dell'ultima scelta: chi conferma in fretta aspetta l'indirizzo
+  const confirmChoice = async save => {
+    if (!choice) { showToast(hint); return; }
+    const point = await choice;
+    if (!modal.isConnected) return;
+    if (!point.address && !(pointOnly && !save)) { showToast("In quel punto non trovo un indirizzo: scegline uno vicino"); return; }
+    if (save) {
+      try {
+        const saved = await api("/api/addresses", { method: "POST", body: JSON.stringify({
+          customer: point.label || point.address, fullAddress: point.address, addressType: saveAs, lat: point.lat, lng: point.lng,
+          weeklyHours: point.weeklyHours, ...deriveHoursFromWeekly(point.weeklyHours),
+          phone: point.phone, phoneType: detectPhoneType(point.phone) || "cell",
+          defaultDuration: state.settings.defaultStopDuration || 45
+        }) });
+        state.allAddresses = [saved, ...state.allAddresses];
+      } catch (err) { showToast(err.message); return; }
+    }
+    close();
+    onPick(point);
+    if (save) showToast("Luogo salvato in archivio");
+  };
+  $("map-picker-confirm").onclick = () => confirmChoice(false);
+  if (saveAs) $("map-picker-save").onclick = () => confirmChoice(true);
 
   loadGoogleMapsScript().then(ready => {
-    if (!ready) { showToast("Google Maps non disponibile"); modal.remove(); return; }
-
-    const map = new google.maps.Map(document.getElementById("map-picker-map"), {
-      center: { lat: startLat, lng: startLng }, zoom: 15,
+    if (!modal.isConnected) return;
+    if (!ready) { showToast("Google Maps non disponibile"); close(); return; }
+    const map = new google.maps.Map($("map-picker-map"), {
+      center: start, zoom: 15,
       mapTypeControl: false, fullscreenControl: false, streetViewControl: false,
       styles: getMapDarkStyles(),
     });
-
-    const marker = new google.maps.Marker({
-      position: { lat: startLat, lng: startLng }, map, draggable: true
-    });
-
-    const labelEl = document.getElementById("map-picker-label");
-
-    const updateMarker = (lat, lng, label) => {
-      pickedLat = lat; pickedLng = lng;
-      marker.setPosition({ lat, lng });
-      map.panTo({ lat, lng });
-      if (labelEl) labelEl.textContent = label || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    const marker = new google.maps.Marker({ position: start, map, draggable: true });
+    const OK = google.maps.places.PlacesServiceStatus.OK;
+    const show = (point, text) => {
+      marker.setPosition(point); map.panTo(point);
+      $("map-picker-label").textContent = text;
     };
-
-    // Reverse geocode a tap to get a readable address
-    const reverseGeocode = (lat, lng) => {
-      new google.maps.Geocoder().geocode({ location: { lat, lng } }, (res, st) => {
-        const addr = st === "OK" && res[0] ? res[0].formatted_address : "";
-        pickedAddress = addr;
-        updateMarker(lat, lng, addr || `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
-        pickedPlace = null;
+    const choosePoint = latLng => {
+      const point = { lat: latLng.lat(), lng: latLng.lng() };
+      show(point, "Cerco l'indirizzo…");
+      const mine = choice = new Promise(resolve => {
+        new google.maps.Geocoder().geocode({ location: point }, (res, status) =>
+          resolve({ ...point, label: "", address: status === "OK" && res?.[0]?.formatted_address || "", weeklyHours: null, phone: "", place: null }));
+      });
+      mine.then(p => { if (choice === mine) $("map-picker-label").textContent = p.address || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`; });
+    };
+    const choosePlace = place => {
+      if (!place?.geometry?.location) { showToast("Luogo non trovato"); return; }
+      const point = { lat: place.geometry.location.lat(), lng: place.geometry.location.lng() };
+      show(point, place.name || place.formatted_address);
+      map.setZoom(17);
+      choice = Promise.resolve({
+        ...point, label: place.name || "", address: place.formatted_address || "",
+        weeklyHours: googlePeriodsToWeeklyHours(place.opening_hours?.periods),
+        phone: place.formatted_phone_number || place.international_phone_number || "", place
       });
     };
+    const places = new google.maps.places.PlacesService(map);
+    const chooseId = placeId => places.getDetails({ placeId, fields: PLACE_FIELDS }, (place, status) => choosePlace(status === OK ? place : null));
 
     map.addListener("click", e => {
-      if (e.placeId) {
-        // User tapped a business/POI pin on the map — load full place details
-        e.stop();
-        const svc = new google.maps.places.PlacesService(map);
-        svc.getDetails({
-          placeId: e.placeId,
-          fields: ["name", "formatted_address", "geometry", "address_components",
-                   "formatted_phone_number", "international_phone_number",
-                   "opening_hours", "website"]
-        }, (place, status) => {
-          if (status === google.maps.places.PlacesServiceStatus.OK && place.geometry) {
-            pickedPlace = place;
-            updateMarker(place.geometry.location.lat(), place.geometry.location.lng(),
-              place.name || place.formatted_address);
-            map.setZoom(17);
-          }
-        });
-      } else {
-        reverseGeocode(e.latLng.lat(), e.latLng.lng());
-      }
+      if (!e.placeId) { choosePoint(e.latLng); return; }
+      e.stop(); // attività disegnata sulla mappa: se ne leggono nome, telefono e orari
+      chooseId(e.placeId);
     });
-    marker.addListener("dragend", e => reverseGeocode(e.latLng.lat(), e.latLng.lng()));
-
-    // Places Autocomplete — request all useful fields including phone and opening hours
-    const searchInput = document.getElementById("map-picker-search");
-    const autocomplete = new google.maps.places.Autocomplete(searchInput, {
-      fields: ["name", "formatted_address", "geometry", "address_components",
-               "formatted_phone_number", "international_phone_number",
-               "opening_hours", "website", "types"],
-      componentRestrictions: { country: "it" }
+    marker.addListener("dragend", e => choosePoint(e.latLng));
+    const findPlace = (text, onResult) => places.textSearch({ query: text, region: "it", ...(lat && lng ? { location: start, radius: 1000 } : {}) },
+      (results, status) => onResult(status === OK ? results?.[0]?.place_id : null));
+    const search = new google.maps.places.Autocomplete($("map-picker-search"), { fields: PLACE_FIELDS, componentRestrictions: { country: "it" } });
+    search.addListener("place_changed", () => {
+      const place = search.getPlace();
+      if (place?.geometry || !place?.name) { choosePlace(place); return; }
+      findPlace(place.name, id => (id ? chooseId(id) : choosePlace(null))); // Invio senza toccare un suggerimento
     });
 
-    autocomplete.addListener("place_changed", () => {
-      const place = autocomplete.getPlace();
-      if (!place.geometry?.location) { showToast("Luogo non trovato"); return; }
-      pickedPlace = place;
-      const lat = place.geometry.location.lat();
-      const lng = place.geometry.location.lng();
-      updateMarker(lat, lng, place.name || place.formatted_address);
-      map.setZoom(17);
-    });
-
-    document.getElementById("map-picker-confirm").onclick = () => {
-      // Always save coordinates (useful for route planning even for real addresses)
-      setCoordFields(pickedLat, pickedLng);
-
-      if (pickedPlace) {
-        const components = pickedPlace.address_components || [];
-        const get = (...types) => {
-          for (const t of types) {
-            const c = components.find(x => x.types.includes(t));
-            if (c) return c.long_name;
-          }
-          return "";
-        };
-        const city = get("locality", "administrative_area_level_3", "administrative_area_level_2");
-        const province = get("administrative_area_level_2");
-
-        const f = name => document.querySelector(`#address-form [name=${name}]`);
-
-        // Always overwrite with place data when coming from map search
-        if (f("customer")) f("customer").value = pickedPlace.name || "";
-        if (f("location")) f("location").value = city || province || "";
-        if (f("fullAddress")) f("fullAddress").value = pickedPlace.formatted_address || "";
-
-        // Phone — prefer formatted local number, fall back to international; auto-detect type
-        const phone = pickedPlace.formatted_phone_number || pickedPlace.international_phone_number || "";
-        if (phone) {
-          if (f("phone") && !f("phone").value) {
-            f("phone").value = phone;
-            const sel = document.querySelector("#address-form [name=phoneType]");
-            if (sel) sel.value = detectPhoneType(phone);
-          }
-        }
-
-        // Opening hours — parse periods into morning/afternoon for each day
-        const periods = pickedPlace.opening_hours?.periods;
-        const weekdayText = pickedPlace.opening_hours?.weekday_text || [];
-        const byDay = googlePeriodsToWeeklyHours(periods);
-        if (byDay) {
-          // Update state and re-render weekly hours table
-          state.addressForm.weeklyHours = byDay;
-
-          // Fill standard fields from a typical weekday (prefer Monday=1)
-          const typical = byDay[1] || byDay[2] || byDay[3] || byDay[4] || byDay[5];
-          if (typical && !typical.closed) {
-            if (f("openMorning") && !f("openMorning").value) f("openMorning").value = typical.openMorning || "";
-            if (f("closeMorning") && !f("closeMorning").value) f("closeMorning").value = typical.closeMorning || "";
-            if (f("openAfternoon") && !f("openAfternoon").value) f("openAfternoon").value = typical.openAfternoon || "";
-            if (f("closeAfternoon") && !f("closeAfternoon").value) f("closeAfternoon").value = typical.closeAfternoon || "";
-          }
-
-          // Re-render weekly hours table with imported data
-          const whContainer = document.querySelector("#address-form .wh-days-wrap");
-          if (whContainer) {
-            const tempDiv = document.createElement("div");
-            tempDiv.innerHTML = renderWeeklyHoursSection(byDay);
-            const newWrap = tempDiv.querySelector(".wh-days-wrap");
-            if (newWrap) whContainer.replaceWith(newWrap);
-          }
-
-          // Special hours: check if any day differs from the typical pattern
-          const specialDays = [];
-          if (weekdayText.length) {
-            // Always include full weekday_text when there are irregular hours
-            const hasClosure = Object.values(byDay).some(d => d.closed);
-            const uniqueSlots = new Set(Object.values(byDay).map(d => `${d.openMorning}-${d.closeMorning}-${d.openAfternoon}-${d.closeAfternoon}`));
-            if (hasClosure || uniqueSlots.size > 2) {
-              specialDays.push(...weekdayText);
-            }
-          }
-          if (specialDays.length) {
-            const notesEl = f("notes");
-            if (notesEl) {
-              const existing = notesEl.value.trim();
-              const hoursBlock = "Orari: " + specialDays.join("; ");
-              notesEl.value = existing ? `${existing}\n${hoursBlock}` : hoursBlock;
-            }
-          }
-        }
-
-        showToast("Dati compilati dalla mappa");
-      } else {
-        showToast("Coordinate aggiornate");
-      }
-      modal.remove();
-    };
-
-    document.getElementById("map-picker-cancel").onclick = () => modal.remove();
+    if (query) findPlace(query, id => { if (id && !choice) chooseId(id); });
+    if (breakType) showNearbyPlaces({ map, places, center: start, lunch: breakType === "lunch", setText: text => { if (!choice) $("map-picker-label").textContent = text; }, chooseId, hint });
   });
 }
 
-// ── openMapPickerForField ─────────────────────────────────────────────────────
+// Bar o ristoranti attorno al punto della pausa, con recensioni e apertura
+function showNearbyPlaces({ map, places, center, lunch, setText, chooseId, hint }) {
+  const what = lunch ? "ristoranti" : "bar";
+  const infoWin = new google.maps.InfoWindow();
+  const starsHtml = rating => {
+    const half = Math.round(rating * 2) / 2;
+    return [1, 2, 3, 4, 5].map(i => `<span style="color:${i <= half || i - half === 0.5 ? "#fbbc04" : "#dadce0"}">${i - half === 0.5 ? "⯨" : "★"}</span>`).join("");
+  };
+  setText(`Ricerca ${what} vicini…`);
+  places.nearbySearch({ location: center, radius: 1500, type: lunch ? "restaurant" : "bar" }, (results, status) => {
+    if (status !== google.maps.places.PlacesServiceStatus.OK || !results?.length) { setText(hint); return; }
+    const iconSvg = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="11" fill="${lunch ? "#ff8c42" : "#5c7cfa"}" stroke="white" stroke-width="2.5"/></svg>`);
+    const icon = { url: `data:image/svg+xml;charset=UTF-8,${iconSvg}`, scaledSize: new google.maps.Size(28, 28), anchor: new google.maps.Point(14, 14) };
+    const shown = results.filter(p => p.geometry?.location).slice(0, 12);
+    shown.forEach(place => {
+      const pin = new google.maps.Marker({ position: place.geometry.location, map, icon, title: place.name, zIndex: 1 });
+      pin.addListener("click", () => {
+        const { rating, user_ratings_total: reviews } = place;
+        const openNow = place.opening_hours?.isOpen?.();
+        infoWin.setContent(`
+          <div style="font-family:system-ui,-apple-system,sans-serif;min-width:180px;max-width:240px;padding:2px 4px">
+            <div style="font-weight:600;font-size:15px;color:#202124;line-height:1.25">${escapeHtml(place.name || "")}</div>
+            ${rating ? `<div style="display:flex;align-items:center;gap:4px;margin:3px 0;font-size:13px">
+                <strong style="color:#202124">${rating.toFixed(1)}</strong>
+                <span style="letter-spacing:-1px">${starsHtml(rating)}</span>
+                ${reviews != null ? `<span style="color:#70757a">(${reviews})</span>` : ""}
+              </div>` : `<div style="color:#70757a;font-size:13px;margin:3px 0">Nessuna recensione</div>`}
+            ${place.vicinity ? `<div style="color:#70757a;font-size:12px;margin-bottom:2px">${escapeHtml(place.vicinity)}</div>` : ""}
+            ${openNow == null ? "" : `<div style="font-size:12px;margin-bottom:6px;color:${openNow ? "#188038" : "#d93025"}">${openNow ? "Aperto ora" : "Chiuso ora"}</div>`}
+            <button id="iw-pick-btn" style="width:100%;margin-top:4px;padding:7px 10px;border:0;border-radius:8px;background:#1a73e8;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Scegli questo locale</button>
+          </div>`);
+        infoWin.open(map, pin);
+        google.maps.event.addListenerOnce(infoWin, "domready", () => {
+          document.getElementById("iw-pick-btn")?.addEventListener("click", () => { infoWin.close(); chooseId(place.place_id); });
+        });
+      });
+    });
+    setText(`${shown.length} ${what} trovati — tocca un segnaposto`);
+  });
+}
 
 // Converte i periodi di apertura di Google Places (opening_hours.periods) nel
 // formato weeklyHours usato dall'app: { 0..6: { closed, continuous, openMorning,
 // closeMorning, openAfternoon, closeAfternoon } } (giorno 0 = domenica, come Google).
 // Restituisce null se non ci sono orari disponibili.
 function googlePeriodsToWeeklyHours(periods) {
-  if (!periods || !periods.length) return null;
-  const fmtTime = s => { const str = String(s || "").padStart(4, "0"); return `${str.slice(0, 2)}:${str.slice(2, 4)}`; };
-  const byDay = {};
+  if (!periods?.length) return null;
+  const DAY = 1440, NIGHT = 5 * 60; // una chiusura entro le 5 appartiene alla sera prima
+  const toMin = t => { const s = String(t || "").padStart(4, "0"); return Number(s.slice(0, 2)) * 60 + Number(s.slice(2, 4)); };
+  const hhmm = m => minsToHHMM(m % DAY);
+  const slots = Array.from({ length: 7 }, () => []);
   for (const p of periods) {
-    const d = p.open?.day;
-    if (d == null) continue;
-    if (!byDay[d]) byDay[d] = { openMorning: "", closeMorning: "", openAfternoon: "", closeAfternoon: "", closed: false };
-    const openT = p.open?.time ? fmtTime(p.open.time) : "";
-    const closeT = p.close?.time ? fmtTime(p.close.time) : "";
-    const slot = byDay[d];
-    if (!slot.openMorning) { slot.openMorning = openT; slot.closeMorning = closeT; slot._periods = 1; }
-    else { slot.openAfternoon = openT; slot.closeAfternoon = closeT; slot._periods = 2; }
+    if (p.open?.day == null) continue;
+    if (!p.close) { slots.forEach(s => s.push([0, DAY])); break; } // un solo periodo senza chiusura = sempre aperto
+    const from = p.open.day * DAY + toMin(p.open.time);
+    let to = p.close.day * DAY + toMin(p.close.time);
+    if (to <= from) to += 7 * DAY;
+    // Un periodo può coprire più giorni (aperto 24 ore da lunedì a venerdì)
+    for (let day = p.open.day * DAY; day < to; day += DAY) {
+      if (day > from && to - day <= NIGHT) break; // coda della notte: già nel giorno prima
+      slots[(day / DAY) % 7].push([Math.max(from, day) - day, to - day <= DAY + NIGHT ? to - day : DAY]);
+    }
   }
-  for (let d = 0; d < 7; d++) {
-    if (!byDay[d]) { byDay[d] = { closed: true, continuous: false, openMorning: "", closeMorning: "", openAfternoon: "", closeAfternoon: "" }; continue; }
-    const s = byDay[d];
-    // Periodo unico → orario continuato (open→close diventa openMorning→closeAfternoon)
-    if (!s.closed && s._periods === 1) { s.continuous = true; s.closeAfternoon = s.closeMorning; s.closeMorning = ""; s.openAfternoon = ""; }
-    else s.continuous = false;
-    delete s._periods;
-  }
-  return byDay;
-}
-
-// Legge gli orari (weeklyHours) stipati in un input nascosto dal map picker.
-function parseHoursField(id) {
-  try { return JSON.parse(document.getElementById(id)?.value || "null"); }
-  catch { return null; }
+  return Object.fromEntries(slots.map((list, d) => {
+    list.sort((a, b) => a[0] - b[0]);
+    const none = { closed: false, continuous: false, openMorning: "", closeMorning: "", openAfternoon: "", closeAfternoon: "" };
+    const [first, second] = list, last = list[list.length - 1];
+    return [d, !first ? { ...none, closed: true }
+      : !second ? { ...none, continuous: true, openMorning: hhmm(first[0]), closeAfternoon: hhmm(first[1]) }
+      : { ...none, openMorning: hhmm(first[0]), closeMorning: hhmm(first[1]), openAfternoon: hhmm(second[0]), closeAfternoon: hhmm(last[1]) }];
+  }));
 }
 
 // Apre il picker Maps per una break card (sosta/pranzo), centrato sulla posizione
@@ -6753,261 +6398,32 @@ function parseHoursField(id) {
 function openBreakPicker(rowIdx, breakType) {
   const row = state.result?.rows?.[rowIdx];
   if (!row) return;
-  openMapPickerForField({
-    latEl: { value: row.lat != null ? String(row.lat) : "" },
-    lngEl: { value: row.lng != null ? String(row.lng) : "" },
-    breakType,
-    onUseDirectly: (label, address, lat, lng, weeklyHours) => {
-      if (breakType === "lunch") {
-        // Il PRANZO resta posizionato a metà giornata dal planner: cambiamo SOLO il locale,
-        // non l'orario. Passiamo il locale scelto come lunchFixedSpot (vedi replanFromResult).
-        state.lunchFixedSpot = {
-          customer: label || (address ? address.split(",")[0] : "") || "Pausa pranzo",
-          address: address || "", lat: lat ?? null, lng: lng ?? null,
-          weeklyHours: weeklyHours || null, addressId: null
-        };
-        replanFromResult();
-        return;
-      }
-      // SOSTA: scelta manuale → diventa una tappa fissa persistente
-      row.customer = label || (address ? address.split(",")[0] : "") || "Sosta";
-      row.location = "";
-      row.address = address || "";
-      row.lat = lat ?? null;
-      row.lng = lng ?? null;
-      row.weeklyHours = weeklyHours || null;
-      row.placeAssigned = true;
-      row.userPicked = true;   // scelta manuale da Maps → diventa tappa fissa persistente
-      row.addressId = null;    // non proviene dall'archivio
-      // Diventa una tappa reale: il replan ricalcola tempi, durata, deviazioni e ETA
-      replanFromResult();
+  openMapPicker({
+    lat: row.lat, lng: row.lng, breakType,
+    saveAs: breakType === "lunch" ? "restaurant" : "rest", confirmLabel: "✓ Usa come tappa",
+    onPick: ({ label, address, lat, lng, weeklyHours }) => {
+      const spot = { customer: label || address.split(",")[0], address, lat, lng, weeklyHours, addressId: null }; // non proviene dall'archivio
+      // PRANZO: resta posizionato a metà giornata dal planner, cambia SOLO il locale.
+      if (breakType === "lunch") { replanFromResult({ lunchBreak: true, lunchFixedSpot: spot }); return; }
+      // SOSTA: scelta manuale (userPicked) → fermata fissa persistente, il replan ricalcola
+      // tempi, deviazioni e ETA.
+      const picked = { ...row, ...spot, location: "", placeAssigned: true, userPicked: true };
+      replanFromResult({ rows: normalizeSavedRoute(state.result).rows.map((r, i) => i === rowIdx ? picked : r) });
     }
-  });
-}
-
-// `fillOnly`: il picker COMPILA soltanto i campi della scheda e si chiude — niente
-// salvataggio in archivio da qui. Serve ai pannelli "tappa manuale" (nuovo percorso e
-// vista risultato), dove il salvataggio deve avvenire UNA SOLA VOLTA alla fine, con
-// "+ Salva e aggiungi", dopo che l'utente ha corretto nome cliente e sede. Prima il
-// pulsante "💾 Salva" del picker creava subito un contatto col nome grezzo di Google e
-// il successivo "+ Salva e aggiungi" ne creava un SECONDO → archivio pieno di doppioni.
-function openMapPickerForField({ labelEl, addressEl, latEl, lngEl, hoursEl, phoneEl, onConfirm, onUseDirectly, breakType, fillOnly }) {
-  const startLat = Number(latEl?.value) || 46.07;
-  const startLng = Number(lngEl?.value) || 11.12;
-  let pickedLat = startLat, pickedLng = startLng;
-  let pickedPlace = null;
-  let pickedAddress = ""; // real resolved address (empty = only coordinates)
-
-  const searchPlaceholder = breakType === "lunch" ? "Cerca ristorante, trattoria…" : breakType === "rest" ? "Cerca bar, caffè…" : "Cerca un posto, indirizzo…";
-
-  const modal = document.createElement("div");
-  modal.className = "map-picker-modal";
-  modal.innerHTML = `
-    <div class="map-picker-inner">
-      <div class="map-picker-header">
-        <input id="map-picker-field-search" class="map-picker-search" type="text" placeholder="${searchPlaceholder}" autocomplete="off" />
-        <button class="btn" id="map-picker-field-cancel">✕</button>
-      </div>
-      <div id="map-picker-field-map"></div>
-      <div class="map-picker-footer">
-        <span id="map-picker-field-label" class="stop-meta">Tocca la mappa o cerca un luogo</span>
-        <div style="display:flex;gap:6px;">
-          ${fillOnly ? "" : `<button class="btn ghost" id="map-picker-field-save" title="Salva nell'archivio e usa">💾 Salva</button>`}
-          <button class="btn primary" id="map-picker-field-confirm">✓ Usa</button>
-        </div>
-      </div>
-    </div>`;
-  document.body.appendChild(modal);
-
-  loadGoogleMapsScript().then(ready => {
-    if (!ready) { showToast("Google Maps non disponibile"); modal.remove(); return; }
-
-    const map = new google.maps.Map(document.getElementById("map-picker-field-map"), {
-      center: { lat: startLat, lng: startLng }, zoom: 15,
-      mapTypeControl: false, fullscreenControl: false, streetViewControl: false
-    });
-    const marker = new google.maps.Marker({ position: { lat: startLat, lng: startLng }, map, draggable: true });
-    const labelSpan = document.getElementById("map-picker-field-label");
-
-    // ── Ricerca automatica nearby ──────────────────────────────────────────────
-    if (breakType) {
-      const nearbyType = breakType === "lunch" ? "restaurant" : "bar";
-      const svc = new google.maps.places.PlacesService(map);
-      const infoWin = new google.maps.InfoWindow();
-      // Disegna le stelle (piene/mezze/vuote) per un rating 0–5
-      const starsHtml = (rating) => {
-        if (!rating) return "";
-        const full = Math.floor(rating);
-        const half = rating - full >= 0.25 && rating - full < 0.75;
-        const fullExtra = rating - full >= 0.75 ? 1 : 0;
-        const nFull = full + fullExtra;
-        let out = "";
-        for (let i = 0; i < 5; i++) {
-          if (i < nFull) out += `<span style="color:#fbbc04">★</span>`;
-          else if (i === nFull && half) out += `<span style="color:#fbbc04">⯨</span>`;
-          else out += `<span style="color:#dadce0">★</span>`;
-        }
-        return out;
-      };
-      if (labelSpan) labelSpan.textContent = `Ricerca ${breakType === "lunch" ? "ristoranti" : "bar"} vicini…`;
-      svc.nearbySearch({ location: { lat: startLat, lng: startLng }, radius: 1500, type: nearbyType }, (results, status) => {
-        if (status !== google.maps.places.PlacesServiceStatus.OK || !results?.length) {
-          if (labelSpan) labelSpan.textContent = "Tocca la mappa o cerca un luogo";
-          return;
-        }
-        const iconSvg = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="11" fill="${breakType === "lunch" ? "#ff8c42" : "#5c7cfa"}" stroke="white" stroke-width="2.5"/></svg>`);
-        const nearbyIcon = { url: `data:image/svg+xml;charset=UTF-8,${iconSvg}`, scaledSize: new google.maps.Size(28, 28), anchor: new google.maps.Point(14, 14) };
-        const selectPlace = (placeId) => {
-          svc.getDetails({ placeId, fields: ["name", "formatted_address", "geometry", "opening_hours"] }, (detail, st) => {
-            if (st !== google.maps.places.PlacesServiceStatus.OK || !detail.geometry) return;
-            pickedPlace = detail;
-            pickedAddress = detail.formatted_address || detail.name || "";
-            updateMarker(detail.geometry.location.lat(), detail.geometry.location.lng(), detail.name || detail.formatted_address);
-            infoWin.close();
-            map.setZoom(17);
-          });
-        };
-        results.slice(0, 12).forEach(place => {
-          if (!place.geometry?.location) return;
-          const nm = new google.maps.Marker({ position: place.geometry.location, map, icon: nearbyIcon, title: place.name, zIndex: 1 });
-          nm.addListener("click", () => {
-            const rating = place.rating;
-            const reviews = place.user_ratings_total;
-            const openNow = place.opening_hours?.isOpen?.();
-            const ratingRow = rating
-              ? `<div style="display:flex;align-items:center;gap:4px;margin:3px 0;font-size:13px">
-                   <strong style="color:#202124">${rating.toFixed(1)}</strong>
-                   <span style="letter-spacing:-1px">${starsHtml(rating)}</span>
-                   ${reviews != null ? `<span style="color:#70757a">(${reviews})</span>` : ""}
-                 </div>`
-              : `<div style="color:#70757a;font-size:13px;margin:3px 0">Nessuna recensione</div>`;
-            const openRow = openNow === true ? `<span style="color:#188038">Aperto ora</span>`
-              : openNow === false ? `<span style="color:#d93025">Chiuso ora</span>` : "";
-            infoWin.setContent(`
-              <div style="font-family:system-ui,-apple-system,sans-serif;min-width:180px;max-width:240px;padding:2px 4px">
-                <div style="font-weight:600;font-size:15px;color:#202124;line-height:1.25">${escapeHtml(place.name || "")}</div>
-                ${ratingRow}
-                ${place.vicinity ? `<div style="color:#70757a;font-size:12px;margin-bottom:2px">${escapeHtml(place.vicinity)}</div>` : ""}
-                ${openRow ? `<div style="font-size:12px;margin-bottom:6px">${openRow}</div>` : ""}
-                <button id="iw-pick-btn" style="width:100%;margin-top:4px;padding:7px 10px;border:0;border-radius:8px;background:#1a73e8;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Scegli questo locale</button>
-              </div>`);
-            infoWin.open(map, nm);
-            google.maps.event.addListenerOnce(infoWin, "domready", () => {
-              document.getElementById("iw-pick-btn")?.addEventListener("click", () => selectPlace(place.place_id));
-            });
-          });
-        });
-        if (labelSpan) labelSpan.textContent = `${results.length > 12 ? 12 : results.length} ${breakType === "lunch" ? "ristoranti" : "bar"} trovati — tocca un segnaposto`;
-      });
-    }
-
-    const updateMarker = (lat, lng, label) => {
-      pickedLat = lat; pickedLng = lng;
-      marker.setPosition({ lat, lng }); map.panTo({ lat, lng });
-      if (labelSpan) labelSpan.textContent = label || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-    };
-    const reverseGeocode = (lat, lng) => {
-      new google.maps.Geocoder().geocode({ location: { lat, lng } }, (res, st) => {
-        const addr = st === "OK" && res[0] ? res[0].formatted_address : "";
-        pickedAddress = addr;
-        updateMarker(lat, lng, addr || `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
-        pickedPlace = null;
-      });
-    };
-    map.addListener("click", e => {
-      if (e.placeId) {
-        e.stop();
-        new google.maps.places.PlacesService(map).getDetails({
-          placeId: e.placeId,
-          fields: ["name", "formatted_address", "geometry", "opening_hours", "formatted_phone_number", "international_phone_number"]
-        }, (place, status) => {
-          if (status === google.maps.places.PlacesServiceStatus.OK && place.geometry) {
-            pickedPlace = place;
-            updateMarker(place.geometry.location.lat(), place.geometry.location.lng(), place.name || place.formatted_address);
-            map.setZoom(17);
-          }
-        });
-      } else {
-        reverseGeocode(e.latLng.lat(), e.latLng.lng());
-      }
-    });
-    marker.addListener("dragend", e => reverseGeocode(e.latLng.lat(), e.latLng.lng()));
-
-    const searchInput = document.getElementById("map-picker-field-search");
-    const autocomplete = new google.maps.places.Autocomplete(searchInput, {
-      fields: ["name", "formatted_address", "geometry", "opening_hours", "formatted_phone_number", "international_phone_number"],
-      componentRestrictions: { country: "it" }
-    });
-    autocomplete.addListener("place_changed", () => {
-      const place = autocomplete.getPlace();
-      if (!place.geometry?.location) { showToast("Luogo non trovato"); return; }
-      pickedPlace = place;
-      pickedAddress = place.formatted_address || place.name || "";
-      updateMarker(place.geometry.location.lat(), place.geometry.location.lng(), place.name || place.formatted_address);
-      map.setZoom(17);
-    });
-
-    const applyPick = async (saveToArchive) => {
-      if (latEl) latEl.value = Number(pickedLat).toFixed(6);
-      if (lngEl) lngEl.value = Number(pickedLng).toFixed(6);
-      const weeklyHours = googlePeriodsToWeeklyHours(pickedPlace?.opening_hours?.periods);
-      if (hoursEl) hoursEl.value = weeklyHours ? JSON.stringify(weeklyHours) : "";
-      // Numero di telefono dalla scheda Google (l'email NON è esposta dalle Places API).
-      const phone = pickedPlace?.formatted_phone_number || pickedPlace?.international_phone_number || "";
-      if (phoneEl) phoneEl.value = phone;
-      let label = "", address = "";
-      if (pickedPlace) {
-        label = pickedPlace.name || "";
-        address = pickedPlace.formatted_address || "";
-        pickedAddress = address;
-        if (labelEl) labelEl.value = label;
-        if (addressEl) addressEl.value = address;
-      } else {
-        address = pickedAddress;
-        if (addressEl && address) addressEl.value = address;
-      }
-      if (saveToArchive) {
-        if (!address) { showToast("Cerca o seleziona un luogo prima di salvare"); return; }
-        try {
-          await api("/api/addresses", {
-            method: "POST",
-            body: JSON.stringify({ customer: label || address, fullAddress: address, lat: pickedLat, lng: pickedLng, weeklyHours: weeklyHours || null, placeId: pickedPlace?.place_id || null })
-          });
-          await refreshAllData();
-          showToast("Luogo salvato nell'archivio");
-        } catch (err) { showToast("Errore nel salvataggio: " + err.message); return; }
-      } else if (address) {
-        showToast(weeklyHours ? "Dati e orari compilati dalla mappa" : "Dati compilati dalla mappa");
-      } else {
-        showToast("Solo coordinate impostate — indirizzo non trovato, compila il campo a mano");
-      }
-      if (onConfirm) onConfirm(label, address, pickedLat, pickedLng, weeklyHours, phone);
-      modal.remove();
-    };
-
-    // When called from manual stop panel, "Usa" adds stop directly without saving
-    const confirmBtn = document.getElementById("map-picker-field-confirm");
-    if (onUseDirectly) {
-      confirmBtn.textContent = "✓ Usa come tappa";
-      confirmBtn.onclick = () => {
-        const label = pickedPlace?.name || "";
-        const address = pickedPlace?.formatted_address || pickedAddress || "";
-        if (!address) { showToast("Seleziona un luogo sulla mappa"); return; }
-        const weeklyHours = googlePeriodsToWeeklyHours(pickedPlace?.opening_hours?.periods);
-        const phone = pickedPlace?.formatted_phone_number || pickedPlace?.international_phone_number || "";
-        onUseDirectly(label, address, pickedLat, pickedLng, weeklyHours, phone);
-        modal.remove();
-      };
-    } else {
-      confirmBtn.onclick = () => applyPick(false);
-    }
-    const saveBtn = document.getElementById("map-picker-field-save");
-    if (saveBtn) saveBtn.onclick = () => applyPick(true);
-    document.getElementById("map-picker-field-cancel").onclick = () => modal.remove();
   });
 }
 
 // ── events ────────────────────────────────────────────────────────────────────
+
+// I moduli scrivono SUBITO ogni modifica nello stato, prima di qualunque altro gestore: così
+// aggiungere o togliere una tappa, aprire la mappa o cambiare scheda non cancella ciò che si è
+// appena scritto.
+function syncFormOf(el) {
+  const form = el.closest?.("form");
+  if (form?.id === "route-form") updateRouteFromForm();
+  else if (form?.id === "address-form") syncAddressForm(form);
+  else if (form?.id === "rv-settings-form") state.resultDraft = _readResultEditForm();
+}
 
 function bindEvents() {
   document.getElementById("menu-btn")?.addEventListener("click", () => openMenu());
@@ -7028,76 +6444,54 @@ function bindEvents() {
   // digitazione ne riadattiamo l'altezza allo spazio disponibile (vedi fitSuggestions).
   app.addEventListener("input", scheduleFitSuggestions);
 
+  // Scatti di 5 minuti su TUTTI i campi orario. Si arrotonda quando il campo si CHIUDE (blur) e
+  // di nuovo quando lo si legge: arrotondando a ogni "input" era impossibile scrivere un orario
+  // da tastiera (il 3 di "08:37" diventava subito 08:05).
+  document.addEventListener("blur", e => {
+    const el = e.target;
+    if (!el.matches || !el.matches('input[type="time"]') || !el.value) return;
+    const snapped = snapTime5(el.value);
+    if (snapped === el.value) return;
+    el.value = snapped;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }, true);
+
+  app.addEventListener("input", e => syncFormOf(e.target));
+  app.addEventListener("change", e => syncFormOf(e.target));
+
   app.addEventListener("input", e => {
-    // Scatti di 5 minuti: un input type="time" ha SEMPRE un valore completo (HH:MM),
-    // quindi arrotondare qui è sicuro e garantisce che lo STATO catturato durante lo
-    // scroll (e la lettura al click su un pulsante) usi già il valore arrotondato.
-    if (e.target.matches && e.target.matches('input[type="time"]') && e.target.value) {
-      const snapped = snapTime5(e.target.value);
-      if (snapped !== e.target.value) e.target.value = snapped;
-    }
     // stop field updates
     const sf = e.target.closest("[data-stop]");
     if (sf) {
       const [uid, key] = sf.dataset.stop.split(":");
       const stop = state.route.stops.find(s => s.uid === uid);
       if (stop) {
-        if (sf.type === "checkbox") stop[key] = sf.checked;
-        else if (sf.type === "radio") { stop[key] = sf.value; render(); }
-        else {
-          // timeFrom/timeTo: aggiorna lo stato ma NON fare render() — il picker iOS
-          // verrebbe distrutto mentre l'utente sta ancora scrollando.
-          // render() viene chiamato su "change" (evento che si attiva solo alla chiusura del picker).
-          stop[key] = key === "durationMinutes" ? hhmmToMins(sf.value) : sf.value;
+        if (sf.type === "checkbox") {
+          stop[key] = sf.checked;
+          if (key === "fixedFirst") {
+            // Una sola "prima tappa fissa": spuntandone un'altra si toglie la precedente.
+            if (sf.checked) state.route.stops.forEach(s => { if (s !== stop) s.fixedFirst = false; });
+            render();
+          }
+        } else if (sf.type === "radio") {
+          stop[key] = sf.value;
+          refreshWindowControls(sf.closest("[data-stop-card]"), stop);
+        } else {
+          // Durante la digitazione si aggiorna solo lo stato: etichette e modalità alla chiusura
+          // del campo (blur), senza mai ridisegnare il modulo sotto le dita.
+          stop[key] = key === "durationMinutes" ? hhmmToMins(snapTime5(sf.value)) : snapTime5(sf.value);
         }
       }
     }
-    // rv-lunch-toggle — abilita/disabilita orario fisso pranzo dalla card tappa
-    if (e.target.matches("[data-rv-lunch-toggle]")) {
-      const enabled = e.target.checked;
-      const timeInput = e.target.closest(".rv-stop-edit-row")?.querySelector("[data-rv-lunch-time]");
-      if (timeInput) {
-        timeInput.style.display = enabled ? "" : "none";
-        timeInput.disabled = !enabled;
-      }
-      if (state.result) {
-        state.result.lunchFixedTime = enabled ? (timeInput?.value || "12:30") : "";
-        const btn = e.target.closest(".rv-stop-edit")?.querySelector(".rv-stop-replan-btn");
-        if (btn) btn.classList.add("primary");
-      }
-      return;
-    }
-    // rv-lunch-time — orario fisso pranzo impostato dalla card tappa
-    if (e.target.closest("[data-rv-lunch-time]")) {
-      if (state.result) {
-        state.result.lunchFixedTime = e.target.value || "";
-        const btn = e.target.closest(".rv-stop-edit")?.querySelector(".rv-stop-replan-btn");
-        if (btn) btn.classList.add("primary");
-      }
-      return;
-    }
-    // rv-stop — per-stop edit in result view
+    // rv-stop — impostazioni di una tappa nella vista del giro
     const rvs = e.target.closest("[data-rv-stop]");
-    if (rvs) {
-      const [idx, key] = rvs.dataset.rvStop.split(":");
-      if (key === "durationMinutes") {
-        const row = getRvStopRow(idx);
-        if (row) {
-          row.durationMinutes = hhmmToMins(rvs.value) || row.durationMinutes;
-          state.dirtyStops.add(idx);
-          const btn = rvs.closest(".rv-stop-edit")?.querySelector(".rv-stop-replan-btn");
-          if (btn) btn.classList.add("primary");
-        }
-      } else if (key === "notes") {
-        // Note per la singola tappa: aggiorna la riga; si salvano al Ricalcola (id preservato).
-        const row = getRvStopRow(idx);
-        if (row) {
-          row.notes = rvs.value;
-          state.dirtyStops.add(idx);
-          const btn = rvs.closest(".rv-stop-edit")?.querySelector(".rv-stop-replan-btn");
-          if (btn) btn.classList.add("primary");
-        }
-      }
+    if (rvs) { editResultStop(rvs); return; }
+    if (e.target.id === "rv-notes-input" && state.result) { state.result.notesDraft = e.target.value; return; }
+    if (e.target.dataset.rvManual) {
+      const m = state.resultManual, key = e.target.dataset.rvManual;
+      m[key] = e.target.value;
+      if (key === "address") m.lat = m.lng = null; // indirizzo riscritto: il punto di prima non vale più
       return;
     }
     // google contacts search
@@ -7154,49 +6548,19 @@ function bindEvents() {
     if (e.target.id === "rv-start-search" || e.target.id === "rv-end-search") {
       const isStart = e.target.id === "rv-start-search";
       const q = e.target.value;
-      const addrH = document.getElementById(isStart ? "rv-start-addr-h" : "rv-end-addr-h");
-      const labelH = document.getElementById(isStart ? "rv-start-label-h" : "rv-end-label-h");
       const suggEl = document.getElementById(isStart ? "rv-start-sugg" : "rv-end-sugg");
-      // Testo libero: aggiorna il campo indirizzo nascosto in tempo reale
-      if (addrH) addrH.value = q;
-      if (labelH) labelH.value = "";
-      // Mostra suggerimenti dall'archivio
-      if (suggEl) {
-        const matches = q.trim().length > 0 ? rankAddressMatches(state.allAddresses, q.trim().toLowerCase()).slice(0, MAX_SUGGESTIONS) : [];
-        suggEl.innerHTML = matches.map(a => `
-          <div class="stop-suggestion-item" data-rv-addr-sugg="${isStart ? "start" : "end"}" data-addr-id="${a.id}">
-            <span class="stop-suggestion-name">${escapeHtml(addressName(a))}</span>
-            <span class="stop-suggestion-addr">${escapeHtml(a.fullAddress || "")}</span>
-          </div>`).join("");
-      }
-      // Sincronizza arrivo se "= partenza" è attivo
-      if (isStart && document.getElementById("rv-end-same")?.checked) {
-        const endSearch = document.getElementById("rv-end-search");
-        const endAddrH = document.getElementById("rv-end-addr-h");
-        const endLabelH = document.getElementById("rv-end-label-h");
-        if (endSearch) endSearch.value = q;
-        if (endAddrH) endAddrH.value = q;
-        if (endLabelH) endLabelH.value = "";
-      }
+      setResultEndpoint(isStart ? "start" : "end", { address: q }, q); // testo libero = indirizzo
+      if (suggEl) suggEl.innerHTML = suggestionsHtml(q, "data-addr-id", `data-rv-addr-sugg="${isStart ? "start" : "end"}"`);
     }
     // rv result-view stop autocomplete
     if (e.target.id === "rv-stop-search") {
-      const q = e.target.value.trim().toLowerCase();
       const sug = document.getElementById("rv-stop-suggestions");
       if (!sug) return;
       // reset selection when user types again
       document.getElementById("rv-selected-address-id").value = "";
       const addRow = document.getElementById("rv-add-saved-row");
       if (addRow) addRow.style.display = "none";
-      if (!q) { sug.innerHTML = ""; return; }
-      const matches = rankAddressMatches(state.allAddresses, q).slice(0, MAX_SUGGESTIONS);
-      sug.innerHTML = matches.length
-        ? matches.map(a => `
-          <div class="stop-suggestion-item" data-rv-suggest-id="${a.id}">
-            <span class="stop-suggestion-name">${escapeHtml(addressName(a))}</span>
-            <span class="stop-suggestion-addr">${escapeHtml(a.fullAddress || "")}</span>
-          </div>`).join("")
-        : `<div class="stop-suggestion-empty">Nessun risultato</div>`;
+      sug.innerHTML = suggestionsHtml(e.target.value, "data-rv-suggest-id");
     }
     // stop filter
     if (e.target.id === "stop-filter") {
@@ -7215,14 +6579,7 @@ function bindEvents() {
     }
   });
 
-  // timeFrom/timeTo stop-form + rv-row: render su "change" (picker iOS chiuso)
   app.addEventListener("change", e => {
-    // Scatti di 5 minuti su TUTTI i campi orario/durata (type="time"): arrotonda il valore
-    // al multiplo di 5 più vicino, poi lascia proseguire gli altri handler col valore snappato.
-    if (e.target.matches && e.target.matches('input[type="time"]') && e.target.value) {
-      const snapped = snapTime5(e.target.value);
-      if (snapped !== e.target.value) e.target.value = snapped;
-    }
     // saved routes: filtri data / condivisione — aggiorna solo la lista
     if (e.target.id === "saved-search-from") { state.savedSearch.dateFrom = e.target.value; updateSavedList(); return; }
     if (e.target.id === "saved-search-to") { state.savedSearch.dateTo = e.target.value; updateSavedList(); return; }
@@ -7242,110 +6599,22 @@ function bindEvents() {
       })();
       return;
     }
-    // stop form (nuovo percorso) — solo aggiorna stato, NO render (iOS chiuderebbe il picker)
-    const sf = e.target.closest("[data-stop]");
-    if (sf) {
-      const [uid, key] = sf.dataset.stop.split(":");
-      if (key === "timeFrom" || key === "timeTo") {
-        const stop = state.route.stops.find(s => s.uid === uid);
-        if (stop) stop[key] = sf.value;
-        return;
-      }
-    }
-    // rv-row — solo aggiorna stato
-    const rv = e.target.closest("[data-rv-row]");
-    if (rv && state.result?.rows) {
-      const [idx, key] = rv.dataset.rvRow.split(":");
-      if (key === "timeFrom" || key === "timeTo") {
-        const customerRows = state.result.rows.filter(r => !r.type && (!r.stopPart || r.stopPart === "morning"));
-        const targetRow = customerRows[Number(idx)];
-        if (targetRow) {
-          state.result.rows = state.result.rows.map(r =>
-            r === targetRow ? { ...r, [key]: rv.value } : r
-          );
-        }
-        return;
-      }
-    }
-    // rv-stop — per-stop settings in result view
     const rvs = e.target.closest("[data-rv-stop]");
-    if (rvs && state.result?.rows) {
-      const [idx, key] = rvs.dataset.rvStop.split(":");
-      const row = getRvStopRow(idx);
-      if (!row) return;
-      state.dirtyStops.add(idx);
-      if (key === "timeFrom" || key === "timeTo") {
-        row[key] = rvs.value;
-        // no render here — iOS picker stays open; render on blur
-        return;
-      }
-      if (key === "timeWindowMode") {
-        row.timeWindowMode = rvs.value;
-        const editBlock = rvs.closest(".rv-stop-edit");
-        if (editBlock) {
-          const durInp = editBlock.querySelector("[data-rv-stop$=':durationMinutes']");
-          if (durInp) {
-            const isFixed = rvs.value === "fixed";
-            durInp.disabled = isFixed;
-            if (isFixed && row.timeFrom && row.timeTo) {
-              durInp.value = minsToHHMM(Math.max(0, hhmmToMins(row.timeTo) - hhmmToMins(row.timeFrom)));
-            } else if (!isFixed) {
-              durInp.value = minsToHHMM(row.durationMinutes);
-            }
-          }
-          // update active class on mode labels
-          editBlock.querySelectorAll(".stop-window-mode-opt").forEach(lbl => {
-            lbl.classList.toggle("active", lbl.querySelector("input")?.value === rvs.value);
-          });
-          const btn = editBlock.querySelector(".rv-stop-replan-btn");
-          if (btn) btn.classList.add("primary");
-        }
-        return;
-      }
-      if (key === "fixedFirst" || key === "ignoreHours") {
-        row[key] = rvs.checked;
-        // update button style in-place without full render
-        const btn = rvs.closest(".rv-stop-edit")?.querySelector(".rv-stop-replan-btn");
-        if (btn) btn.classList.add("primary");
-        return;
-      }
-    }
+    if (rvs) { editResultStop(rvs); return; }
+    // Note del giro: si salvano da sole uscendo dal campo
+    if (e.target.id === "rv-notes-input") saveRouteNotes().catch(err => showToast(err.message));
   });
 
-  // render() solo su blur per timeFrom/timeTo — il picker è già chiuso a questo punto
-  // render() su blur solo per stop del form percorso (non rv-row: evita tap fantasma su iOS)
+  // Campo orario chiuso: si aggiornano in place etichetta, modalità e durata della tappa.
   app.addEventListener("blur", e => {
-    const sf = e.target.closest("[data-stop]");
+    const sf = e.target.closest?.("[data-stop]");
     if (sf) {
-      const [, key] = sf.dataset.stop.split(":");
-      if (key === "timeFrom" || key === "timeTo") render();
+      const [uid, key] = sf.dataset.stop.split(":");
+      const stop = state.route.stops.find(s => s.uid === uid);
+      if (stop && (key === "timeFrom" || key === "timeTo")) refreshWindowControls(sf.closest("[data-stop-card]"), stop);
     }
-    // rv-stop time fields: update duration inline on blur (no render — avoids collapsing panels)
-    const rvs = e.target.closest("[data-rv-stop]");
-    if (rvs) {
-      const [idx, key] = rvs.dataset.rvStop.split(":");
-      if (key === "timeFrom" || key === "timeTo") {
-        const row = getRvStopRow(idx);
-        if (row) {
-          const editBlock = rvs.closest(".rv-stop-edit");
-          // Enable mode selector as soon as the user has entered any time
-          if (row.timeFrom || row.timeTo) {
-            const modeContainer = editBlock?.querySelector(".stop-window-mode");
-            if (modeContainer) {
-              modeContainer.classList.remove("disabled");
-              modeContainer.querySelectorAll("input[type=radio]").forEach(r => r.disabled = false);
-            }
-          }
-          // Update duration when mode is fixed and both bounds are known
-          if (row.timeWindowMode === "fixed") {
-            const durInp = editBlock?.querySelector("[data-rv-stop$=':durationMinutes']");
-            if (durInp && row.timeFrom && row.timeTo) {
-              durInp.value = minsToHHMM(Math.max(0, hhmmToMins(row.timeTo) - hhmmToMins(row.timeFrom)));
-            }
-          }
-        }
-      }
-    }
+    const rvs = e.target.closest?.("[data-rv-stop]");
+    if (rvs && /:time(From|To)$/.test(rvs.dataset.rvStop)) refreshResultWindow(rvs.closest(".rv-stop-edit"), rvs.dataset.rvStop.split(":")[0]);
   }, true);
 
 
@@ -7382,8 +6651,6 @@ function bindEvents() {
         const minutesInput = document.getElementById("lunch-break-minutes");
         if (minutesInput) minutesInput.disabled = !e.target.checked;
         state.route.lunchBreak = e.target.checked;
-      } else if (e.target.closest("#rv-settings-form")) {
-        state.resultLunchEnabled = e.target.checked;
       }
     }
     if (e.target.id === "rv-costs-check") {
@@ -7417,14 +6684,6 @@ function bindEvents() {
   app.addEventListener("pointerdown", mdPointerDown);
 
   app.addEventListener("click", async e => {
-    // expand button (⋯) — explicit handler so the button works
-    const expandBtn = e.target.closest(".rc-expand-btn");
-    if (expandBtn) {
-      const id = expandBtn.dataset.expandStop;
-      const details = document.querySelector(`[data-stop-details="${id}"]`);
-      if (details) details.hidden = !details.hidden;
-      return;
-    }
     // accordion expand/collapse by clicking the head row (not on a link or button)
     const toggleHours = e.target.closest("[data-toggle-hours]");
     if (toggleHours) {
@@ -7514,101 +6773,33 @@ function bindEvents() {
 
     if (e.target.closest("#toggle-rest-breaks")) {
       if (!state.result) return;
-      const restsOn = normalizeSavedRoute(state.result).restBreaks !== false;
-      state.resultRestEnabled = !restsOn; // inverti e ricalcola (replanFromResult usa questo stato)
-      showToast(restsOn ? "Disattivo le soste automatiche…" : "Riattivo le soste automatiche…");
-      await replanFromResult();
+      const restBreaks = state.result.restBreaks === false; // inverte lo stato del giro
+      await replanFromResult({ restBreaks }, {
+        done: next => !restBreaks ? "Soste automatiche disattivate"
+          : next.rows.some(r => r.type === "rest") ? "Soste automatiche riattivate" : "Soste automatiche attive: in questo giro non ne servono"
+      });
       return;
     }
 
     if (e.target.closest("#toggle-lunch-break")) {
       if (!state.result) return;
-      const hasLunch = state.result.rows?.some(r => r.type === "lunch");
-      const wantLunch = !hasLunch;
-      if (!wantLunch) state.lunchFixedSpot = null; // spegni il pranzo → dimentica il locale scelto
-      // Toggle lunch break by replanning with inverted setting
-      const result = normalizeSavedRoute(state.result);
-      const customerRows = result.rows.filter(r => !r.type);
-      state.planning = true;
-      showSpinner(hasLunch ? "Rimozione pranzo…" : "Ricalcolo con pausa pranzo…");
-      render();
-      try {
-        state.result = await api("/api/plan", {
-          method: "POST",
-          body: JSON.stringify({
-            id: result.id,
-            name: result.name || "Percorso giornaliero",
-            scheduledDate: result.scheduledDate,
-            start: result.start,
-            end: result.end,
-            startTime: result.startTime,
-            timingMode: result.timingMode,
-            arrivalLeadMinutes: result.arrivalLeadMinutes,
-            firstArrivalTime: result.firstArrivalTime,
-            firstArrivalRequired: result.firstArrivalRequired,
-            maxReturnTime: result.maxReturnTime,
-            rates: state.settings,
-            manualOrder: true,
-            lunchBreak: wantLunch,
-            lunchFixedSpot: wantLunch ? (state.lunchFixedSpot || undefined) : undefined, // conserva il locale scelto se riaccendi il pranzo
-            restBreaks: state.resultRestEnabled !== null ? state.resultRestEnabled : (result.restBreaks !== false), // preserva stato soste
-            lunchBreakMinutes: result.lunchBreakMinutes || state.settings.lunchBreakMinutes || 45,
-            stops: customerRows.filter((r, i, arr) => !r.stopPart || arr.findIndex(x => x.stopUid === r.stopUid) === i).map(row => ({
-              uid: row.stopUid || crypto.randomUUID(),
-              addressId: row.addressId,
-              customer: row.customer, location: row.location,
-              fullAddress: row.fullAddress || row.address, notes: row.notes,
-              openMorning: row.openMorning, closeMorning: row.closeMorning,
-              openAfternoon: row.openAfternoon, closeAfternoon: row.closeAfternoon,
-              durationMinutes: row.timeWindowMode === "fixed"
-                ? Math.max(0, (row.timeTo && row.timeFrom ? hhmmToMins(row.timeTo) - hhmmToMins(row.timeFrom) : 0))
-                : (row.stopPart === "morning" ? (customerRows.filter(x => x.stopUid === row.stopUid).reduce((t, x) => t + x.durationMinutes, 0)) : row.durationMinutes),
-              timeFrom: row.timeFrom || undefined,
-              timeTo: row.timeTo || undefined,
-              timeWindowMode: row.timeWindowMode || undefined,
-              fixedFirst: row.fixedFirst || undefined,
-              ignoreHours: row.ignoreHours || undefined,
-              lat: row.lat, lng: row.lng
-            }))
-          })
-        });
-        state.manualOrderRows = null;
-    state.expandedStops = new Set();
-    state.expandedPanels = new Set();
-    state.resultLunchEnabled = null;
-    state.dirtyStops = new Set();
-        if (!hasLunch) {
-          const lunchRow = state.result?.rows?.find(r => r.type === "lunch");
-          const where = lunchRow?.customer && lunchRow.customer !== "Pausa pranzo" ? ` — ${lunchRow.customer}` : "";
-          showToast(`Pausa pranzo aggiunta${where}`);
-        } else {
-          showToast("Pausa pranzo rimossa");
+      const lunchBreak = !state.result.rows?.some(r => r.type === "lunch");
+      await replanFromResult({ lunchBreak, lunchBeforeStopUid: "" }, {
+        done: next => {
+          const lunch = next.rows.find(r => r.type === "lunch");
+          if (!lunchBreak) return "Pausa pranzo tolta";
+          return lunch ? `Pausa pranzo alle ${lunch.serviceStartTime}${lunch.placeAssigned ? ` — ${lunch.customer}` : ""}`
+            : "Pranzo non inserito: a quell'ora la giornata è già finita";
         }
-        setActiveTab("result");
-      } catch (err) {
-        showToast(err.message);
-      } finally {
-        hideSpinner();
-        state.planning = false;
-        render();
-      }
+      });
       return;
     }
 
     // ── result-view: salva note ───────────────────────────────────────────────
     if (e.target.closest("#rv-notes-save")) {
-      const routeId = state.result?.id;
-      const notes = document.getElementById("rv-notes-input")?.value ?? "";
-      if (routeId) {
-        try {
-          await api(`/api/routes/${routeId}`, { method: "PATCH", body: JSON.stringify({ notes }) });
-          state.result.notes = notes;
-          const saved = document.getElementById("rv-notes-saved");
-          if (saved) { saved.style.display = "inline"; setTimeout(() => { saved.style.display = "none"; }, 2000); }
-        } catch { showToast("Errore salvataggio note"); }
-      } else {
-        showToast("Salva prima il giro per poter aggiungere note");
-      }
+      if (!state.result?.id) { showToast("Salva prima il giro per poter aggiungere note"); return; }
+      state.result.notesDraft = document.getElementById("rv-notes-input")?.value ?? "";
+      try { await saveRouteNotes(); } catch (err) { showToast(err.message); }
       return;
     }
 
@@ -7625,69 +6816,25 @@ function bindEvents() {
       const isStart = addrSuggItem.dataset.rvAddrSugg === "start";
       const addr = state.allAddresses.find(a => String(a.id) === addrSuggItem.dataset.addrId);
       if (!addr) return;
-      const searchEl = document.getElementById(isStart ? "rv-start-search" : "rv-end-search");
-      const addrH = document.getElementById(isStart ? "rv-start-addr-h" : "rv-end-addr-h");
-      const labelH = document.getElementById(isStart ? "rv-start-label-h" : "rv-end-label-h");
       const suggEl = document.getElementById(isStart ? "rv-start-sugg" : "rv-end-sugg");
-      const name = addressName(addr);
-      if (searchEl) searchEl.value = name;
-      if (addrH) addrH.value = addr.fullAddress || "";
-      if (labelH) labelH.value = addr.customer || "";
       if (suggEl) suggEl.innerHTML = "";
-      if (isStart && document.getElementById("rv-end-same")?.checked) {
-        const es = document.getElementById("rv-end-search");
-        const ea = document.getElementById("rv-end-addr-h");
-        const el = document.getElementById("rv-end-label-h");
-        if (es) es.value = name;
-        if (ea) ea.value = addr.fullAddress || "";
-        if (el) el.value = addr.customer || "";
-      }
+      setResultEndpoint(isStart ? "start" : "end", { label: addr.customer || "", address: addr.fullAddress || "", lat: addr.lat, lng: addr.lng }, addressName(addr));
       return;
     }
 
     // Pulsante mappa partenza/arrivo nel pannello impostazioni giro
     const mapAddrBtn = e.target.closest(".rv-addr-map-btn[data-rv-addr]");
     if (mapAddrBtn) {
-      const isStart = mapAddrBtn.dataset.rvAddr === "start";
-      const addrH = document.getElementById(isStart ? "rv-start-addr-h" : "rv-end-addr-h");
-      const labelH = document.getElementById(isStart ? "rv-start-label-h" : "rv-end-label-h");
-      openMapPickerForField({
-        labelEl: labelH,
-        addressEl: addrH,
-        onConfirm: (label, address) => {
-          const searchEl = document.getElementById(isStart ? "rv-start-search" : "rv-end-search");
-          if (searchEl) searchEl.value = label || address;
-          if (isStart && document.getElementById("rv-end-same")?.checked) {
-            const es = document.getElementById("rv-end-search");
-            const ea = document.getElementById("rv-end-addr-h");
-            const el = document.getElementById("rv-end-label-h");
-            if (es) es.value = label || address;
-            if (ea) ea.value = address;
-            if (el) el.value = label;
-          }
-        }
-      });
+      const key = mapAddrBtn.dataset.rvAddr;
+      const draft = _readResultEditForm() || {};
+      openMapPicker({ lat: draft[`${key}Lat`], lng: draft[`${key}Lng`], onPick: point => setResultEndpoint(key, point) });
       return;
     }
 
-    // timing mode change → refresh extra fields inline
-
-    // end-same-as-start toggle
+    // end-same-as-start toggle (i campi dell'arrivo seguono già la partenza)
     if (e.target.id === "rv-end-same") {
       const wrap = document.getElementById("rv-end-addr-wrap");
       if (wrap) wrap.style.display = e.target.checked ? "none" : "";
-      // Se si attiva "= partenza", sincronizza subito i campi arrivo
-      if (e.target.checked) {
-        const startVal = document.getElementById("rv-start-search")?.value || "";
-        const startAddr = document.getElementById("rv-start-addr-h")?.value || "";
-        const startLabel = document.getElementById("rv-start-label-h")?.value || "";
-        const es = document.getElementById("rv-end-search");
-        const ea = document.getElementById("rv-end-addr-h");
-        const el = document.getElementById("rv-end-label-h");
-        if (es) es.value = startVal;
-        if (ea) ea.value = startAddr;
-        if (el) el.value = startLabel;
-      }
       return;
     }
 
@@ -7699,14 +6846,13 @@ function bindEvents() {
         timeInput.disabled = !e.target.checked;
         if (e.target.checked && !timeInput.value) timeInput.value = "12:30";
       }
-      if (state.result) state.result.lunchFixedTime = e.target.checked ? (timeInput?.value || "12:30") : "";
       return;
     }
 
     // rv-add-stop: show manual panel
     if (e.target.closest("#rv-manual-stop-toggle")) {
-      const panel = document.getElementById("rv-manual-stop-panel");
-      if (panel) panel.style.display = panel.style.display === "none" ? "" : "none";
+      state.resultManual.open = !state.resultManual.open;
+      document.getElementById("rv-manual-stop-panel").style.display = state.resultManual.open ? "" : "none";
       return;
     }
 
@@ -7715,7 +6861,6 @@ function bindEvents() {
       const id = document.getElementById("rv-selected-address-id")?.value;
       const addr = state.allAddresses.find(a => String(a.id) === String(id));
       if (!addr) { showToast("Seleziona prima un contatto dalla lista"); return; }
-      if (!state.resultPendingStops) state.resultPendingStops = [];
       state.resultPendingStops.push(addressToStop(addr));
       state.expandedPanels.add("rv-add-stop-panel");
       document.getElementById("rv-stop-search").value = "";
@@ -7726,71 +6871,35 @@ function bindEvents() {
       return;
     }
 
-    // rv-add-stop: add temp stop (manual, no archive save)
-    if (e.target.closest("#rv-add-temp-stop")) {
-      const addr = document.getElementById("rv-custom-address")?.value?.trim();
-      if (!addr) { showToast("Indirizzo obbligatorio"); return; }
-      const lat = parseFloat(document.getElementById("rv-custom-lat")?.value) || null;
-      const lng = parseFloat(document.getElementById("rv-custom-lng")?.value) || null;
-      const weeklyHours = parseHoursField("rv-custom-hours");
-      if (!state.resultPendingStops) state.resultPendingStops = [];
-      state.resultPendingStops.push({
-        uid: crypto.randomUUID(), addressId: null,
-        customer: document.getElementById("rv-custom-customer")?.value?.trim() || addr.split(",")[0] || "Tappa provvisoria",
-        location: document.getElementById("rv-custom-location")?.value?.trim() || "",
-        fullAddress: addr,
-        durationMinutes: hhmmToMins(document.getElementById("rv-custom-duration")?.value) || 45,
-        phone: document.getElementById("rv-custom-phone")?.value?.trim() || "",
-        weeklyHours, lat, lng, recognized: !!lat, temporary: true
-      });
+    // Tappa scritta a mano: usata solo in questo giro o anche salvata in archivio
+    if (e.target.closest("#rv-add-temp-stop, #rv-add-custom-stop")) {
+      const save = Boolean(e.target.closest("#rv-add-custom-stop"));
+      const m = state.resultManual;
+      const stop = await manualStop({ ...m, minutes: hhmmToMins(snapTime5(m.duration)) }, save);
+      if (!stop) return;
+      state.resultManual = {};
+      state.resultPendingStops.push(stop);
       state.expandedPanels.add("rv-add-stop-panel");
-      showToast("Tappa aggiunta — premi Ricalcola");
       renderResult();
+      showToast(save ? `${stop.customer} salvato — premi Ricalcola` : "Tappa aggiunta — premi Ricalcola");
       return;
     }
 
-    // rv-add-stop: save to archive and add
-    if (e.target.closest("#rv-add-custom-stop")) {
-      const customer = document.getElementById("rv-custom-customer")?.value?.trim();
-      const addr = document.getElementById("rv-custom-address")?.value?.trim();
-      if (!customer || !addr) { showToast("Cliente e indirizzo obbligatori"); return; }
-      const lat = parseFloat(document.getElementById("rv-custom-lat")?.value) || null;
-      const lng = parseFloat(document.getElementById("rv-custom-lng")?.value) || null;
-      const duration = hhmmToMins(document.getElementById("rv-custom-duration")?.value) || 45;
-      const weeklyHours = parseHoursField("rv-custom-hours");
-      try {
-        const saved = await api("/api/addresses", { method: "POST", body: JSON.stringify({
-          customer, location: document.getElementById("rv-custom-location")?.value?.trim() || "",
-          fullAddress: addr, lat, lng, defaultDuration: duration, weeklyHours: weeklyHours || null,
-          phone: document.getElementById("rv-custom-phone")?.value?.trim() || ""
-        })});
-        state.allAddresses.unshift(saved);
-        if (!state.resultPendingStops) state.resultPendingStops = [];
-        state.resultPendingStops.push(addressToStop(saved));
-        state.expandedPanels.add("rv-add-stop-panel");
-        showToast(`${customer} salvato — premi Ricalcola`);
-        renderResult();
-      } catch (err) { showToast(err.message); }
-      return;
-    }
-
-    // Elimina la sosta scelta e ricalcola
-    if (e.target.closest("[data-break-delete]")) {
-      const idx = Number(e.target.closest("[data-break-delete]").dataset.breakDelete);
-      if (!isNaN(idx) && state.result?.rows) {
-        const removed = state.result.rows[idx];
-        state.result.rows.splice(idx, 1);
-        if (removed?.type === "lunch") {
-          // Pranzo eliminato: dimentica il locale scelto e non reinserirlo al replan
-          state.lunchFixedSpot = null;
-          state.resultLunchEnabled = false;
-        } else if (removed?.type === "rest" && !removed?.userPicked) {
-          // Sosta AUTOMATICA eliminata: senza soppressione il planner la reinserirebbe.
-          // Disattiva le soste automatiche per questo giro (le soste scelte a mano restano).
-          state.resultRestEnabled = false;
-          showToast("Soste automatiche disattivate per questo giro");
-        }
-        replanFromResult();
+    // Elimina una pausa e ricalcola
+    const breakDelete = e.target.closest("[data-break-delete]");
+    if (breakDelete) {
+      const idx = Number(breakDelete.dataset.breakDelete);
+      const removed = state.result?.rows?.[idx];
+      if (!removed) return;
+      const rows = normalizeSavedRoute(state.result).rows.filter((_, i) => i !== idx);
+      if (removed.type === "lunch") {
+        await replanFromResult({ rows, lunchBreak: false, lunchBeforeStopUid: "" }, { done: "Pausa pranzo tolta" });
+      } else if (removed.userPicked) {
+        await replanFromResult({ rows }, { done: "Sosta tolta" });
+      } else {
+        // Sosta AUTOMATICA: il planner la rimetterebbe, quindi si spengono per questo giro
+        // (le soste scelte a mano restano).
+        await replanFromResult({ rows, restBreaks: false }, { done: "Soste automatiche disattivate per questo giro" });
       }
       return;
     }
@@ -7820,24 +6929,21 @@ function bindEvents() {
       return;
     }
 
+    // Senza numero: `wa.me/?text=` e `tel:` danno un errore su molti telefoni. Meglio dire cosa manca.
+    if (e.target.closest("[data-no-phone]")) {
+      showToast("Nessun numero per questa tappa: aggiungilo al contatto in Archivio");
+      return;
+    }
+
     // WhatsApp button on result stop cards
     if (e.target.closest(".rc-wa-btn") && state.result?.rows) {
       const uid = e.target.closest(".rc-wa-btn").dataset.waStop;
       const result = normalizeSavedRoute(state.result);
-      const row = result.rows.find(r => !r.type && (!r.stopPart || r.stopPart === "morning") &&
-        (r.stopUid === uid || r.uid === uid || String(r.stopNumber) === String(uid)));
+      const row = result.rows.find(r => !r.type && stopKeyOf(r) === uid);
       if (!row) return;
-      const addr = state.allAddresses.find(a => String(a.id) === String(row.addressId));
-      const prefPhone = preferredPhone(addr || {});
-      const phone = prefPhone?.number || addr?.phone || row.phone || "";
-      const waPhone = formatPhoneForWhatsApp(phone);
+      const waPhone = formatPhoneForWhatsApp(preferredPhone(row)?.number || "");
       const msg = buildWhatsAppMessage(result, row);
-      // Senza numero: `wa.me/?text=` dà "impossibile aprire questo link" su molti dispositivi.
-      // Meglio avvisare che il numero manca invece di aprire un link rotto.
-      if (!waPhone) {
-        showToast("Nessun numero WhatsApp per questa tappa");
-        return;
-      }
+      if (!waPhone) return;
       const url = `https://wa.me/${waPhone}${msg ? "?text=" + encodeURIComponent(msg) : ""}`;
       window.open(url, "_blank", "noopener");
       return;
@@ -7846,21 +6952,12 @@ function bindEvents() {
     // result view: remove stop from current route and replan
     if (e.target.closest(".rc-remove-stop-btn") && state.result?.rows) {
       const uid = e.target.closest(".rc-remove-stop-btn").dataset.removeStop;
-      const result = normalizeSavedRoute(state.result);
-      // Find the stop to remove (match by uid, stopUid, or stopNumber as fallback)
-      const removedRow = result.rows.find(r => !r.type && (!r.stopPart || r.stopPart === "morning") &&
-        (r.stopUid === uid || r.uid === uid || String(r.stopNumber) === String(uid)));
-      if (!removedRow) return;
-      // Remove all parts of this stop (morning + afternoon) by stopUid or stopNumber
-      state.result.rows = state.result.rows.filter(r => {
-        if (r.type) return true; // keep breaks
-        if (removedRow.stopUid) return r.stopUid !== removedRow.stopUid;
-        return r.stopNumber !== removedRow.stopNumber;
-      });
-      showToast(`${removedRow.customer} rimosso — ricalcolo…`);
-      // Ricalcolo automatico: eliminando una tappa gli orari (e il rientro) si aggiornano
-      // subito, senza dover premere Ricalcola a mano.
-      replanFromResult();
+      const { rows } = normalizeSavedRoute(state.result);
+      const removed = rows.find(r => !r.type && stopKeyOf(r) === uid);
+      if (!removed) return;
+      // Ricalcolo automatico: orari e rientro si aggiornano subito. La tappa sparisce solo a
+      // ricalcolo riuscito, così senza rete il giro resta intero.
+      await replanFromResult({ rows: rows.filter(r => r.type || stopKeyOf(r) !== uid) }, { spinner: "Tolgo la tappa…", done: `${removed.customer} tolta dal giro` });
       return;
     }
 
@@ -7868,39 +6965,35 @@ function bindEvents() {
     const rvRemove = e.target.closest("[data-rv-remove-pending]");
     if (rvRemove) {
       const idx = Number(rvRemove.dataset.rvRemovePending);
-      if (state.resultPendingStops) state.resultPendingStops.splice(idx, 1);
+      state.resultPendingStops.splice(idx, 1);
       renderResult();
       return;
     }
 
-    // rv-add-stop: map picker — compila i campi della tappa manuale (cliente,
-    // indirizzo, lat, lng). La tappa va poi aggiunta con "Usa senza salvare" o
-    // "Salva e aggiungi". Il toast di conferma lo mostra applyPick solo dopo
-    // aver davvero scritto i valori negli input.
+    // Tappa scritta a mano: la mappa compila la scheda, poi si aggiunge con uno dei due pulsanti.
     if (e.target.closest("#rv-custom-map-btn")) {
-      openMapPickerForField({
-        labelEl: document.getElementById("rv-custom-customer"),
-        addressEl: document.getElementById("rv-custom-address"),
-        latEl: document.getElementById("rv-custom-lat"),
-        lngEl: document.getElementById("rv-custom-lng"),
-        hoursEl: document.getElementById("rv-custom-hours"),
-        phoneEl: document.getElementById("rv-custom-phone"),
-        // Come nel form percorso: compila e basta. Il salvataggio in archivio avviene una
-        // sola volta con "+ Salva e aggiungi", dopo aver corretto cliente e sede.
-        fillOnly: true
+      const m = state.resultManual;
+      openMapPicker({
+        lat: m.lat, lng: m.lng,
+        onPick: ({ label, address, lat, lng, weeklyHours, phone }) => {
+          Object.assign(m, { address, lat, lng, weeklyHours, phone, customer: m.customer || label });
+          renderResult();
+          showToast(weeklyHours ? "Luogo e orari compilati" : "Luogo compilato");
+        }
       });
       return;
     }
 
     const renameCurrentRoute = e.target.closest("[data-rename-current-route]");
     if (renameCurrentRoute) {
-      const name = window.prompt("Nuovo nome giro:", state.result?.name || "");
+      const name = window.prompt("Nuovo nome giro:", state.result?.name || "")?.trim();
       if (!name) return;
-      const id = renameCurrentRoute.dataset.renameCurrentRoute;
-      await api(`/api/routes/${id}`, { method: "PUT", body: JSON.stringify({ name }) });
-      if (state.result) state.result.name = name;
-      await refreshSavedRoutes();
-      render();
+      try {
+        await api(`/api/routes/${renameCurrentRoute.dataset.renameCurrentRoute}`, { method: "PUT", body: JSON.stringify({ name }) });
+        if (state.result) state.result.name = name;
+        refreshSavedRoutesInBackground();
+        render();
+      } catch (err) { showToast(err.message); }
       return;
     }
 
@@ -7922,9 +7015,9 @@ function bindEvents() {
     }
 
     if (e.target.closest("#refresh-routes")) {
-      await refreshSavedRoutes();
-      renderSaved();
-      showToast("Aggiornato");
+      const [routesOk, foldersOk] = await Promise.all([refreshSavedRoutes(), refreshFolders()]);
+      if (state.activeTab === "saved") renderSaved();
+      showToast(routesOk && foldersOk ? "Aggiornato" : "Elenco non aggiornato: controlla la connessione e riprova");
       return;
     }
 
@@ -8002,20 +7095,28 @@ function bindEvents() {
     if (renameRoute) {
       const id = renameRoute.dataset.renameRoute;
       const current = state.savedRoutes.find(r => String(r.id) === String(id))?.name || "";
-      const name = window.prompt("Nuovo nome giro:", current);
+      const name = window.prompt("Nuovo nome giro:", current)?.trim();
       if (!name) return;
-      await api(`/api/routes/${id}`, { method: "PUT", body: JSON.stringify({ name }) });
-      await refreshSavedRoutes();
-      renderSaved();
+      try {
+        await api(`/api/routes/${id}`, { method: "PUT", body: JSON.stringify({ name }) });
+        if (String(state.result?.id) === String(id)) state.result.name = name;
+        await refreshSavedRoutes();
+        renderSaved();
+      } catch (err) { showToast(err.message); }
       return;
     }
 
     const deleteRoute = e.target.closest("[data-delete-route]");
     if (deleteRoute) {
       if (!confirm("Eliminare questo giro?")) return;
-      await api(`/api/routes/${deleteRoute.dataset.deleteRoute}`, { method: "DELETE" });
-      await refreshSavedRoutes();
-      renderSaved();
+      const id = deleteRoute.dataset.deleteRoute;
+      try {
+        await api(`/api/routes/${id}`, { method: "DELETE" });
+        // Se era aperto nella scheda Risultato, un ricalcolo lo avrebbe fatto riapparire.
+        if (String(state.result?.id) === String(id)) state.result = null;
+        await refreshSavedRoutes();
+        renderSaved();
+      } catch (err) { showToast(err.message); }
       return;
     }
 
@@ -8039,28 +7140,7 @@ function bindEvents() {
 
     const openRoute = e.target.closest("[data-open-route]");
     if (openRoute) {
-      showToast("Carico giro…");
-      try {
-        const raw = await api(`/api/routes/${openRoute.dataset.openRoute}`);
-        state.result = normalizeSavedRoute({ ...raw.payload, id: raw.id, ...raw });
-        delete state.result.payload; // evita il wrapper auto-annidato (footgun se ri-salvato)
-        // Giro SINGOLO aperto: la vista risultato non deve più mostrare il piano multi-giorno
-        // (renderResult dà precedenza a resultMultiDay: dopo "Crea i giri" restava in memoria
-        // e toccare un giro creato riapriva il piano invece della scheda del giro).
-        state.resultMultiDay = null;
-        state.mdEdit = null;
-        state.mdDirty = false;
-        state.manualOrderRows = null;
-    state.expandedStops = new Set();
-    state.expandedPanels = new Set();
-    state.resultLunchEnabled = null;
-    state.lunchFixedSpot = null; // giro aperto: il locale pranzo si deriva dalle sue righe, non da uno stato residuo
-    state.resultRestEnabled = null; // giro aperto: le soste seguono lo stato salvato del giro (result.restBreaks)
-    state.dirtyStops = new Set();
-        setActiveTab("result");
-      } catch (err) {
-        showToast(err.message);
-      }
+      await openSavedRoute(openRoute.dataset.openRoute);
       return;
     }
 
@@ -8082,64 +7162,19 @@ function bindEvents() {
       return;
     }
 
-    if (e.target.closest("#add-temp-stop")) {
+    if (e.target.closest("#add-temp-stop, #add-custom-stop")) {
+      const save = Boolean(e.target.closest("#add-custom-stop"));
       updateRouteFromForm();
-      if (!state.route.customAddress) { showToast("Indirizzo obbligatorio"); return; }
-      const lat = parseFloat(document.getElementById("rp-custom-lat")?.value) || state.route.customLat || null;
-      const lng = parseFloat(document.getElementById("rp-custom-lng")?.value) || state.route.customLng || null;
-      const wh = readWeeklyHours() || state.route.customWeeklyHours || null;
-      state.route.stops.push({
-        uid: crypto.randomUUID(),
-        addressId: null,
-        customer: state.route.customCustomer || state.route.customAddress.split(",")[0] || "Tappa provvisoria",
-        location: state.route.customLocation || "",
-        fullAddress: state.route.customAddress,
-        durationMinutes: state.route.customDuration || state.settings.defaultStopDuration || 45,
-        phone: (document.getElementById("rp-custom-phone")?.value || state.route.customPhone || "").trim(),
-        weeklyHours: wh,
-        lat, lng,
-        recognized: true,
-        temporary: true
-      });
-      Object.assign(state.route, { customCustomer: "", customLocation: "", customAddress: "", customDuration: null, customPhone: "", customWeeklyHours: null, customLat: null, customLng: null });
+      const r = state.route;
+      const stop = await manualStop({
+        customer: r.customCustomer, location: r.customLocation, address: r.customAddress, minutes: r.customDuration,
+        phone: r.customPhone, weeklyHours: r.customWeeklyHours, lat: r.customLat, lng: r.customLng
+      }, save);
+      if (!stop) return;
+      r.stops.push(stop);
+      Object.assign(r, { customCustomer: "", customLocation: "", customAddress: "", customDuration: null, customPhone: "", customWeeklyHours: null, customLat: null, customLng: null });
       render();
-      showToast(wh ? "Tappa aggiunta con orari (non salvata in archivio)" : "Tappa aggiunta (non salvata in archivio)");
-      return;
-    }
-
-    if (e.target.closest("#add-custom-stop")) {
-      updateRouteFromForm();
-      if (!state.route.customAddress || !state.route.customCustomer) { showToast("Cliente e indirizzo obbligatori"); return; }
-      const wh = readWeeklyHours();
-      // Coordinate scelte sulla mappa: vanno SALVATE con il contatto. Senza, il contatto
-      // finiva in archivio senza lat/lng e ogni pianificazione doveva rigeocodificarlo
-      // (e il multi-giorno perdeva precisione nella matrice dei tempi reali).
-      const lat = parseFloat(document.getElementById("rp-custom-lat")?.value) || state.route.customLat || null;
-      const lng = parseFloat(document.getElementById("rp-custom-lng")?.value) || state.route.customLng || null;
-      const saved = await api("/api/addresses", {
-        method: "POST",
-        body: JSON.stringify({
-          customer: state.route.customCustomer, location: state.route.customLocation,
-          fullAddress: state.route.customAddress,
-          weeklyHours: wh || null,
-          lat, lng,
-          defaultDuration: state.route.customDuration || state.settings.defaultStopDuration || 45,
-          phone: (document.getElementById("rp-custom-phone")?.value || state.route.customPhone || "").trim()
-        })
-      }).catch(() => null);
-      await refreshAllData();
-      state.route.stops.push({
-        uid: crypto.randomUUID(),
-        addressId: saved?.id, customer: state.route.customCustomer, location: state.route.customLocation,
-        fullAddress: state.route.customAddress, durationMinutes: state.route.customDuration || state.settings.defaultStopDuration || 45,
-        phone: (document.getElementById("rp-custom-phone")?.value || state.route.customPhone || "").trim(),
-        // se il server ha geocodificato lui, usa le sue coordinate
-        lat: saved?.lat ?? lat, lng: saved?.lng ?? lng,
-        weeklyHours: wh, recognized: true
-      });
-      Object.assign(state.route, { customCustomer: "", customLocation: "", customAddress: "", customDuration: null, customPhone: "", customWeeklyHours: null, customLat: null, customLng: null });
-      render();
-      showToast("Tappa aggiunta e salvata");
+      showToast(save ? "Tappa aggiunta e salvata in archivio" : "Tappa aggiunta (non salvata in archivio)");
       return;
     }
 
@@ -8156,12 +7191,6 @@ function bindEvents() {
     const mdDownBtn = e.target.closest("[data-md-down]");
     if (mdDownBtn) { mdMove(mdDownBtn.getAttribute("data-md-down"), "down"); return; }
     if (e.target.closest("#md-recalc")) { await planMultiDayRecalc(); return; }
-    if (e.target.closest("#listen-command")) { toggleVoiceRecording(); return; }
-    if (e.target.closest("#apply-command")) {
-      try { await applyVoiceCommand(); } catch (err) { showToast(err.message); }
-      return;
-    }
-
     const checkOpening = e.target.closest("[data-check-opening]");
     if (checkOpening) {
       const id = checkOpening.dataset.checkOpening;
@@ -8170,18 +7199,12 @@ function bindEvents() {
       if (statusEl.style.display !== "none") { statusEl.style.display = "none"; return; }
       statusEl.style.display = "block";
       statusEl.textContent = "⏳ Verifica in corso…";
-      const today = new Date().toISOString().slice(0, 10);
       try {
-        const data = await api(`/api/addresses/${id}/opening?date=${today}`);
-        const dayNames = ["domenica","lunedì","martedì","mercoledì","giovedì","venerdì","sabato"];
-        const todayName = dayNames[new Date().getDay()];
-        const todayLine = data.weekdayText
-          ? data.weekdayText.find(l => l.toLowerCase().startsWith(todayName.slice(0, 3))) || data.weekdayText[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1]
-          : null;
-        const statusIcon = data.isOpen === true ? "🟢 Aperto" : data.isOpen === false ? "🔴 Chiuso" : "⚫ Sconosciuto";
-        statusEl.innerHTML = `<span class="opening-badge">${statusIcon}</span>${todayLine ? `<span class="opening-hours-today">${escapeHtml(todayLine)}</span>` : ""}`;
-      } catch {
-        statusEl.textContent = "Orari non disponibili";
+        const data = await api(`/api/addresses/${id}/opening`); // senza data = adesso, in Italia
+        const status = data.isOpen === true ? "🟢 Aperto ora" : data.isOpen === false ? "🔴 Chiuso ora" : "⚫ Orari non indicati su Google";
+        statusEl.innerHTML = `<span class="opening-badge">${status}</span>${data.dayText ? `<span class="opening-hours-today">${escapeHtml(data.dayText)}</span>` : ""}`;
+      } catch (err) {
+        statusEl.textContent = err.message || "Orari non disponibili";
       }
       return;
     }
@@ -8190,9 +7213,7 @@ function bindEvents() {
     if (editAddr) {
       const addr = state.allAddresses.find(a => String(a.id) === editAddr.dataset.editAddress) || state.addresses.find(a => String(a.id) === editAddr.dataset.editAddress);
       if (!addr || addr.id == null) { showToast("Contatto non trovato, riprova"); return; } // niente form senza id → niente doppione al salvataggio
-      state.addressForm = { ...emptyForm, ...addr };
-      render();
-      requestAnimationFrame(() => document.getElementById("address-form")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      openAddressForm(addr);
       return;
     }
 
@@ -8250,18 +7271,22 @@ function bindEvents() {
     if (e.target.closest("#archive-delete-selected")) {
       const ids = [...state.archiveSelected];
       if (!ids.length) return;
+      if (!confirm(`Eliminare ${ids.length === 1 ? "il contatto selezionato" : `i ${ids.length} contatti selezionati`}? Non si può annullare.`)) return;
+      showSpinner(`Eliminazione ${ids.length} contatt${ids.length === 1 ? "o" : "i"}…`);
       try {
-        showSpinner(`Eliminazione ${ids.length} contatt${ids.length === 1 ? "o" : "i"}…`);
-        await Promise.all(ids.map(id => api(`/api/addresses/${id}`, { method: "DELETE" })));
-        state.archiveSelected = new Set();
-        state.archiveSelectMode = false;
+        // Pochi alla volta: con molti contatti insieme il database rifiutava una parte delle richieste.
+        const failed = [];
+        for (let i = 0; i < ids.length; i += 5) {
+          await Promise.all(ids.slice(i, i + 5).map(id => api(`/api/addresses/${id}`, { method: "DELETE" }).catch(err => failed.push({ id, err }))));
+        }
         await refreshAllData();
-        renderArchive();
-        showToast(`${ids.length} contatt${ids.length === 1 ? "o eliminato" : "i eliminati"}`);
-      } catch (err) {
-        showToast("Errore nell'eliminazione: " + err.message);
+        state.archiveSelected = new Set(failed.map(f => f.id));
+        state.archiveSelectMode = failed.length > 0;
+        const done = ids.length - failed.length;
+        showToast(failed.length ? `${done} eliminati, ${failed.length} no: ${failed[0].err.message}` : `${done} contatt${done === 1 ? "o eliminato" : "i eliminati"}`, failed.length ? 5000 : undefined);
       } finally {
         hideSpinner();
+        renderArchive();
       }
       return;
     }
@@ -8319,105 +7344,61 @@ function bindEvents() {
 
     const visitRow = e.target.closest("[data-load-route]");
     if (visitRow) {
-      const routeId = visitRow.dataset.loadRoute;
-      const route = state.savedRoutes.find(r => String(r.id) === String(routeId));
-      if (route) { state.result = route; setActiveTab("result"); }
-      else {
-        // Load full route from server
-        api(`/api/routes/${routeId}`).then(raw => {
-          if (raw) { state.result = raw; setActiveTab("result"); }
-        });
-      }
+      await openSavedRoute(visitRow.dataset.loadRoute);
       return;
     }
 
-    if (e.target.closest("#new-address") || e.target.closest("#cancel-address")) {
-      state.addressForm = { ...emptyForm };
-      render();
-      return;
-    }
+    if (e.target.closest("#new-address")) { openAddressForm(null); return; }
+    if (e.target.closest("#cancel-address")) { closeAddressForm(); return; }
 
     if (e.target.closest("#use-current-pos")) { useCurrentPosition(); return; }
-    if (e.target.closest("#open-map-picker")) { openMapPicker(); return; }
-    if (e.target.closest("#rp-custom-map-btn")) {
-      // Salva PRIMA quello che l'utente ha già digitato a mano (Cliente, Sede, Indirizzo,
-      // Durata): onConfirm chiude con render(), che ricostruisce gli input da state.route —
-      // senza questo, i campi non ancora salvati (tipicamente la SEDE) venivano cancellati.
-      updateRouteFromForm();
-      state.rpManualOpen = true; // il pannello resta aperto dopo il render
-      openMapPickerForField({
-        labelEl: document.querySelector("#rp-custom-customer"),
-        addressEl: document.querySelector("#rp-custom-address"),
-        latEl: document.querySelector("#rp-custom-lat"),
-        lngEl: document.querySelector("#rp-custom-lng"),
-        phoneEl: document.querySelector("#rp-custom-phone"),
-        // Solo compilazione: si torna alla scheda per correggere cliente/sede, poi si
-        // salva UNA volta con "+ Salva e aggiungi" (o si usa senza salvare).
-        fillOnly: true,
-        onConfirm: (label, address, lat, lng, weeklyHours, phone) => {
-          // Maps compila solo i campi VUOTI: un nome scritto a mano dall'utente vince
-          // sempre sul nome del luogo Google. Indirizzo/coordinate invece sì, sono il
-          // motivo per cui si apre la mappa.
-          if (label && !state.route.customCustomer) state.route.customCustomer = label;
-          if (address) state.route.customAddress = address;
-          if (lat) state.route.customLat = lat;
-          if (lng) state.route.customLng = lng;
-          if (weeklyHours) state.route.customWeeklyHours = weeklyHours;
-          if (phone) state.route.customPhone = phone;
-          render();
-          showToast(weeklyHours
-            ? "Luogo e orari compilati — controlla cliente e sede, poi salva"
-            : "Luogo compilato — controlla cliente e sede, poi salva");
+    if (e.target.closest("#open-map-picker")) {
+      syncAddressForm();
+      openMapPicker({
+        lat: state.addressForm.lat, lng: state.addressForm.lng, pointOnly: true,
+        onPick: ({ lat, lng, address, place }) => {
+          if (place) { applyPlaceToForm(place, { moved: true }); return; }
+          setCoordFields(lat, lng, address);
+          showToast("Posizione aggiornata");
         }
-        // NIENTE onUseDirectly: il picker non aggiunge più la tappa al volo. Si torna alla
-        // scheda, dove i due pulsanti finali restano disponibili DOPO la revisione:
-        // "+ Usa senza salvare" (tappa provvisoria) e "+ Salva e aggiungi" (archivio).
       });
+      return;
+    }
+    if (e.target.closest("#rp-custom-map-btn")) {
+      // Solo compilazione: si torna alla scheda per correggere cliente/sede, poi si salva UNA volta
+      // con "+ Salva e aggiungi" (o si usa senza salvare). Se il selettore salvasse da sé in archivio
+      // finirebbe un doppione col nome grezzo di Google.
+      updateRouteFromForm();
+      openMapPicker({ lat: state.route.customLat, lng: state.route.customLng, onPick: point => fillManualStop(point, true) });
       return;
     }
 
     // Weekly hours: toggle disabled state
-    if (e.target.closest("#complete-with-maps-btn")) {
-      completeFormWithMaps();
-      return;
-    }
+    if (e.target.closest("#complete-with-maps-btn")) { completeWithMaps(e.target.closest("form")); return; }
 
     if (e.target.closest("#wh-fill-all-btn")) {
-      // Copy Monday's hours to all non-closed days
-      const rows = document.querySelectorAll(".wh-row");
-      let srcRow = null;
-      rows.forEach(r => { if (Number(r.dataset.day) === 1) srcRow = r; });
-      if (!srcRow) return;
-      const om = srcRow.querySelector(".wh-om")?.value || "";
-      const cm = srcRow.querySelector(".wh-cm")?.value || "";
-      const oa = srcRow.querySelector(".wh-oa")?.value || "";
-      const ca = srcRow.querySelector(".wh-ca")?.value || "";
-      const cont = srcRow.querySelector(".wh-cont")?.checked;
+      // Copia gli orari del lunedì su tutti i giorni non segnati "chiuso"
+      const rows = [...document.querySelectorAll(".wh-row[data-day]")];
+      const source = rows.find(r => r.dataset.day === "1");
+      if (!source) return;
+      const val = sel => source.querySelector(sel)?.value || "";
+      const cont = Boolean(source.querySelector(".wh-cont")?.checked);
       rows.forEach(r => {
-        if (r === srcRow) return;
-        if (r.querySelector(".wh-closed")?.checked) return;
-        const setV = (sel, v) => { const el = r.querySelector(sel); if (el) el.value = v; };
-        setV(".wh-om", om); setV(".wh-cm", cont ? "" : cm);
-        setV(".wh-oa", cont ? "" : oa); setV(".wh-ca", ca);
-        const contEl = r.querySelector(".wh-cont");
-        if (contEl) contEl.checked = !!cont;
+        if (r === source || r.querySelector(".wh-closed")?.checked) return;
+        r.querySelector(".wh-cont").checked = cont;
+        r.querySelector(".wh-om").value = val(".wh-om");
+        r.querySelector(".wh-cm").value = cont ? "" : val(".wh-cm");
+        r.querySelector(".wh-oa").value = cont ? "" : val(".wh-oa");
+        r.querySelector(".wh-ca").value = val(".wh-ca");
+        refreshHoursRow(r);
       });
+      syncFormOf(source);
       return;
     }
 
     if (e.target.classList.contains("wh-closed") || e.target.classList.contains("wh-cont")) {
       const row = e.target.closest(".wh-row");
-      if (row) {
-        const closed = row.querySelector(".wh-closed")?.checked;
-        const cont = row.querySelector(".wh-cont")?.checked;
-        const times = row.querySelector(".wh-row-times");
-        if (times) times.style.display = closed ? "none" : "";
-        row.querySelector(".wh-cont") && (row.querySelector(".wh-cont").disabled = closed);
-        row.querySelector(".wh-om") && (row.querySelector(".wh-om").disabled = closed);
-        row.querySelector(".wh-cm") && (row.querySelector(".wh-cm").disabled = closed || cont);
-        row.querySelector(".wh-oa") && (row.querySelector(".wh-oa").disabled = closed || cont);
-        row.querySelector(".wh-ca") && (row.querySelector(".wh-ca").disabled = closed);
-      }
+      if (row) refreshHoursRow(row);
       return;
     }
 
@@ -8476,39 +7457,13 @@ function bindEvents() {
       return;
     }
 
-    // manual order controls — manualOrderRows stores only the unique stops (no split/type rows)
+    // riordino manuale
     const moveUp = e.target.closest("[data-move-up]");
-    if (moveUp) {
-      const i = Number(moveUp.dataset.moveUp);
-      const result = normalizeSavedRoute(state.result);
-      const stops = getOrderableStops(result);
-      [stops[i - 1], stops[i]] = [stops[i], stops[i - 1]];
-      state.manualOrderRows = stops;
-      render();
-      return;
-    }
-
+    if (moveUp) { moveOrderItem(Number(moveUp.dataset.moveUp), -1); return; }
     const moveDown = e.target.closest("[data-move-down]");
-    if (moveDown) {
-      const i = Number(moveDown.dataset.moveDown);
-      const result = normalizeSavedRoute(state.result);
-      const stops = getOrderableStops(result);
-      [stops[i], stops[i + 1]] = [stops[i + 1], stops[i]];
-      state.manualOrderRows = stops;
-      render();
-      return;
-    }
-
+    if (moveDown) { moveOrderItem(Number(moveDown.dataset.moveDown), 1); return; }
     if (e.target.closest("#replan-order")) { await replanWithOrder(true); return; }
-    if (e.target.closest("#reset-order")) {
-      state.manualOrderRows = null;
-    state.expandedStops = new Set();
-    state.expandedPanels = new Set();
-    state.resultLunchEnabled = null;
-    state.dirtyStops = new Set();
-      await replanWithOrder(false);
-      return;
-    }
+    if (e.target.closest("#reset-order")) { await replanWithOrder(false); return; }
   });
 
   // Auto-detect phone/email from notes
@@ -8534,78 +7489,15 @@ function bindEvents() {
     }
 
     if (e.target.id === "result-date-input") {
-      const newDate = e.target.value;
-      if (!newDate) return;
-      (async () => {
-        try {
-          showToast("Ricalcolo in corso…");
-          const res = state.result;
-          // Ricostruisce le tappe riunendo i tronconi delle tappe spezzate e
-          // preservando la durata personalizzata (vedi rebuildStopsFromResultRows).
-          const stopsFromRows = rebuildStopsFromResultRows(res?.rows);
-          const stops = stopsFromRows.length ? stopsFromRows
-            : (res?.plannedStops || []).map(s => ({ ...s, uid: s.uid || crypto.randomUUID() }));
-          if (!stops.length) { showToast("Nessuna tappa da ricalcolare"); return; }
-          state.route = {
-            ...state.route,
-            id: res?.id ?? state.route.id ?? null, // preserva l'id: ricalcolo IN PLACE, non un duplicato
-            scheduledDate: newDate,
-            name: res?.name || state.route.name,
-            startLabel: res?.start?.label || res?.startLabel || state.route.startLabel,
-            startAddress: res?.start?.address || res?.startAddress || state.route.startAddress,
-            endSameAsStart: res?.end?.sameAsStart ?? state.route.endSameAsStart,
-            endLabel: res?.end?.label || res?.endLabel || state.route.endLabel,
-            endAddress: res?.end?.address || res?.endAddress || state.route.endAddress,
-            startTime: res?.startTime || state.route.startTime,
-            lunchBreak: res?.lunchBreak ?? state.route.lunchBreak,
-            lunchBreakMinutes: res?.lunchBreakMinutes || state.route.lunchBreakMinutes,
-            stops
-          };
-          if (state.result) state.result = { ...state.result, scheduledDate: newDate };
-          await planCurrentRoute();
-        } catch (err) {
-          showToast(err.message);
-        }
-      })();
+      const input = e.target;
+      onDateSettled(input, () => state.result?.scheduledDate || "", date => replanFromResult({ scheduledDate: date }, { spinner: "Ricalcolo per la nuova data…" }));
       return;
     }
 
     const reschedule = e.target.closest("[data-reschedule-route]");
     if (reschedule) {
       const id = reschedule.dataset.rescheduleRoute;
-      const newDate = reschedule.value;
-      if (!newDate) return;
-      (async () => {
-        try {
-          showToast("Ricalcolo in corso…");
-          const raw = await api(`/api/routes/${id}`);
-          // Ricostruisci le tappe dalle righe del giro (il payload salvato ha rows, non plannedStops)
-          const stopsFromRows = rebuildStopsFromResultRows(raw.rows);
-          const stops = stopsFromRows.length ? stopsFromRows
-            : (raw.plannedStops || raw.payload?.plannedStops || []).map(s => ({ ...s, uid: s.uid || crypto.randomUUID() }));
-          if (!stops.length) { showToast("Nessuna tappa da ricalcolare"); return; }
-          state.route = {
-            ...state.route,
-            id: Number(id), // preserva l'id: ricalcolo IN PLACE, non un duplicato
-            name: raw.name || state.route.name,
-            scheduledDate: newDate,
-            startLabel: raw.start?.label || raw.startLabel || state.route.startLabel,
-            startAddress: raw.start?.address || raw.startAddress || state.route.startAddress,
-            endSameAsStart: raw.end?.sameAsStart ?? state.route.endSameAsStart,
-            endLabel: raw.end?.label || raw.endLabel || state.route.endLabel,
-            endAddress: raw.end?.address || raw.endAddress || state.route.endAddress,
-            startTime: raw.startTime || state.route.startTime,
-            timingMode: raw.timingMode || state.route.timingMode,
-            lunchBreak: raw.lunchBreak ?? state.route.lunchBreak,
-            lunchBreakMinutes: raw.lunchBreakMinutes || state.route.lunchBreakMinutes,
-            stops
-          };
-          setActiveTab("route");
-          await planCurrentRoute();
-        } catch (err) {
-          showToast(err.message);
-        }
-      })();
+      onDateSettled(reschedule, () => state.savedRoutes.find(r => String(r.id) === String(id))?.scheduledDate || "", date => rescheduleSavedRoute(id, date));
     }
   });
 
@@ -8613,8 +7505,8 @@ function bindEvents() {
     e.preventDefault();
     if (e.target.id === "address-form") {
       try {
-        await saveAddressForm(e.target);
-        if (state.importWizard) advanceWizard(true);
+        const saved = await saveAddressForm(e.target);
+        if (saved && state.importWizard) advanceWizard(true);
       } catch (err) { showToast(err.message); }
     }
   });
@@ -8762,7 +7654,7 @@ function renderAuthScreen(isSetup = false) {
 
 async function initApp() {
   await loadInitialData();
-  await refreshFolders();
+  updateGreeting();
   render();
 }
 
@@ -8786,6 +7678,9 @@ async function _bonificaOutbox() {
 
 // Login riuscito (o sessione valida all'avvio): entra in modalità operativa.
 async function onLoginOk(user) {
+  // È entrato un altro account senza ricaricare l'app: giro aperto e modulo sono dell'utente di prima.
+  if (state._lastUserId != null && state._lastUserId !== user.id) { window.location.reload(); return; }
+  state._lastUserId = user.id;
   state.user = user;
   state._authVerified = true;
   state._syncEnabled = true;
@@ -8896,21 +7791,18 @@ async function recuperaDatiDispositivo() {
     // 4) Piani multi-giorno
     const pkey = p => (p.name || "").trim().toLowerCase();
     const srvPlanKeys = new Set(srvPlans.map(pkey));
-    let nP = 0;
     for (const p of locPlans) {
       if (srvPlanKeys.has(pkey(p))) continue;
       srvPlanKeys.add(pkey(p)); // evita doppioni tra due piani locali con lo stesso nome
       const payload = { ...(p.payload || {}) };
       payload.stops = remapStops(payload.stops);
       await api("/api/multiday-plans", { method: "POST", body: JSON.stringify({ name: p.name, payload }) }).catch(() => {});
-      nP++;
     }
 
     // 5) Impostazioni personali
     if (locSettings) await api("/api/settings", { method: "PUT", body: JSON.stringify(locSettings) }).catch(() => {});
 
     await loadInitialData();
-    await refreshFolders();
     hideSpinner();
     render();
     showToast(`Recupero completato: ${nR} giri e ${nA} contatti caricati sul tuo account ✓`);
@@ -8975,9 +7867,41 @@ bindEvents();
 // riprova a inviarle. Online-first: nessun'altra logica di sync in background.
 window.addEventListener("online", () => { if (state.user) _bonificaOutbox().catch(() => {}); });
 
+// Sul telefono l'app installata resta in memoria per giorni: tornandoci si riallineano la data
+// proposta e i dati, e si controlla se è uscita una versione nuova.
+let _swRegistration = null;
+let _hiddenSince = 0;
+function onAppResume() {
+  refreshFormDay();
+  if (!state.user || !_hiddenSince || Date.now() - _hiddenSince < 5 * 60000) return;
+  _swRegistration?.update().catch(() => {});
+  refreshSavedRoutesInBackground();
+  refreshAddressesForRoute();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { _hiddenSince = Date.now(); return; }
+  onAppResume();
+});
+window.addEventListener("pageshow", e => { if (e.persisted) onAppResume(); });
+
+// La versione nuova parte al ricaricamento: lo si propone, senza farlo da soli, perché si
+// perderebbe il percorso che si sta scrivendo.
+function showUpdateNotice() {
+  if (document.getElementById("update-notice")) return;
+  const el = document.createElement("div");
+  el.id = "update-notice";
+  el.className = "update-notice";
+  el.innerHTML = `<span>È uscita una versione nuova dell'app.</span><button type="button" class="btn primary" id="update-now">Aggiorna</button><button type="button" class="btn icon-btn" id="update-later" title="Più tardi">${I.close(13)}</button>`;
+  document.body.appendChild(el);
+  el.querySelector("#update-now").onclick = () => window.location.reload();
+  el.querySelector("#update-later").onclick = () => el.remove();
+}
+
 if ("serviceWorker" in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller); // al primo avvio non è un aggiornamento
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) showUpdateNotice(); });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/service-worker.js").catch(() => {});
+    navigator.serviceWorker.register("/service-worker.js").then(reg => { _swRegistration = reg; }).catch(() => {});
   });
 }
 

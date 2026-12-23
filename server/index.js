@@ -38,7 +38,6 @@ import {
   getSession,
   extendSession,
   deleteSession,
-  countRoutesByDate,
   hasAnyUser,
   assignOrphanedData,
   purgeExpiredSessions,
@@ -52,16 +51,14 @@ import {
   adminGetStats,
   getDbMode,
   getDbPath,
-  runSql,
   quickDbCheck
 } from "./db.js";
 import { hashPassword, verifyPassword, generateToken } from "./auth.js";
 import { loadEnv } from "./env.js";
-import { isOpenAtTime, resolvePlace } from "./googleMapsService.js";
-import { planRoute } from "./planner.js";
+import { isLocated, isOpenAtTime, resolvePlace } from "./googleMapsService.js";
+import { planRoute, todayInItaly } from "./planner.js";
 import { planMultiDay } from "./multiDayPlanner.js";
 import { routeShape } from "./googleMapsService.js";
-import { parseVoiceCommand } from "./voiceParser.js";
 import { attachWeather, shouldRefreshWeather } from "./weatherService.js";
 import { trackCall, initApiStatsTable, getApiStats, getApiStatsDetail } from "./apiStats.js";
 import { inspectOldDbs, importOldDb } from "./dbImport.js";
@@ -141,25 +138,35 @@ const mimeTypes = {
   ".jpeg": "image/jpeg"
 };
 
-// ── Login rate limiting (in-memory, per IP) ───────────────────────────────────
-const loginAttempts = new Map(); // ip → { count, resetAt }
-const LOGIN_MAX_ATTEMPTS = 10;
-const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 min
-
-function checkLoginRateLimit(ip) {
-  const now = Date.now();
-  const entry = loginAttempts.get(ip);
-  if (!entry || now > entry.resetAt) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
-    return true;
-  }
-  entry.count++;
-  if (entry.count > LOGIN_MAX_ATTEMPTS) return false;
-  return true;
+// Indirizzo di chi fa la richiesta. Su Vercel `socket.remoteAddress` è quello del proxy, uguale
+// per tutti: con quello i limiti di accesso erano condivisi fra TUTTI gli utenti (10 accessi in
+// 15 minuti bloccavano chiunque). `x-forwarded-for` lo scrive Vercel, non il client.
+function clientIp(request) {
+  return request.headers["x-forwarded-for"]?.split(",")[0].trim()
+    || request.headers["x-real-ip"]
+    || request.socket.remoteAddress
+    || "unknown";
 }
 
-function resetLoginRateLimit(ip) {
-  loginAttempts.delete(ip);
+// ── Limite tentativi (in memoria) ─────────────────────────────────────────────
+// Per l'accesso contano solo i tentativi FALLITI, per coppia indirizzo+utente, più un tetto
+// largo per indirizzo (più persone dietro la stessa rete non devono bloccarsi a vicenda).
+const loginAttempts = new Map(); // chiave → { count, resetAt }
+const LOGIN_MAX_ATTEMPTS = 10;
+const LOGIN_MAX_PER_IP = 60;
+const REGISTER_MAX_PER_IP = 20;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 min
+
+function attemptsBlocked(key, max) {
+  const entry = loginAttempts.get(key);
+  return Boolean(entry && Date.now() <= entry.resetAt && entry.count >= max);
+}
+
+function countAttempt(key) {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || now > entry.resetAt) loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  else entry.count++;
 }
 
 // Periodically clean up stale entries (every 30 min)
@@ -216,7 +223,7 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin",
-  "Permissions-Policy": "geolocation=(self), camera=(), microphone=(self)"
+  "Permissions-Policy": "geolocation=(self), camera=(), microphone=()"
 };
 
 // Chiusura INFALLIBILE della risposta: mai lanciare, mai lasciare socket appesi.
@@ -298,12 +305,11 @@ async function authenticate(request) {
 // Un contatto d'archivio deve SEMPRE finire salvato con lat/lng: senza coordinate il planner
 // non può calcolare le distanze (v5.102) e il multi-giorno perde la matrice dei tempi reali.
 // Rete di sicurezza lato server valida per OGNI via di salvataggio (scheda archivio, "+ Salva e
-// aggiungi", import contatti Google, comando vocale, client vecchi): se l'indirizzo c'è ma le
+// aggiungi", import contatti Google, client vecchi): se l'indirizzo c'è ma le
 // coordinate no, si geocodifica prima di scrivere sul DB.
-// PRUDENZA: si accetta SOLO una geocodifica vera di Google. `resolvePlace` ha due fallback —
-// il centroide di città e, come ultima spiaggia, le coordinate di casa (46.004, 11.196):
-// persistere quelle metterebbe silenziosamente il contatto a casa, cosa peggiore del non
-// averle. Un errore non blocca mai il salvataggio.
+// PRUDENZA: si accetta SOLO una posizione vera di Google. `resolvePlace` ha due fallback — il
+// centro della città e, come ultima spiaggia, un segnaposto: salvarli metterebbe in silenzio il
+// contatto nel posto sbagliato, peggio del non averle. Un errore non blocca mai il salvataggio.
 async function ensureAddressCoords(body) {
   if (!body || typeof body !== "object") return;
   const has = (v) => v != null && v !== "" && Number.isFinite(Number(v)) && Number(v) !== 0;
@@ -406,6 +412,28 @@ function serveStatic(request, response) {
 // Finestra di dedup per /api/plan: chiave → { at, promise }
 const recentPlanRequests = new Map();
 
+const MONTHS_IT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+const DAYS_IT = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
+function shortDateIt(iso) {
+  const [, m, day] = /^\d{4}-(\d{2})-(\d{2})/.exec(iso || "") || [];
+  return m ? `${Number(day)} ${MONTHS_IT[Number(m) - 1]}` : null;
+}
+
+// Il nome automatico finisce con la data ("Trento — 28 dic", "Giorno 3 — lun 28 dic"): se il giro
+// cambia giorno va aggiornata, altrimenti in elenco si legge una data e il giro è in un'altra.
+// I nomi scritti a mano, senza quella coda, non si toccano.
+async function redatedName(name, oldDate, newDate, routeId, userId) {
+  const from = shortDateIt(oldDate), to = shortDateIt(newDate);
+  if (!name || !from || !to || from === to) return name;
+  const m = new RegExp(`^(.*) — ((?:${DAYS_IT.join("|")}) )?${from}(?: \\(\\d+\\))?$`).exec(name);
+  if (!m) return name;
+  const weekday = m[2] ? `${DAYS_IT[new Date(`${newDate}T12:00:00`).getDay()]} ` : "";
+  const candidate = `${m[1]} — ${weekday}${to}`;
+  let next = candidate;
+  for (let n = 2; await routeNameExists(next, userId, routeId); n++) next = `${candidate} (${n})`;
+  return next;
+}
+
 async function handleApi(request, response) {
   const method = request.method || "GET";
   let url;
@@ -434,8 +462,7 @@ async function handleApi(request, response) {
         databaseUrlConfigured: Boolean(
           process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL
         ),
-        mapApiConfigured: Boolean(process.env.GOOGLE_MAPS_API_KEY),
-        whisperConfigured: Boolean(process.env.OPENAI_API_KEY)
+        mapApiConfigured: Boolean(process.env.GOOGLE_MAPS_API_KEY)
       });
     }
 
@@ -503,18 +530,19 @@ async function handleApi(request, response) {
         const token = generateToken();
         await createSession(token, user.id);
         response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Set-Cookie": sessionCookie(token), ...SECURITY_HEADERS });
-        response.end(JSON.stringify({ id: user.id, username: user.username }));
+        response.end(JSON.stringify({ id: user.id, username: user.username, nickname: user.nickname || null }));
         return;
       }
 
       if (method === "POST" && url.pathname === "/api/auth/register") {
-        const ip = request.socket.remoteAddress || "unknown";
-        if (!checkLoginRateLimit(ip)) {
+        const regKey = `reg|${clientIp(request)}`;
+        if (attemptsBlocked(regKey, REGISTER_MAX_PER_IP)) {
           return sendJson(response, 429, { error: "Troppi tentativi. Riprova tra 15 minuti." });
         }
         const body = await parseBody(request);
-        const { username, password } = body;
-        if (!username || !password || password.length < 6) return sendJson(response, 400, { error: "Username e password (min 6 caratteri) obbligatori" });
+        const username = String(body.username || "").trim(), password = String(body.password || "");
+        if (!username || password.length < 6) return sendJson(response, 400, { error: "Username e password (min 6 caratteri) obbligatori" });
+        countAttempt(regKey);
         const existing = await findUserByUsername(username.trim());
         if (existing) return sendJson(response, 409, { error: "Username già in uso" });
         const hash = await hashPassword(password);
@@ -523,27 +551,30 @@ async function handleApi(request, response) {
         const token = generateToken();
         await createSession(token, user.id);
         response.writeHead(201, { "Content-Type": "application/json; charset=utf-8", "Set-Cookie": sessionCookie(token), ...SECURITY_HEADERS });
-        response.end(JSON.stringify({ id: user.id, username: user.username }));
+        response.end(JSON.stringify({ id: user.id, username: user.username, nickname: user.nickname || null }));
         return;
       }
 
       if (method === "POST" && url.pathname === "/api/auth/login") {
-        const ip = request.socket.remoteAddress || "unknown";
-        if (!checkLoginRateLimit(ip)) {
+        const body = await parseBody(request);
+        const { remember } = body;
+        const username = String(body.username || "").trim(), password = String(body.password || "");
+        if (!username || !password) return sendJson(response, 400, { error: "Username e password obbligatori" });
+        const ipKey = `login|${clientIp(request)}`, userKey = `${ipKey}|${username.toLowerCase()}`;
+        if (attemptsBlocked(userKey, LOGIN_MAX_ATTEMPTS) || attemptsBlocked(ipKey, LOGIN_MAX_PER_IP)) {
           return sendJson(response, 429, { error: "Troppi tentativi. Riprova tra 15 minuti." });
         }
-        const body = await parseBody(request);
-        const { username, password, remember } = body;
-        if (!username || !password) return sendJson(response, 400, { error: "Username e password obbligatori" });
-        const user = await findUserByUsername(username.trim());
+        const user = await findUserByUsername(username);
         if (!user || !(await verifyPassword(password, user.password_hash))) {
+          countAttempt(ipKey);
+          countAttempt(userKey);
           return sendJson(response, 401, { error: "Credenziali non valide" });
         }
-        resetLoginRateLimit(ip);
+        loginAttempts.delete(userKey);
         const token = generateToken();
         await createSession(token, user.id);
         response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Set-Cookie": sessionCookie(token, remember !== false), ...SECURITY_HEADERS });
-        response.end(JSON.stringify({ id: user.id, username: user.username }));
+        response.end(JSON.stringify({ id: user.id, username: user.username, nickname: user.nickname || null }));
         return;
       }
 
@@ -579,10 +610,7 @@ async function handleApi(request, response) {
     if (url.pathname.startsWith("/api/admin")) {
       // Login admin — non richiede token
       if (method === "POST" && url.pathname === "/api/admin/login") {
-        const ip = request.headers["x-forwarded-for"]?.split(",")[0].trim()
-          || request.headers["x-real-ip"]
-          || request.socket.remoteAddress
-          || "unknown";
+        const ip = clientIp(request);
         if (!checkAdminRateLimit(ip)) {
           return sendJson(response, 429, { error: "Troppi tentativi. Riprova tra 30 minuti." });
         }
@@ -747,12 +775,25 @@ async function handleApi(request, response) {
         const detData = await detRes.json();
         const oh = detData.result?.opening_hours || null;
         const dateParam = url.searchParams.get("date");
-        const now = dateParam ? (() => { const [y,m,d] = dateParam.split("-").map(Number); return new Date(y, m-1, d); })() : new Date();
-        const targetDay = now.getDay();
-        const targetMin = now.getHours() * 60 + now.getMinutes();
-        const isOpen = isOpenAtTime(oh?.periods ?? null, targetDay, targetMin);
+        // Giorno e ora ITALIANI (il server è in UTC). Con `date` ma senza `time` si guarda se quel
+        // giorno apre: prima si controllava la mezzanotte, quindi rispondeva sempre "chiuso".
+        const nowIt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+        const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(dateParam || "") ? dateParam : todayInItaly();
+        const timeParam = url.searchParams.get("time") || (dateParam ? "" : nowIt);
+        const targetDay = new Date(`${targetDate}T12:00:00`).getDay();
+        const periods = oh?.periods ?? null;
+        let isOpen;
+        if (timeParam) {
+          const [hh, mm] = timeParam.split(":").map(Number);
+          isOpen = isOpenAtTime(periods, targetDay, hh * 60 + (mm || 0));
+        } else {
+          isOpen = Array.isArray(periods) && periods.length
+            ? periods.some(p => p.open?.day === targetDay || (p.open && !p.close))
+            : null;
+        }
         return sendJson(response, 200, {
           isOpen,
+          dayText: oh?.weekday_text?.[(targetDay + 6) % 7] ?? null,
           openNow: oh?.open_now ?? null,
           weekdayText: oh?.weekday_text ?? null,
           placeId
@@ -777,7 +818,9 @@ async function handleApi(request, response) {
       // submit / retry di rete) riusa il risultato senza creare un duplicato
       const dedupKey = `${userId}:${JSON.stringify(body)}`;
       const recent = recentPlanRequests.get(dedupKey);
-      if (recent && Date.now() - recent.at < 10000 && recent.promise) {
+      // Per un giro ESISTENTE si riusa solo la richiesta ancora in corso: a lavoro finito il giro
+      // può essere stato cambiato di nuovo (A→B→A in pochi secondi restituiva A lasciando salvato B).
+      if (recent && Date.now() - recent.at < 10000 && recent.promise && !(body.id && recent.done)) {
         return sendJson(response, 200, await recent.promise);
       }
       // Un replan che punta a un id specifico NON deve MAI creare un nuovo giro: se l'id
@@ -794,13 +837,21 @@ async function handleApi(request, response) {
       // "non si ottimizzano"). Capita se il client non ha geocodificato (chiave Maps assente
       // lato client, o contatti d'archivio salvati senza coordinate). resolvePlace ritorna
       // subito quando le coordinate ci sono già: nessun costo per chi le ha (es. archivio Maps).
+      const notLocated = [];   // indirizzi che nessuno sa dove mettere → il giro NON si calcola
+      let mapsDown = false;
       const _ensureCoords = async (place) => {
         if (!place) return;
         const has = place.lat != null && place.lng != null && Number(place.lat) !== 0 && Number(place.lng) !== 0;
         if (has) return;
-        if (!(place.fullAddress || place.address)) return;
+        const address = place.fullAddress || place.address;
+        if (!address) return;
         try {
           const c = await resolvePlace(place);
+          if (!isLocated(c)) {
+            notLocated.push(place.customer ? `${place.customer} (${address})` : address);
+            if (!c?.notFound) mapsDown = true;
+            return;
+          }
           if (c && c.lat != null && c.lng != null) { place.lat = c.lat; place.lng = c.lng; }
         } catch { /* lascia com'è: il planner userà la stima locale */ }
       };
@@ -809,6 +860,15 @@ async function handleApi(request, response) {
         body.end && !body.end.sameAsStart ? _ensureCoords(body.end) : null,
         ...(Array.isArray(body.stops) ? body.stops.map(_ensureCoords) : [])
       ]);
+      if (notLocated.length) {
+        // Prima si usava in silenzio un punto fisso: chilometri e orari erano inventati.
+        const list = notLocated.slice(0, 3).join(", ") + (notLocated.length > 3 ? ` e altre ${notLocated.length - 3}` : "");
+        const err = new Error(mapsDown
+          ? `Google Maps non risponde: non riesco a trovare la posizione di ${list}. Riprova tra poco.`
+          : `Indirizzo non trovato: ${list}. Correggilo o scegli il punto sulla mappa.`);
+        err.status = mapsDown ? 503 : 422;
+        throw err;
+      }
       let route = await planRoute(body, settings, allAddresses);
       route = await attachWeather(route, { rowTimeoutMs: 3000 });
 
@@ -817,19 +877,19 @@ async function handleApi(request, response) {
         const existing = await getRoute(body.id, userId);
         if (existing) {
           route.id = existing.id;
-          route.name = existing.name; // preserve the original name
+          route.name = await redatedName(existing.name, existing.scheduledDate, route.scheduledDate, existing.id, userId);
           route.notes = existing.notes ?? route.notes;
-          await updateRoutePayload(existing.id, route, userId);
+          // Dati del giro che il pianificatore non conosce: vanno riportati sul nuovo calcolo.
+          for (const key of ["sharedBy", "source"]) {
+            if (route[key] === undefined && existing.payload?.[key] !== undefined) route[key] = existing.payload[key];
+          }
+          await updateRoutePayload(existing.id, route, userId, { name: route.name });
           return route;
         }
       }
 
       const autoName = await (async () => {
-          const MONTHS_IT = ["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"];
-          const d = route.scheduledDate;
-          const dateSuffix = d
-            ? (() => { const [, m, day] = d.split("-"); return `${Number(day)} ${MONTHS_IT[Number(m) - 1]}`; })()
-            : null;
+          const dateSuffix = shortDateIt(route.scheduledDate);
 
           // Customer stops only (no breaks, no split afternoon duplicates)
           const stops = (route.rows || []).filter(r => !r.type && r.stopPart !== "afternoon");
@@ -872,14 +932,19 @@ async function handleApi(request, response) {
       route.name = autoName; // echo del nome così la cache locale (IndexedDB) mostra subito il nome reale
       return route;
       })();
-      recentPlanRequests.set(dedupKey, { at: Date.now(), promise: planPromise });
+      const dedupEntry = { at: Date.now(), promise: planPromise, done: false };
+      recentPlanRequests.set(dedupKey, dedupEntry);
       for (const [k, v] of recentPlanRequests) {
         if (Date.now() - v.at > 30000) recentPlanRequests.delete(k);
       }
       try {
-        return sendJson(response, 200, await planPromise);
+        const planned = await planPromise;
+        dedupEntry.done = true;
+        dedupEntry.routeId = planned.id;
+        return sendJson(response, 200, planned);
       } catch (err) {
         recentPlanRequests.delete(dedupKey);
+        if (err.status) return sendJson(response, err.status, { error: err.message });
         throw err;
       }
     }
@@ -966,6 +1031,13 @@ async function handleApi(request, response) {
           existingWeather: route.weather || [],
           rowTimeoutMs: 3000
         });
+        // Nel frattempo il giro può essere stato ricalcolato (altro telefono, doppio tocco): in
+        // quel caso si salva niente e si restituisce la versione nuova.
+        const latest = await getRoute(stored.id, userId);
+        if (!latest) return sendJson(response, 404, { error: "Giro non trovato" });
+        if (latest.payload?.generatedAt !== stored.payload?.generatedAt) {
+          return sendJson(response, 200, { ...latest.payload, id: latest.id });
+        }
         await updateRoutePayload(stored.id, route, userId);
       }
       return sendJson(response, 200, route);
@@ -984,6 +1056,8 @@ async function handleApi(request, response) {
 
     if (routeMatch && method === "DELETE") {
       await deleteRoute(routeMatch[1], userId);
+      // Un giro appena cancellato e ricreato uguale deve essere un giro NUOVO, non quello eliminato
+      for (const [k, v] of recentPlanRequests) if (String(v.routeId) === routeMatch[1]) recentPlanRequests.delete(k);
       return sendJson(response, 200, { ok: true });
     }
 
@@ -1038,145 +1112,6 @@ async function handleApi(request, response) {
       return sendJson(response, 200, { token, url: shareUrl, expiresInDays: 5 });
     }
 
-    if (method === "POST" && url.pathname === "/api/voice/parse") {
-      const body = await parseBody(request);
-      const addresses = await listAddresses("", userId);
-      return sendJson(response, 200, parseVoiceCommand(body.text || "", addresses));
-    }
-
-    if (method === "POST" && url.pathname === "/api/voice/understand") {
-      if (!process.env.OPENAI_API_KEY) {
-        return sendJson(response, 400, { error: "OPENAI_API_KEY non configurata" });
-      }
-      const body = await parseBody(request);
-      const text = body.text || "";
-      const addresses = await listAddresses("", userId);
-      const today = new Date().toISOString().slice(0, 10);
-
-      const addressList = addresses.map(a =>
-        `id:${a.id} | "${a.customer}${a.location ? " — " + a.location : ""}" | ${a.fullAddress}`
-      ).join("\n");
-
-      const systemPrompt = `Sei un assistente per un pianificatore di percorsi di lavoro.
-Oggi è ${today}.
-L'utente parla in italiano e ti dà un comando vocale trascritto.
-Devi interpretarlo e restituire SOLO un oggetto JSON valido (senza markdown, senza commenti).
-
-## Elenco indirizzi disponibili
-${addressList}
-
-## Schema JSON di output
-{
-  "action": "update" | "optimize" | "remove",
-  "scheduledDate": "YYYY-MM-DD" | "",
-  "startTime": "HH:MM" | "",
-  "firstArrivalTime": "HH:MM" | "",
-  "arrivalLeadMinutes": number | null,
-  "start": { "label": string, "address": string } | null,
-  "end": { "label": string, "address": string } | null,
-  "stops": [
-    {
-      "addressId": number,
-      "customer": string,
-      "location": string,
-      "fullAddress": string,
-      "openMorning": string,
-      "closeMorning": string,
-      "openAfternoon": string,
-      "closeAfternoon": string,
-      "durationMinutes": number,
-      "lat": number | null,
-      "lng": number | null,
-      "recognized": true
-    }
-  ],
-  "removeStops": [{ "id": number, "customer": string, "location": string }],
-  "needsConfirmation": []
-}
-
-## Regole
-- Per le tappe: cerca nell'elenco sopra il contatto più simile al nome menzionato. Copia tutti i campi (addressId, customer, location, fullAddress, orari, lat, lng) dall'elenco. Se non trovi corrispondenza, metti recognized: false e lascia addressId null.
-- "ottimizza", "calcola", "salva e vai" → action: "optimize"
-- "rimuovi", "togli", "elimina" → action: "remove" e popola removeStops
-- Se dici "domani" calcola la data corretta rispetto a oggi (${today})
-- Restituisci SOLO il JSON, nessun testo aggiuntivo.`;
-
-      trackCall("openai", "chat_completions");
-      const oaiRes = await fetch("https://api.openai.com/v1/chat/completions", {
-        signal: AbortSignal.timeout(25000),
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          temperature: 0,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: text }
-          ]
-        })
-      });
-
-      if (!oaiRes.ok) {
-        const err = await oaiRes.json().catch(() => ({}));
-        return sendJson(response, 500, { error: err.error?.message || "Errore OpenAI" });
-      }
-      const oaiData = await oaiRes.json();
-      let parsed;
-      try {
-        parsed = JSON.parse(oaiData.choices[0].message.content);
-      } catch {
-        return sendJson(response, 500, { error: "Risposta AI non valida" });
-      }
-      parsed.transcript = text;
-      return sendJson(response, 200, parsed);
-    }
-
-    if (method === "POST" && url.pathname === "/api/voice/transcribe") {
-      if (!process.env.OPENAI_API_KEY) {
-        return sendJson(response, 400, { error: "OPENAI_API_KEY non configurata" });
-      }
-      const chunks = [];
-      let audioSize = 0;
-      const AUDIO_MAX_BYTES = 25 * 1024 * 1024; // 25 MB — Whisper limit
-      await new Promise((resolve, reject) => {
-        request.on("data", chunk => {
-          audioSize += chunk.length;
-          if (audioSize > AUDIO_MAX_BYTES) {
-            request.destroy();
-            reject(new Error("File audio troppo grande (max 25 MB)"));
-            return;
-          }
-          chunks.push(chunk);
-        });
-        request.on("end", resolve);
-        request.on("error", reject);
-      });
-      const audioBuffer = Buffer.concat(chunks);
-      if (!audioBuffer.length) return sendJson(response, 400, { error: "Audio vuoto" });
-      const contentType = request.headers["content-type"] || "audio/webm";
-      const form = new FormData();
-      form.append("file", new Blob([audioBuffer], { type: contentType }), "audio.webm");
-      form.append("model", "whisper-1");
-      form.append("language", "it");
-      trackCall("openai", "whisper");
-      const oaiRes = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-        signal: AbortSignal.timeout(50000),
-        method: "POST",
-        headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-        body: form
-      });
-      if (!oaiRes.ok) {
-        const err = await oaiRes.json().catch(() => ({}));
-        return sendJson(response, 500, { error: err.error?.message || "Errore Whisper" });
-      }
-      const data = await oaiRes.json();
-      return sendJson(response, 200, { text: data.text || "" });
-    }
-
     // POST /api/backup — riceve dump completo da IndexedDB, sostituisce tutti i dati del server
     if (method === "POST" && url.pathname === "/api/backup") {
       const body = await parseBody(request);
@@ -1229,7 +1164,7 @@ export function requestHandler(request, response) {
   // budget. Qualunque bug/attesa futura viene tagliata con un 503 leggibile
   // invece di appendere l'invocazione (su Vercel: fino a ~300s l'una).
   const reqPath = String(request.url || "");
-  const isSlow = /^\/api\/(plan|plan-multiday|voice\/|backup|admin\/(old-dbs|import-old-db))/.test(reqPath);
+  const isSlow = /^\/api\/(plan|plan-multiday|backup|admin\/(old-dbs|import-old-db))/.test(reqPath);
   const budgetMs = Number(process.env.WATCHDOG_MS) || (isSlow ? 60000 : 25000);
   const watchdog = setTimeout(() => {
     console.error(`WATCHDOG: risposta forzata dopo ${budgetMs}ms su ${request.method} ${reqPath}`);

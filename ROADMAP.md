@@ -71,20 +71,9 @@ Attivita:
 - Aggiungere creazione manuale veloce cliente da telefono.
 - Aggiungere preferiti e recenti.
 
-## Fase 2 - Ricerca vocale intelligente
+## Fase 2 - Ricerca vocale intelligente (annullata)
 
-Priorita: alta.
-
-Obiettivo: dire solo il nome cliente, attivita o locale e ottenere la tappa corretta.
-
-Attivita:
-
-- Migliorare `server/voiceParser.js`.
-- Cercare in cliente, attivita, sede, alias, note e indirizzo.
-- Calcolare punteggio di corrispondenza.
-- Se una corrispondenza e forte, aggiungere direttamente.
-- Se ci sono piu candidati, mostrare una scelta.
-- Se non c'e corrispondenza, aprire creazione nuovo cliente.
+I comandi vocali sono stati eliminati il 2026-12-23 su richiesta del titolare: vedi D012 in `DECISIONI.md`.
 
 ## Fase 3 - Nuovo design mobile-first
 
@@ -95,7 +84,6 @@ Obiettivo: avvicinare l'app al modello visivo allegato.
 Schermate:
 
 - Home/Dashboard.
-- Inserimento vocale.
 - Archivio clienti.
 - Percorso ottimizzato.
 - Storico lavori.
@@ -104,7 +92,6 @@ Attivita:
 
 - Ridisegnare navigazione inferiore con icone.
 - Aggiungere dashboard con riepilogo giorno.
-- Rendere il microfono un'azione primaria.
 - Riorganizzare archivio in clienti, preferiti, recenti.
 - Migliorare pagina percorso con mappa, tappe e navigazione.
 

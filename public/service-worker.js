@@ -1,8 +1,8 @@
-const CACHE_NAME = "percorsi-lavoro-v457";
+const CACHE_NAME = "percorsi-lavoro-v458";
 const STATIC_ASSETS = [
-  "/styles.css?v=20260906-1028",
-  "/app.js?v=20260906-1028",
-  "/manifest.webmanifest?v=20260906-1028",
+  "/styles.css?v=20261223-1029",
+  "/app.js?v=20261223-1029",
+  "/manifest.webmanifest?v=20261223-1029",
   "/icons/icon-180.svg",
   "/icons/icon-192.svg",
   "/icons/icon-512.svg"
@@ -26,20 +26,27 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const requestUrl = new URL(event.request.url);
 
-  if (event.request.method !== "GET") {
-    event.respondWith(fetch(event.request));
-    return;
-  }
+  // API, mappe e altri siti: ci pensa il browser, senza passare da qui
+  if (event.request.method !== "GET" || requestUrl.origin !== self.location.origin || requestUrl.pathname.startsWith("/api/")) return;
 
-  if (requestUrl.pathname.startsWith("/api/")) {
-    event.respondWith(fetch(event.request));
-    return;
-  }
-
-  // index.html: sempre dal server (contiene il tema SSR), mai da cache
-  if (requestUrl.pathname === "/" || requestUrl.pathname === "/index.html") {
+  // Pagina dell'app: sempre dal server (contiene il tema SSR). La copia serve SOLO senza rete, così
+  // si vede "Il server non risponde — Riprova" invece della pagina di errore del browser.
+  const isAppPage = requestUrl.pathname === "/" || requestUrl.pathname === "/index.html" || requestUrl.pathname.startsWith("/share/");
+  if (isAppPage) {
     event.respondWith(
-      fetch(event.request, { cache: "no-store" }).catch(() => caches.match("/index.html"))
+      fetch(event.request, { cache: "no-store" })
+        .then((response) => {
+          if (response.ok && !response.redirected) {
+            const copy = response.clone();
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy)));
+          }
+          return response;
+        })
+        .catch(async (err) => {
+          const copy = await caches.match("/index.html");
+          if (copy) return copy;
+          throw err;
+        })
     );
     return;
   }
@@ -50,10 +57,14 @@ self.addEventListener("fetch", (event) => {
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)));
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(async (err) => {
+        const copy = await caches.match(event.request);
+        if (copy) return copy;
+        throw err;
+      })
   );
 });

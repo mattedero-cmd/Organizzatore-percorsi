@@ -4,7 +4,7 @@
 
 L'app deve diventare un assistente pratico per tecnici e installatori che fanno piu interventi nella stessa giornata.
 
-L'utente deve poter dire o scrivere poche parole, ad esempio:
+L'utente deve poter scrivere poche parole, ad esempio:
 
 ```text
 Aggiungi Bar Centrale Rovereto
@@ -22,17 +22,17 @@ L'app deve riconoscere il cliente anche se l'utente ricorda solo:
 - indirizzo;
 - alias o parole nelle note.
 
-## Inserimento vocale desiderato
+## Inserimento tappe desiderato
+
+(I comandi vocali sono stati eliminati il 2026-12-23 su richiesta del titolare.)
 
 Il flusso ideale e:
 
-1. L'utente preme il pulsante microfono.
-2. Dice una frase naturale.
-3. L'app cerca nella rubrica clienti usando cliente, attivita, sede, alias, note e indirizzo.
-4. Se trova una corrispondenza buona, aggiunge la tappa.
-5. Se trova piu possibili clienti, mostra una scelta rapida.
-6. Se non trova nulla, propone di creare un nuovo cliente.
-7. L'utente conferma o corregge.
+1. L'utente scrive poche lettere nella ricerca.
+2. L'app cerca nella rubrica clienti usando cliente, attivita, sede, alias, note e indirizzo.
+3. Se trova una corrispondenza buona, aggiunge la tappa.
+4. Se trova piu possibili clienti, mostra una scelta rapida.
+5. Se non trova nulla, propone di creare un nuovo cliente.
 
 ## Struttura rubrica desiderata
 
@@ -62,7 +62,6 @@ Ogni voce rubrica deve avere:
 Stile mobile-first, vicino all'immagine allegata dall'utente:
 
 - dashboard iniziale con lavori del giorno, km totali e prossimo appuntamento;
-- grande pulsante centrale per inserimento vocale;
 - archivio clienti con ricerca rapida, preferiti e recenti;
 - percorso ottimizzato con mappa vera, tappe numerate e pulsanti di navigazione;
 - storico lavori con giri completati, annullati e passati;
@@ -73,7 +72,6 @@ Stile mobile-first, vicino all'immagine allegata dall'utente:
 ## Problemi aperti
 
 - La rubrica attuale non distingue ancora bene cliente, attivita/locale e alias.
-- Il parser vocale attuale cerca soprattutto `cliente + sede`.
 - Serve una ricerca fuzzy piu robusta.
 - Serve gestione dei casi ambigui: piu clienti simili.
 - L'import Excel e utile ma va pulito con attenzione per fogli con colonne spostate.

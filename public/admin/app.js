@@ -165,7 +165,7 @@ async function loadSessions() {
 // ── API call stats ────────────────────────────────────────────────────────────
 const SERVICE_LABELS = {
   google_maps: "Google Maps",
-  openai: "OpenAI",
+  openai: "OpenAI", // solo storico: serviva ai comandi vocali, tolti nella v5.130
   openroute: "OpenRoute / MapQuest",
   open_meteo: "Open-Meteo (meteo)",
   internal: "Interno"

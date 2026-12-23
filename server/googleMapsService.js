@@ -30,41 +30,89 @@ const CITY_COORDS = {
   "brescia": [45.541, 10.211], "milano": [45.464, 9.190],
   "padova": [45.407, 11.877], "vicenza": [45.546, 11.535],
   "venezia": [45.440, 12.315], "mantova": [45.156, 10.791],
-  "altopiano della vigolana": [46.004, 11.196], "vigolana": [46.004, 11.196],
-  "casa": [46.004, 11.196]
+  "altopiano della vigolana": [46.004, 11.196], "vigolana": [46.004, 11.196]
 };
 
 function localGeocode(place) {
   const text = [place.fullAddress, place.address, place.location, place.label, place.city].join(" ").toLowerCase();
   for (const [city, [lat, lng]] of Object.entries(CITY_COORDS)) {
-    if (text.includes(city)) return { lat, lng, source: "local-city" };
+    // Parola intera: "arco" non deve corrispondere a "Via Marconi" o "Parco"
+    if (new RegExp(`(^|[^a-zà-ù])${city}($|[^a-zà-ù])`).test(text)) return { lat, lng, source: "local-city" };
   }
   return null;
 }
 
+// Posizioni già trovate: la partenza predefinita non ha coordinate e veniva richiesta a Google a
+// ogni calcolo.
+const locatedCache = new Map();
+const LOCATED_CACHE_MAX = 500;
+
+// Posizione di un indirizzo secondo Google: prima la geocodifica, poi la ricerca dei luoghi, che
+// trova anche ciò che non è un indirizzo vero e proprio e copre la geocodifica quando non risponde.
+// null = Google ha risposto ma non lo conosce; se invece nessuna delle due risponde l'errore si
+// propaga, per non spacciare un guasto momentaneo per "indirizzo sbagliato".
+async function googleLocate(queries, key) {
+  const cached = locatedCache.get(queries[0]);
+  if (cached) return cached;
+  const ask = async (endpoint, params, pick) => {
+    trackCall("google_maps", endpoint === "geocode" ? "geocode" : "find_place");
+    const res = await fetch(`${BASE}/${endpoint}/json?${new URLSearchParams({ ...params, key })}`, { signal: AbortSignal.timeout(6000) });
+    const data = await res.json();
+    const loc = pick(data)?.geometry?.location;
+    if (data.status === "OK" && loc) return { lat: loc.lat, lng: loc.lng, source: "google" };
+    if (!["OK", "ZERO_RESULTS", "NOT_FOUND", "INVALID_REQUEST"].includes(data.status)) throw new Error(`${endpoint} ${data.status}`);
+    return null;
+  };
+  let found = null, answered = false, failure = null;
+  try {
+    for (const address of queries) found ||= await ask("geocode", { address, region: "it" }, d => d.results?.[0]);
+    answered = true;
+  } catch (err) { failure = err; }
+  if (!found) {
+    try {
+      found = await ask("place/findplacefromtext", { input: queries.at(-1), inputtype: "textquery", fields: "geometry", language: "it" }, d => d.candidates?.[0]);
+      answered = true;
+    } catch (err) { failure ||= err; }
+  }
+  if (!found && !answered) throw failure;
+  if (found) {
+    if (locatedCache.size >= LOCATED_CACHE_MAX) locatedCache.delete(locatedCache.keys().next().value);
+    locatedCache.set(queries[0], found);
+  }
+  return found;
+}
+
+// `source` dice quanto fidarsi: "saved"/"google" = posizione vera; "local-city" = centro città;
+// "local-estimate" = indirizzo NON trovato, coordinate segnaposto (con `notFound` true se Google
+// ha risposto che non lo conosce). Chi pianifica deve fermarsi su "local-estimate": usare il
+// segnaposto dava un giro con chilometri inventati, senza dirlo.
 export async function resolvePlace(place) {
   if (place.lat != null && place.lng != null && Number(place.lat) !== 0) {
     return { lat: Number(place.lat), lng: Number(place.lng), source: "saved" };
   }
   const key = API_KEY();
+  let notFound = false;
   if (key) {
     try {
-      const query = addressQuery(place);
-      const url = `${BASE}/geocode/json?address=${encodeURIComponent(query)}&region=it&key=${key}`;
-      trackCall("google_maps", "geocode");
-      const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
-      const data = await res.json();
-      if (data.status === "OK" && data.results?.[0]) {
-        const loc = data.results[0].geometry.location;
-        return { lat: loc.lat, lng: loc.lng, source: "google" };
-      }
+      const address = place.fullAddress || place.address || "";
+      // La "sede" è un'etichetta libera ("Magazzino", "Sede centrale"): se confonde la ricerca,
+      // si riprova col solo indirizzo.
+      const found = await googleLocate([addressQuery(place), ...(address && place.location ? [`${address}, Italia`] : [])], key);
+      if (found) return found;
+      notFound = true;
     } catch {
       // fallthrough to local
     }
   }
   const local = localGeocode(place);
   if (local) return local;
-  return { lat: 46.004, lng: 11.196, source: "local-estimate" };
+  return { lat: 46.004, lng: 11.196, source: "local-estimate", notFound };
+}
+
+// true se la posizione si può usare per pianificare (non il segnaposto di un indirizzo ignoto).
+// Senza chiave Google (sviluppo in locale) il segnaposto resta ammesso.
+export function isLocated(c) {
+  return c?.lat != null && c?.lng != null && !(c.source === "local-estimate" && API_KEY());
 }
 
 // Cache dei tragitti (coppia di coordinate → leg). routeBetween viene chiamata molte volte
@@ -73,6 +121,10 @@ export async function resolvePlace(place) {
 // costoso usare il motore reale (planRoute) come oracolo di fattibilità nel multi-giorno.
 // Chiave: coordinate arrotondate a ~11m, direzionale (origine→destinazione).
 const routeCache = new Map();
+// Le stime in linea d'aria (Google non ha risposto) valgono pochi minuti: abbastanza per non
+// ritentare mille volte dentro la stessa pianificazione, non per sempre — prima un singolo
+// timeout lasciava quel tragitto sbagliato finché il server restava acceso.
+const ROUTE_FALLBACK_TTL_MS = 3 * 60 * 1000;
 function routeCacheKey(a, b) {
   const r = v => Math.round(Number(v) * 1e4) / 1e4;
   return `${r(a.lat)},${r(a.lng)}->${r(b.lat)},${r(b.lng)}`;
@@ -82,7 +134,8 @@ export async function routeBetween(a, b) {
   const coordA = await resolvePlace(a);
   const coordB = await resolvePlace(b);
   const cacheKey = routeCacheKey(coordA, coordB);
-  if (routeCache.has(cacheKey)) return routeCache.get(cacheKey);
+  const cached = routeCache.get(cacheKey);
+  if (cached && !(cached.expiresAt && Date.now() > cached.expiresAt)) return cached.leg;
   const key = API_KEY();
   if (key) {
     try {
@@ -99,7 +152,7 @@ export async function routeBetween(a, b) {
           driveMinutes: Math.ceil(leg.duration.value / 60),
           source: "google"
         };
-        routeCache.set(cacheKey, result);
+        routeCache.set(cacheKey, { leg: result });
         return result;
       }
     } catch {
@@ -107,7 +160,7 @@ export async function routeBetween(a, b) {
     }
   }
   const fallback = localFallback(coordA, coordB);
-  routeCache.set(cacheKey, fallback);
+  routeCache.set(cacheKey, { leg: fallback, expiresAt: key ? Date.now() + ROUTE_FALLBACK_TTL_MS : 0 });
   return fallback;
 }
 

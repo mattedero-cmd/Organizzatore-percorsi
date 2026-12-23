@@ -50,7 +50,7 @@ Ogni voce deve poter essere trovata con:
 - alias;
 - note.
 
-## D004 - Inserimento vocale con conferma quando ambiguo
+## D004 - Inserimento vocale con conferma quando ambiguo (ANNULLATA, vedi D012)
 
 Data: 2026-06-02
 
@@ -62,10 +62,9 @@ Se ci sono piu risultati possibili, l'app deve chiedere conferma invece di scegl
 
 Data: 2026-06-02
 
-Decisione: il nuovo riferimento visivo e l'immagine allegata dall'utente con 5 schermate:
+Decisione: il nuovo riferimento visivo e l'immagine allegata dall'utente (l'inserimento vocale non serve piu, vedi D012):
 
 - Home/Dashboard;
-- Inserimento vocale;
 - Archivio clienti;
 - Percorso ottimizzato;
 - Storico lavori.
@@ -153,3 +152,13 @@ Decisione: `POST /api/plan` e `GET /api/routes/:id` devono rispondere anche se m
 Motivo: su iPhone l'app restava bloccata su `Calcolo...` e `Carico giro e meteo` perche il server aspettava chiamate esterne sequenziali o lente.
 
 Regola: ogni nuova integrazione esterna deve avere timeout breve, fallback leggibile e non deve bloccare l'apertura dei giri salvati.
+
+## D012 - Comandi vocali eliminati
+
+Data: 2026-12-23
+
+Decisione: i comandi vocali sono stati tolti del tutto (pannello nel nuovo percorso, guida, endpoint `/api/voice/*`, `server/voiceParser.js`, uso di OpenAI). Annulla D004.
+
+Motivo: il titolare non li usa e ha chiesto di eliminarli completamente dall'app.
+
+Conseguenza pratica: non riproporre l'inserimento vocale. Nessuna parte dell'app usa piu `OPENAI_API_KEY`.

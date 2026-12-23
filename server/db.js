@@ -39,6 +39,14 @@ export function sqlValue(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
 }
 
+// Coordinata per il DB: vuoto/null/testo non valido → NULL. `Number(null)` vale 0, quindi un
+// contatto senza posizione finiva salvato a (0,0), in mezzo all'Atlantico.
+function coordOrNull(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n !== 0 ? n : null;
+}
+
 function rowToAddress(row) {
   return {
     id: row.id,
@@ -62,8 +70,8 @@ function rowToAddress(row) {
     closeAfternoon: row.close_afternoon ?? "",
     defaultDuration: Number(row.default_duration ?? 45),
     weeklyHours: safeJson(row.weekly_hours, null),
-    lat: row.lat === null || row.lat === undefined ? null : Number(row.lat),
-    lng: row.lng === null || row.lng === undefined ? null : Number(row.lng),
+    lat: coordOrNull(row.lat),
+    lng: coordOrNull(row.lng),
     placeId: row.place_id ?? null,
     isRestStop: Boolean(Number(row.is_rest_stop ?? 0)),
     isLunchStop: Boolean(Number(row.is_lunch_stop ?? 0)),
@@ -124,6 +132,7 @@ function rowToRouteSummary(row) {
     endLabel: row.end_label || "",
     endAddress: row.end_address || "",
     startTime: row.start_time || "",
+    dayStart: payload.summary?.dayStart || "", // partenza calcolata: startTime è solo l'ora richiesta
     firstArrivalRequired: row.first_arrival_required || "",
     totalKm: Number(row.total_km || 0),
     totalDriveMinutes: Number(row.total_drive_minutes || 0),
@@ -829,7 +838,7 @@ export async function getAddress(id, userId = null) {
 export async function createAddress(address, userId = null) {
   const userIdVal = userId != null ? sqlValue(Number(userId)) : "NULL";
   const cols = `customer, activity, location, full_address, address_type, phone, phone_type, phone_name, phone2, phone2_type, phone2_name, phone_preferred, email, notes, open_morning, close_morning, open_afternoon, close_afternoon, default_duration, weekly_hours, lat, lng, place_id, is_rest_stop, is_lunch_stop, user_id`;
-  const vals = `${sqlValue(txtField(address.customer) || "Senza nome")}, ${sqlValue(txtField(address.activity))}, ${sqlValue(txtField(address.location))}, ${sqlValue(txtField(address.fullAddress || address.full_address))}, ${sqlValue(address.addressType || "customer")}, ${sqlValue(address.phone || "")}, ${sqlValue(address.phoneType || "cell")}, ${sqlValue(address.phoneName || "")}, ${sqlValue(address.phone2 || "")}, ${sqlValue(address.phone2Type || "fisso")}, ${sqlValue(address.phone2Name || "")}, ${sqlValue(address.phonePreferred || "phone")}, ${sqlValue(address.email || "")}, ${sqlValue(address.notes || "")}, ${sqlValue(address.openMorning || address.open_morning || "")}, ${sqlValue(address.closeMorning || address.close_morning || "")}, ${sqlValue(address.openAfternoon || address.open_afternoon || "")}, ${sqlValue(address.closeAfternoon || address.close_afternoon || "")}, ${sqlValue(Number(address.defaultDuration || address.default_duration || 45))}, ${sqlValue(address.weeklyHours ? JSON.stringify(address.weeklyHours) : null)}, ${sqlValue(address.lat === undefined ? null : Number(address.lat))}, ${sqlValue(address.lng === undefined ? null : Number(address.lng))}, ${sqlValue(address.placeId || address.place_id || null)}, ${sqlValue(address.isRestStop ? 1 : 0)}, ${sqlValue(address.isLunchStop ? 1 : 0)}, ${userIdVal}`;
+  const vals = `${sqlValue(txtField(address.customer) || "Senza nome")}, ${sqlValue(txtField(address.activity))}, ${sqlValue(txtField(address.location))}, ${sqlValue(txtField(address.fullAddress || address.full_address))}, ${sqlValue(address.addressType || "customer")}, ${sqlValue(address.phone || "")}, ${sqlValue(address.phoneType || "cell")}, ${sqlValue(address.phoneName || "")}, ${sqlValue(address.phone2 || "")}, ${sqlValue(address.phone2Type || "fisso")}, ${sqlValue(address.phone2Name || "")}, ${sqlValue(address.phonePreferred || "phone")}, ${sqlValue(address.email || "")}, ${sqlValue(address.notes || "")}, ${sqlValue(address.openMorning || address.open_morning || "")}, ${sqlValue(address.closeMorning || address.close_morning || "")}, ${sqlValue(address.openAfternoon || address.open_afternoon || "")}, ${sqlValue(address.closeAfternoon || address.close_afternoon || "")}, ${sqlValue(Number(address.defaultDuration || address.default_duration || 45))}, ${sqlValue(address.weeklyHours ? JSON.stringify(address.weeklyHours) : null)}, ${sqlValue(coordOrNull(address.lat))}, ${sqlValue(coordOrNull(address.lng))}, ${sqlValue(address.placeId || address.place_id || null)}, ${sqlValue(address.isRestStop ? 1 : 0)}, ${sqlValue(address.isLunchStop ? 1 : 0)}, ${userIdVal}`;
   if (dbMode === "postgres") {
     const rows = await runSql(`INSERT INTO addresses (${cols}) VALUES (${vals}) RETURNING *;`, true);
     return rowToAddress(rows[0]);
@@ -842,7 +851,7 @@ export async function createAddress(address, userId = null) {
 
 export async function updateAddress(id, address, userId = null) {
   const userFilter = userId != null ? ` AND user_id = ${sqlValue(Number(userId))}` : "";
-  const setClause = `customer = ${sqlValue(txtField(address.customer) || "Senza nome")}, activity = ${sqlValue(txtField(address.activity))}, location = ${sqlValue(txtField(address.location))}, full_address = ${sqlValue(txtField(address.fullAddress))}, address_type = ${sqlValue(address.addressType || "customer")}, phone = ${sqlValue(address.phone || "")}, phone_type = ${sqlValue(address.phoneType || "cell")}, phone_name = ${sqlValue(address.phoneName || "")}, phone2 = ${sqlValue(address.phone2 || "")}, phone2_type = ${sqlValue(address.phone2Type || "fisso")}, phone2_name = ${sqlValue(address.phone2Name || "")}, phone_preferred = ${sqlValue(address.phonePreferred || "phone")}, email = ${sqlValue(address.email || "")}, notes = ${sqlValue(address.notes || "")}, open_morning = ${sqlValue(address.openMorning || "")}, close_morning = ${sqlValue(address.closeMorning || "")}, open_afternoon = ${sqlValue(address.openAfternoon || "")}, close_afternoon = ${sqlValue(address.closeAfternoon || "")}, default_duration = ${sqlValue(Number(address.defaultDuration || 45))}, weekly_hours = ${sqlValue(address.weeklyHours ? JSON.stringify(address.weeklyHours) : null)}, lat = ${sqlValue(address.lat === undefined ? null : Number(address.lat))}, lng = ${sqlValue(address.lng === undefined ? null : Number(address.lng))}, place_id = ${sqlValue(address.placeId !== undefined ? address.placeId : (address.place_id ?? null))}, is_rest_stop = ${sqlValue(address.isRestStop ? 1 : 0)}, is_lunch_stop = ${sqlValue(address.isLunchStop ? 1 : 0)}`;
+  const setClause = `customer = ${sqlValue(txtField(address.customer) || "Senza nome")}, activity = ${sqlValue(txtField(address.activity))}, location = ${sqlValue(txtField(address.location))}, full_address = ${sqlValue(txtField(address.fullAddress))}, address_type = ${sqlValue(address.addressType || "customer")}, phone = ${sqlValue(address.phone || "")}, phone_type = ${sqlValue(address.phoneType || "cell")}, phone_name = ${sqlValue(address.phoneName || "")}, phone2 = ${sqlValue(address.phone2 || "")}, phone2_type = ${sqlValue(address.phone2Type || "fisso")}, phone2_name = ${sqlValue(address.phone2Name || "")}, phone_preferred = ${sqlValue(address.phonePreferred || "phone")}, email = ${sqlValue(address.email || "")}, notes = ${sqlValue(address.notes || "")}, open_morning = ${sqlValue(address.openMorning || "")}, close_morning = ${sqlValue(address.closeMorning || "")}, open_afternoon = ${sqlValue(address.openAfternoon || "")}, close_afternoon = ${sqlValue(address.closeAfternoon || "")}, default_duration = ${sqlValue(Number(address.defaultDuration || 45))}, weekly_hours = ${sqlValue(address.weeklyHours ? JSON.stringify(address.weeklyHours) : null)}, lat = ${sqlValue(coordOrNull(address.lat))}, lng = ${sqlValue(coordOrNull(address.lng))}, place_id = ${sqlValue(address.placeId !== undefined ? address.placeId : (address.place_id ?? null))}, is_rest_stop = ${sqlValue(address.isRestStop ? 1 : 0)}, is_lunch_stop = ${sqlValue(address.isLunchStop ? 1 : 0)}`;
   if (dbMode === "postgres") {
     const rows = await runSql(`UPDATE addresses SET ${setClause}, updated_at = NOW() WHERE id = ${sqlValue(Number(id))}${userFilter} RETURNING *;`, true);
     return rows[0] ? rowToAddress(rows[0]) : null;
@@ -862,36 +871,47 @@ export async function getSettings(userId) {
   return rowToSettings(rows[0] || {});
 }
 
-export async function updateSettings(userId, settings) {
+export async function updateSettings(userId, changes) {
+  // Si parte dai valori già salvati: chi manda solo alcune chiavi (schermata parziale, client
+  // vecchio, impostazioni non ancora caricate) non deve riportare tutte le altre ai predefiniti.
+  const current = await getSettings(userId);
+  const settings = { ...current };
+  for (const [k, v] of Object.entries(changes || {})) if (v !== undefined) settings[k] = v;
+  const num = (key, fallback) => {
+    const raw = settings[key];
+    const n = Number(typeof raw === "string" ? raw.trim().replace(",", ".") : raw);
+    if (raw !== null && raw !== undefined && raw !== "" && Number.isFinite(n)) return n;
+    return Number.isFinite(current[key]) ? current[key] : fallback;
+  };
   const vals = {
-    km_rate: Number(settings.kmRate ?? 0.65),
-    drive_hour_rate: Number(settings.driveHourRate ?? 22),
-    work_hour_rate: Number(settings.workHourRate ?? 60),
+    km_rate: num("kmRate", 0.65),
+    drive_hour_rate: num("driveHourRate", 22),
+    work_hour_rate: num("workHourRate", 60),
     navigator_pref: settings.navigatorPref || "google",
     theme_pref: settings.themePref || "auto",
     theme_mode: settings.themeMode || "auto",
     theme_palette: settings.themePalette || "default",
-    lunch_break_minutes: Number(settings.lunchBreakMinutes ?? 45),
+    lunch_break_minutes: num("lunchBreakMinutes", 45),
     lunch_break_enabled: settings.lunchBreakEnabled === false ? 0 : 1,
     default_start_label: settings.defaultStartLabel || "",
     default_start_address: settings.defaultStartAddress || "",
-    rest_interval_min: Number(settings.restIntervalMin ?? 120),
-    rest_max_deviation_min: Number(settings.restMaxDeviationMin ?? 40),
-    rest_duration_min: Number(settings.restDurationMin ?? 15),
-    drive_markup_min_per_hour: Number(settings.driveMarkupMinPerHour ?? 10),
+    rest_interval_min: num("restIntervalMin", 120),
+    rest_max_deviation_min: num("restMaxDeviationMin", 40),
+    rest_duration_min: num("restDurationMin", 15),
+    drive_markup_min_per_hour: num("driveMarkupMinPerHour", 10),
     earliest_break_time: settings.earliestBreakTime || "08:00",
-    max_detour_min: Number(settings.maxDetourMin ?? 10),
+    max_detour_min: num("maxDetourMin", 10),
     max_return_time: settings.maxReturnTime || "",
     icon_style: settings.iconStyle || "color",
     lunch_open_time: settings.lunchOpenTime || "11:30",
     lunch_close_time: settings.lunchCloseTime || "14:00",
-    no_break_early_min: Number(settings.noBreakEarlyMin ?? 120),
-    no_break_before_home_min: Number(settings.noBreakBeforeHomeMin ?? 60),
-    no_break_before_lunch_min: Number(settings.noBreakBeforeLunchMin ?? 60),
-    no_break_after_lunch_min: Number(settings.noBreakAfterLunchMin ?? 120),
+    no_break_early_min: num("noBreakEarlyMin", 120),
+    no_break_before_home_min: num("noBreakBeforeHomeMin", 60),
+    no_break_before_lunch_min: num("noBreakBeforeLunchMin", 60),
+    no_break_after_lunch_min: num("noBreakAfterLunchMin", 120),
     brand_color: /^#[0-9a-fA-F]{6}$/.test(settings.brandColor || "") ? settings.brandColor : "",
     brand_color2: /^#[0-9a-fA-F]{6}$/.test(settings.brandColor2 || "") ? settings.brandColor2 : "",
-    default_stop_duration: Number(settings.defaultStopDuration ?? 45)
+    default_stop_duration: num("defaultStopDuration", 45)
   };
   const cols = Object.keys(vals).join(", ");
   const sqlVals = Object.values(vals).map(v => typeof v === "string" ? sqlValue(v) : String(v)).join(", ");
@@ -954,10 +974,17 @@ export async function getRoute(id, userId = null) {
   return rows[0] ? rowToRoute(rows[0]) : null;
 }
 
-export async function updateRoutePayload(id, route, userId = null) {
+export async function updateRoutePayload(id, route, userId = null, { name = null } = {}) {
   const userFilter = userId != null ? ` AND user_id = ${sqlValue(Number(userId))}` : "";
+  // Colonne mostrate nella scheda "Giri": vanno aggiornate insieme al giro, altrimenti dopo aver
+  // cambiato partenza, arrivo od ora la scheda continuava a mostrare quelli vecchi.
+  const extra = [];
+  if (route.start) extra.push(`start_label = ${sqlValue(route.start.label || "")}`, `start_address = ${sqlValue(route.start.address || route.start.fullAddress || "")}`);
+  if (route.end) extra.push(`end_label = ${sqlValue(route.end.label || "")}`, `end_address = ${sqlValue(route.end.address || route.end.fullAddress || "")}`);
+  if (route.startTime !== undefined) extra.push(`start_time = ${sqlValue(route.startTime || "")}`);
+  if (name) extra.push(`name = ${sqlValue(name)}`);
   await runSql(`
-    UPDATE planned_routes SET scheduled_date = ${sqlValue(route.scheduledDate || "")}, total_km = ${sqlValue(Number(route.summary?.totalKm || 0))}, total_drive_minutes = ${sqlValue(Number(route.summary?.totalDriveMinutes || 0))}, total_work_minutes = ${sqlValue(Number(route.summary?.totalWorkMinutes || 0))}, total_cost = ${sqlValue(Number(route.summary?.totalCost || 0))}, weather_captured_at = ${sqlValue(route.weatherCapturedAt || "")}, payload_json = ${sqlValue(JSON.stringify(route))}
+    UPDATE planned_routes SET ${extra.length ? extra.join(", ") + ", " : ""}scheduled_date = ${sqlValue(route.scheduledDate || "")}, total_km = ${sqlValue(Number(route.summary?.totalKm || 0))}, total_drive_minutes = ${sqlValue(Number(route.summary?.totalDriveMinutes || 0))}, total_work_minutes = ${sqlValue(Number(route.summary?.totalWorkMinutes || 0))}, total_cost = ${sqlValue(Number(route.summary?.totalCost || 0))}, weather_captured_at = ${sqlValue(route.weatherCapturedAt || "")}, payload_json = ${sqlValue(JSON.stringify(route))}
     WHERE id = ${sqlValue(Number(id))}${userFilter};
   `);
   return getRoute(id, userId);

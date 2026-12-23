@@ -1,19 +1,23 @@
 import { resolvePlace } from "./mapService.js";
 import { trackCall } from "./apiStats.js";
+import { todayInItaly } from "./planner.js";
 
 const WEATHER_CODES = new Map([
   [0, "Sereno"], [1, "Prevalentemente sereno"], [2, "Parzialmente nuvoloso"], [3, "Nuvoloso"],
   [45, "Nebbia"], [48, "Nebbia con brina"], [51, "Pioviggine leggera"], [53, "Pioviggine"],
-  [55, "Pioviggine intensa"], [61, "Pioggia leggera"], [63, "Pioggia"], [65, "Pioggia intensa"],
-  [71, "Neve leggera"], [73, "Neve"], [75, "Neve intensa"], [80, "Rovesci leggeri"],
-  [81, "Rovesci"], [82, "Rovesci intensi"], [95, "Temporale"]
+  [55, "Pioviggine intensa"], [56, "Pioviggine gelata"], [57, "Pioviggine gelata intensa"],
+  [61, "Pioggia leggera"], [63, "Pioggia"], [65, "Pioggia intensa"],
+  [66, "Pioggia gelata"], [67, "Pioggia gelata intensa"],
+  [71, "Neve leggera"], [73, "Neve"], [75, "Neve intensa"], [77, "Nevischio"], [80, "Rovesci leggeri"],
+  [81, "Rovesci"], [82, "Rovesci intensi"], [85, "Rovesci di neve"], [86, "Rovesci di neve intensi"],
+  [95, "Temporale"], [96, "Temporale con grandine"], [99, "Temporale con grandine"]
 ]);
 
 const WEATHER_FETCH_TIMEOUT_MS = Number(process.env.WEATHER_FETCH_TIMEOUT_MS || 6000);
 const WEATHER_ROW_TIMEOUT_MS = Number(process.env.WEATHER_ROW_TIMEOUT_MS || 8000);
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return todayInItaly();
 }
 
 function timeoutAfter(ms, message) {
@@ -91,15 +95,21 @@ function weatherWarnings(weather) {
   const warnings = [];
   if (Number(weather.precipitationMm || 0) >= 5) warnings.push("pioggia significativa");
   if (Number(weather.windKmh || 0) >= 40) warnings.push("vento forte");
-  if (Number(weather.temperatureC || 0) <= 0) warnings.push("possibile ghiaccio");
+  if (weather.temperatureC != null && Number(weather.temperatureC) <= 0) warnings.push("possibile ghiaccio");
   if (Number(weather.temperatureC || 0) >= 34) warnings.push("caldo intenso");
   return warnings;
 }
 
 function fromOpenMeteo(payload, row, scheduledDate, mode, source) {
   const hourly = payload.hourly;
-  if (!hourly?.time?.length) return null;
+  // Il giorno del giro deve esserci davvero: oltre i 16 giorni di previsione si prendeva l'ora
+  // giusta di un ALTRO giorno, mostrando come previsione un meteo che non c'entrava nulla.
+  if (!hourly?.time?.some((t) => String(t).startsWith(scheduledDate))) {
+    throw new Error(scheduledDate > todayIso() ? "previsione non ancora disponibile" : "dati meteo non disponibili");
+  }
   const index = nearestIndex(hourly.time, scheduledDate, row.arrivalTime);
+  // Valori assenti → sconosciuti, non zero: "0°" faceva comparire "possibile ghiaccio".
+  if (hourly.temperature_2m?.[index] == null || hourly.weather_code?.[index] == null) throw new Error("dati meteo non disponibili");
   const weather = {
     stopNumber: row.stopNumber,
     customer: row.customer,
@@ -119,21 +129,27 @@ function fromOpenMeteo(payload, row, scheduledDate, mode, source) {
   return weather;
 }
 
-// Cache in-memory per Open-Meteo: chiave = "lat,lng,date,mode"
+// Cache in-memory per Open-Meteo: chiave = "lat,lng,date,mode". Le previsioni scadono dopo mezz'ora:
+// senza scadenza un server rimasto acceso continuava a mostrare quelle del mattino.
+const FORECAST_TTL_MS = 30 * 60 * 1000;
 const openMeteoCache = new Map();
 const openMeteoInflight = new Map();
 
 async function openMeteoWeather(coords, row, scheduledDate, mode) {
   const cacheKey = `${Math.round(coords.lat * 100) / 100},${Math.round(coords.lng * 100) / 100},${scheduledDate},${mode}`;
-  if (openMeteoCache.has(cacheKey)) {
-    return fromOpenMeteo(openMeteoCache.get(cacheKey), row, scheduledDate, mode, "open-meteo");
+  const cached = openMeteoCache.get(cacheKey);
+  if (cached && (mode === "historical" || Date.now() - cached.at < FORECAST_TTL_MS)) {
+    return fromOpenMeteo(cached.data, row, scheduledDate, mode, "open-meteo");
   }
   // Dedup: se stessa chiave è già in volo, aspetta quella promise invece di fare una nuova request
   if (openMeteoInflight.has(cacheKey)) {
     const data = await openMeteoInflight.get(cacheKey);
     return fromOpenMeteo(data, row, scheduledDate, mode, "open-meteo");
   }
-  const baseUrl = mode === "historical"
+  // L'archivio storico arriva con qualche giorno di ritardo: per i giri recenti i dati passati li
+  // dà l'API delle previsioni (fino a 3 mesi indietro).
+  const daysAgo = Math.round((Date.parse(`${todayIso()}T00:00:00Z`) - Date.parse(`${scheduledDate}T00:00:00Z`)) / 86400000);
+  const baseUrl = mode === "historical" && daysAgo > 80
     ? "https://archive-api.open-meteo.com/v1/archive"
     : "https://api.open-meteo.com/v1/forecast";
   const url = new URL(baseUrl);
@@ -152,7 +168,7 @@ async function openMeteoWeather(coords, row, scheduledDate, mode) {
     .then(async (response) => {
       if (!response.ok) throw new Error(`Meteo Open-Meteo non riuscito (${response.status})`);
       const data = await response.json();
-      openMeteoCache.set(cacheKey, data);
+      openMeteoCache.set(cacheKey, { data, at: Date.now() });
       return data;
     })
     .finally(() => openMeteoInflight.delete(cacheKey));

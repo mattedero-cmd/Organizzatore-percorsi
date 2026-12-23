@@ -415,6 +415,25 @@ come dicevano i verificatori: sul giro reale **non risolve**. Non è stata integ
 - Conteggia il tempo delle **soste** sui tragitti lunghi.
 - `resolveStopWindows` gestisce weeklyHours per giorno, orario continuato, finestra utente, ignoreHours, closedToday.
 
+### v5.127–5.129 — cosa è cambiato per il multi-giorno (clustering NON toccato)
+Correzioni nate sul giro singolo; `planRoute` e le finestre orarie sono in comune.
+- `resolveStopWindows` usa `limitWindows` (planner.js): "Dalle" o "Alle" valgono **anche da soli** e
+  restringono gli orari della sede; con entrambi li sostituiscono. Prima un solo orario era ignorato.
+- `closingMinutes`: chiusura "00:00" = fine giornata (prima la finestra era rovesciata e scartata).
+- Il **"Rientro max" scritto nel percorso** vince su quello delle impostazioni.
+- Le tappe che nessuno sa localizzare restano fuori ed elencate in `unassignedNoCoords`, invece di
+  finire tutte su un segnaposto fisso (falsava zone e guida). Se è la CASA a non essere trovata si
+  ferma tutto con un messaggio.
+- Pause: nessuna sosta nell'ultima ora prima del rientro; soste e pranzo non spingono più un
+  intervento oltre la chiusura senza dirlo → possono cambiare di qualche minuto partenza e rientro di
+  una giornata. `lateStops` riconosce anche i nuovi avvisi ("orario massimo", "oltre la chiusura").
+- Date delle giornate mostrate = quelle vere del piano (`days[i].scheduledDate`), non "partenza + N": saltando il
+  fine settimana erano sbagliate.
+- **Verificato**: replay ENI ancora **9/5/3** dopo ogni modifica.
+- Noto e lasciato com'è: `scheduleStop` può dividere un lavoro sulla chiusura lasciando una coda di
+  pochi minuti al pomeriggio (es. 12:04–13:00 / 14:30–14:34). Cambiarlo altera l'oracolo delle
+  giornate: da fare solo col replay e poi con la Diagnostica reale.
+
 ## Riorganizzazione manuale e "Crea i giri" (v5.106)
 - **Drag tappe tra giornate**: parte da TUTTA la riga (`mdPointerDown`): mouse subito; touch con
   pressione prolungata 350ms (slop 10px → se il dito si muove prima vince lo scroll; `touchmove`

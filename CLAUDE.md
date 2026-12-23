@@ -47,7 +47,7 @@ Se dimentichi questo passaggio, gli utenti continuano a vedere la versione vecch
 
 ### 3. Sicurezza — non committare mai
 - Chiave Google Maps API (`AIzaSy...`) — solo Vercel env vars (`GOOGLE_MAPS_API_KEY`)
-- `OPENAI_API_KEY` — solo Vercel env vars
+- `OPENAI_API_KEY` — solo Vercel env vars (dalla v5.130 non la usa più nessuno: comandi vocali eliminati)
 - `ADMIN_SECRET` — solo Vercel env vars
 - Indirizzi personali, coordinate di casa o dati identificativi dell'utente
 
@@ -125,15 +125,28 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
   - `findNearestRestStop(restStops, ...)` → **ritorna un ARRAY** ordinato per distanza (aperti prima, poi orario sconosciuto). `tryInsert` prende il primo spot non già usato.
   - `makeLunchEntry` cerca tra `restaurantStops`, calcola il travel reale del detour (haversine /50km/h, "sul percorso" se perp ≤ 2 km), valida orari con `candidateCloseMin`.
   - Break riempito da archivio → `placeAssigned:true`, `addressId`, `weeklyHours`, `notes`, travel reale. Nessun match → break **neutro** (`placeAssigned:false`, posizione stimata midpoint).
-- **Client**: le schede break sono cliccabili (`data-break-pick`). Riempite mostrano nome/indirizzo + "Tocca per cambiare"; neutre mostrano "Tocca per scegliere". Tap → `openMapPickerForField` (picker Maps/Places in-app, centrato sulla posizione stimata) → `onUseDirectly` → replan.
+- **Client**: le schede break sono cliccabili (`data-break-pick`). Riempite mostrano nome/indirizzo + "Tocca per navigare" (matita = cambia, cestino = elimina); neutre mostrano "Tocca per scegliere". Tap su una neutra (o matita su una riempita) → `openBreakPicker(rowIdx, tipo)` → `openMapPicker` centrato sulla posizione stimata → ricalcolo.
 - **Conversione** (`rebuildStopsFromResultRows`):
   - **SOSTA** scelta **manualmente da Maps** (`userPicked:true`) → diventa una **tappa fissa persistente** (il planner non può ri-derivarla, non è in archivio).
-  - **PRANZO scelto a mano (v5.085)**: NON diventa una tappa. Cambiare il locale del pranzo deve tenere l'**orario** invariato (bug storico: diventava una tappa senza finestra e, se un cliente era spezzato dalla chiusura, il merge lo spostava a fine giornata). Ora il locale scelto viaggia come **`lunchFixedSpot`** nel payload `/api/plan` e il replan usa **`lunchBreak:true`**: il planner (`makeLunchEntry`, short-circuit in cima) tiene la posizione **temporale** calcolata (metà giornata / gap chiusura) e forza **solo** la posizione geografica. Persistenza: la riga pranzo materializzata porta `userPicked:true`; `replanFromResult`/`replanWithOrder` ri-derivano `lunchFixedSpot` da quella riga (niente stato residuo tra giri diversi grazie ai reset). Eliminare il pranzo → `lunchBreak` segue lo stato corrente del giro (eliminato resta eliminato).
+  - **PRANZO scelto a mano (v5.085)**: NON diventa una tappa. Cambiare il locale del pranzo deve tenere l'**orario** invariato (bug storico: diventava una tappa senza finestra e, se un cliente era spezzato dalla chiusura, il merge lo spostava a fine giornata). Ora il locale scelto viaggia come **`lunchFixedSpot`** nel payload `/api/plan` e il replan usa **`lunchBreak:true`**: il planner (`makeLunchEntry`, short-circuit in cima) tiene la posizione **temporale** calcolata (metà giornata / gap chiusura) e forza **solo** la posizione geografica. Persistenza: la riga pranzo materializzata porta `userPicked:true`; `buildReplanPayload` ri-deriva `lunchFixedSpot` da quella riga (nessuno stato globale, quindi niente residui tra giri diversi). Eliminare il pranzo → `lunchBreak` segue lo stato corrente del giro (eliminato resta eliminato).
   - break da **archivio o neutri** → scartati e **ri-derivati** dal planner ad ogni replan (restano gestiti automaticamente e modificabili).
 - Le righe break materializzate (`planner.js`, blocco `result.push`) propagano `weeklyHours`, `notes`, `addressId`, `placeAssigned`, `userPicked`.
-- **Soste automatiche on/off per giro (v5.087)**: le soste (`type:"rest"`) sono ri-derivate a ogni replan dalla guida cumulata, quindi eliminarne una la faceva **ritornare**. Ora esiste il flag di giro **`restBreaks`** (default `true`): il payload `/api/plan` lo passa, `insertBreaks` salta ogni sosta automatica se `false` (guardia in cima a `tryInsert`), e `planRoute` lo **echo-a** nel risultato (persiste al salvataggio). Client: pulsante **`#toggle-rest-breaks`** ("Togli soste"/"Soste auto") nella vista risultato + `state.resultRestEnabled` (tri-stato, come `resultLunchEnabled`); eliminare una sosta **automatica** (`!userPicked`) disattiva `restBreaks` per il giro (le soste **scelte a mano** restano tappe reali e si eliminano singolarmente).
+- **Soste automatiche on/off per giro (v5.087)**: le soste (`type:"rest"`) sono ri-derivate a ogni replan dalla guida cumulata, quindi eliminarne una la faceva **ritornare**. Ora esiste il flag di giro **`restBreaks`** (default `true`): il payload `/api/plan` lo passa, `insertBreaks` salta ogni sosta automatica se `false` (guardia in cima a `tryInsert`), e `planRoute` lo **echo-a** nel risultato (persiste al salvataggio). Client: pulsante **`#toggle-rest-breaks`** ("Togli soste"/"Soste auto") nella vista risultato; il valore vive nel giro (`result.restBreaks`), non nello `state`; eliminare una sosta **automatica** (`!userPicked`) disattiva `restBreaks` per il giro (le soste **scelte a mano** restano tappe reali e si eliminano singolarmente).
 
 > Non reintrodurre la ricerca automatica via Places API: l'utente vuole esplicitamente solo l'archivio in automatico, e la scelta manuale via picker.
+
+### Pause e orari dei clienti (v5.127) — regola: una pausa non fa trovare chiuso un cliente
+- **Pranzo a orario fisso** (predefinito "alle 12:30") con un lavoro in corso: si finisce prima se
+  mancano ≤15 min (`SHORT_SLICE`), se il resto cadrebbe a cliente chiuso o se è la prima tappa appena
+  iniziata; si mangia prima se è iniziato da ≤15 min e poi ci sta ancora; altrimenti si divide.
+- **Soste automatiche**: `wouldMissClosing`/`wouldMissAppointment` le rimandano se spingono un
+  intervento oltre la chiusura (`closesAt`) o fanno tardare un appuntamento a orario fisso.
+- In `applyInsertions` il lavoro tolto alla mattina di una tappa a cavallo della chiusura si recupera
+  alla riapertura; se resta uno sforamento c'è SEMPRE un avviso. Tolleranza sulla chiusura: 10 min.
+- Orari richiesti: `limitWindows` è l'unico posto che combina "Dalle"/"Alle" (anche da soli) con gli
+  orari della sede; lo usa anche il multi-giorno. `closingMinutes` tratta "00:00" come fine giornata.
+- Oltre 7 tappe l'ordine passa da `improveOrder` (punteggio reale, max 1,5 s): non tornare al solo
+  "vai alla più vicina".
 
 ---
 
@@ -153,6 +166,20 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
   `/api/config` e `/api/health` pubblici (health usa `quickDbCheck`, niente init).
 - Token casuale 32 byte hex, cookie `HttpOnly; SameSite=Lax`, 30 giorni sliding
   (ogni `/api/auth/me` estende la sessione).
+- **Limite accessi (v5.129)**: conta solo i tentativi FALLITI, per indirizzo+utente (`clientIp`
+  legge `X-Forwarded-For`: `socket.remoteAddress` su Vercel è il proxy, uguale per tutti).
+- **Ripresa dell'app** (`onAppResume`, da `visibilitychange`/`pageshow`): riallinea la data proposta e
+  gli elenchi e controlla se c'è una versione nuova. Il service worker nuovo fa comparire l'avviso
+  `showUpdateNotice` (mai ricaricare da soli: si perderebbe il percorso che si sta scrivendo).
+
+## Indirizzi che Google non trova (v5.129)
+
+- `resolvePlace` (googleMapsService.js) può restituire il **segnaposto** `source:"local-estimate"`:
+  chi pianifica deve controllare **`isLocated(c)`** e fermarsi. `/api/plan` risponde **422** con il nome
+  della tappa se l'indirizzo è sconosciuto, **503** se è Google a non rispondere. Mai calcolare un giro
+  su una posizione inventata (succedeva in silenzio: km e orari falsi).
+- `googleLocate`: geocodifica → ricerca luoghi (`findplacefromtext`) → cache in memoria (500 voci).
+- Nel multi-giorno le tappe non localizzabili restano fuori ed elencate in `unassignedNoCoords`.
 
 ---
 
@@ -164,7 +191,10 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - **`_svg(path, size)`**: genera SVG inline da path SVG; `I` è l'oggetto con le icone nominate
 - **`showToast(msg)`**: mostra un toast temporaneo
 - **`normalizeSavedRoute(r)`**: normalizza un giro salvato per la visualizzazione
-- **`replanFromResult()`**: ricostruisce e ripilanifica il giro corrente dal risultato — usato dai pannelli di modifica dentro la vista risultato
+- **Ricalcolo di un giro — UN SOLO percorso (v5.128)**: `buildReplanPayload(route, changes)` costruisce la richiesta partendo dal giro salvato, `runReplan(payload)` la esegue. Li usano tutti: `replanFromResult`, `replanWithOrder`, cambio data (risultato e scheda), pranzo, soste. **Non costruire mai un payload `/api/plan` a mano per un giro esistente**: prima ce n'erano cinque versioni e ognuna perdeva qualche impostazione. Finché il server non risponde, a schermo non cambia nulla.
+- Aprire/mostrare un giro passa sempre da `showRouteResult(route)`, che azzera le modifiche in sospeso di un altro giro.
+- Elenchi dal server: `refreshList(key, path)` — se la rete manca tiene quelli che c'erano (mai svuotarli).
+- **Comandi vocali eliminati (v5.130, richiesta dell'utente)**: non riproporli.
 
 ### Ordine handler click sulle card salvate (CRITICO)
 I click sulle saved-card vengono gestiti in questo ordine preciso in `renderSaved()`:
@@ -209,7 +239,7 @@ Non usare `stopPropagation()` sui container dei pulsanti — rompe tutto. È pre
 
 | Bug | Fix applicato |
 |-----|---------------|
-| Utenti loggati fuori su iOS bfcache | `pageshow` + `visibilitychange` in `app.js` |
+| Utenti loggati fuori su iOS bfcache | `pageshow` + `visibilitychange` → `onAppResume` in `app.js` |
 | Cookie bloccato su iOS PWA | `SameSite=Lax` (era `Strict`) |
 | Pulsanti saved-card non funzionavano | Rimosso `stopPropagation()` dal container, handler nell'ordine corretto |
 | Rename triggera apertura giro | `data-rename-route` verificato PRIMA di `data-open-route` |
@@ -227,7 +257,7 @@ Non usare `stopPropagation()` sui container dei pulsanti — rompe tutto. È pre
 | Ricalcolo crea nuovo giro invece di aggiornare | `/api/plan` con `body.id` ora chiama `updateRoutePayload` se il giro esiste già |
 | Durata personalizzata tappa torna al default | Le tappe spezzate mattina/pomeriggio venivano ricostruite come 2 tappe con durate parziali. Fix: `plannedStops` (planner.js) riunisce i tronconi in 1 voce con durata totale; helper frontend `rebuildStopsFromResultRows` riunisce per `stopUid` e preserva la durata. **Per ricostruire tappe da `result.rows`/`plannedStops` usare SEMPRE questo helper** |
 | Tappe temporanee scartate al ricalcolo | `replanFromResult` deduplicava per `addressId`; le tappe temporanee (addressId null) collassavano in una. Fix: dedup per `stopUid` |
-| "Scegli sulla mappa" non compila la tappa (giro esistente) | `#rv-custom-map-btn` chiamava `openMapPickerForField` con parametro inesistente `onPick`. Fix: passare `labelEl/addressEl/latEl/lngEl`. Il toast di `applyPick` conferma solo se l'indirizzo è stato risolto |
+| "Scegli sulla mappa" non compila la tappa o cancella ciò che si era scritto | Un solo selettore: `openMapPicker({ lat, lng, query, breakType, saveAs, pointOnly, onPick })`. `onPick` riempie i campi VUOTI e non tocca nome/sede già scritti; senza un punto scelto non si può confermare |
 
 ---
 

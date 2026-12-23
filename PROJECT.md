@@ -8,7 +8,7 @@ Organizzatore Percorsi
 
 Web app responsive per organizzare giornate lavorative con piu tappe, clienti, indirizzi, tempi di guida, durata interventi, orari di apertura, meteo, mappa e costo finale.
 
-L'app deve essere comoda su iPhone durante il lavoro: poche azioni, schermate chiare, ricerca rapida e inserimento vocale.
+L'app deve essere comoda su iPhone durante il lavoro: poche azioni, schermate chiare e ricerca rapida.
 
 ## Stato attuale
 
@@ -22,7 +22,6 @@ L'app deve essere comoda su iPhone durante il lavoro: poche azioni, schermate ch
 - Meteo per tappe (Open-Meteo gratuito).
 - PWA installabile (cache v18).
 - Mappa in app con Leaflet/OpenStreetMap e pulsanti navigazione esterna (Google Maps, Apple Mappe).
-- Supporto vocale progressivo tramite Web Speech API e parser backend.
 - Contatti rapidi (telefono/email) nelle tappe del risultato percorso.
 - Ordine manuale tappe con ricalcolo.
 
@@ -95,7 +94,6 @@ server/
   planner.js               # ottimizzazione percorso, permutazioni
   mapService.js            # routing MapQuest/ORS/fallback
   weatherService.js        # meteo Open-Meteo/OpenWeatherMap
-  voiceParser.js           # parser comandi vocali
   env.js                   # caricamento .env
 ```
 
@@ -122,4 +120,3 @@ app.js → archive-filter → contact-tools → route-actions → order-enhancer
 - `GET /api/routes/:id`
 - `PUT /api/routes/:id`
 - `DELETE /api/routes/:id`
-- `POST /api/voice/parse`

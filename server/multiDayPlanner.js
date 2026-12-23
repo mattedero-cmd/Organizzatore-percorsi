@@ -15,8 +15,8 @@
 // La stima di durata (estimateDayMinutes) è volutamente leggera/approssimata e serve
 // solo a decidere la capienza delle giornate; gli orari definitivi vengono da planRoute.
 
-import { planRoute, parseTime, formatTime, evaluateDayTiming } from "./planner.js";
-import { resolvePlace, routeBetween } from "./googleMapsService.js";
+import { planRoute, parseTime, formatTime, evaluateDayTiming, closingMinutes, limitWindows, todayInItaly } from "./planner.js";
+import { isLocated, resolvePlace, routeBetween } from "./googleMapsService.js";
 
 // Nome leggibile di una tappa per la Diagnostica: la LOCALITÀ (paese) distingue i clienti, mentre
 // il campo customer è spesso identico (es. tutte le filiali "Intesa S. Paolo IOL").
@@ -111,9 +111,6 @@ export function estimateDayMinutes(dayStops, home, opts = {}) {
   };
 }
 
-// Tempo di guida stimato (min) tra due punti (alias di legMin per leggibilità).
-function roadTimeMin(a, b, opts = {}) { return legMin(a, b, opts); }
-
 // Matrice dei tempi di guida reali (min) tra casa e tutte le tappe, via routeBetween.
 // Assegna un indice _mi a ogni nodo e restituisce distMin(a,b) → minuti (o null se ignoto,
 // così legMin ricade sul fallback haversine). I tempi sono quelli "grezzi" di Google; il
@@ -151,7 +148,7 @@ async function buildLegTimeMatrix(home, stops) {
 // Risolve le finestre di apertura di una tappa per uno specifico giorno della settimana
 // (0=Dom..6=Sab), gestendo weeklyHours, orario continuato, finestra utente e ignoreHours.
 function resolveStopWindows(stop, dayOfWeek) {
-  if (stop.ignoreHours) return { closedToday: false, wins: [] };
+  if (stop.ignoreHours) return { closedToday: false, wins: limitWindows(stop, []) };
   let openMorning = stop.openMorning || "", closeMorning = stop.closeMorning || "";
   let openAfternoon = stop.openAfternoon || "", closeAfternoon = stop.closeAfternoon || "";
   let continuous = false, closedToday = false;
@@ -168,22 +165,19 @@ function resolveStopWindows(stop, dayOfWeek) {
     }
   }
   if (closedToday) return { closedToday: true, wins: [] };
-  if (stop.timeFrom && stop.timeTo) {
-    const a = parseTime(stop.timeFrom), b = parseTime(stop.timeTo);
-    if (a != null && b != null && b > a) return { closedToday: false, wins: [{ start: a, end: b }] };
-  }
   const wins = [];
   if (continuous) {
-    const a = parseTime(openMorning), b = parseTime(closeAfternoon);
+    const a = parseTime(openMorning), b = closingMinutes(closeAfternoon, a);
     if (a != null && b != null && b > a) wins.push({ start: a, end: b });
   } else {
-    const ms = parseTime(openMorning), me = parseTime(closeMorning);
-    const as = parseTime(openAfternoon), ae = parseTime(closeAfternoon);
+    const ms = parseTime(openMorning), me = closingMinutes(closeMorning, ms);
+    const as = parseTime(openAfternoon), ae = closingMinutes(closeAfternoon, as);
     if (ms != null && me != null && me > ms) wins.push({ start: ms, end: me });
     if (as != null && ae != null && ae > as) wins.push({ start: as, end: ae });
   }
   wins.sort((x, y) => x.start - y.start);
-  return { closedToday: false, wins };
+  // Vincolo dell'utente sulla tappa (Dalle / Alle, anche uno solo): stesse regole del giro singolo
+  return { closedToday: false, wins: limitWindows(stop, wins) };
 }
 
 // Tolleranza: va bene finire fino a 10 min dopo la chiusura se si sta già lavorando.
@@ -1000,7 +994,7 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
   if (!home.lat || !home.lng) {
     try {
       const c = await resolvePlace({ fullAddress: home.address || home.fullAddress, ...home });
-      home.lat = c.lat; home.lng = c.lng;
+      if (isLocated(c)) { home.lat = c.lat; home.lng = c.lng; }
     } catch { /* lasciamo null: senza casa il clustering usa la prima tappa come riferimento */ }
   }
   if (!home.lat || !home.lng) {
@@ -1008,10 +1002,11 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
   }
 
   const startMin = parseTime(payload.startTime || settings.startTime || "08:00") ?? parseTime("08:00");
-  const endMin = parseTime(settings.maxReturnTime || payload.departureLatest || "18:30") ?? parseTime("18:30");
+  // Il "Rientro max" scritto nel giro vince su quello predefinito delle impostazioni
+  const endMin = parseTime(payload.departureLatest || settings.maxReturnTime || "18:30") ?? parseTime("18:30");
   const budgetMin = Math.max(60, endMin - startMin);
 
-  const baseDate = payload.scheduledDate || new Date().toISOString().slice(0, 10);
+  const baseDate = payload.scheduledDate || todayInItaly();
   let baseDow = null;
   try { baseDow = new Date(baseDate + "T12:00:00").getDay(); } catch { baseDow = null; }
 
@@ -1039,7 +1034,8 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
 
   const ensureCoords = async (s) => {
     if (s.lat && s.lng) return { ...s };
-    try { const c = await resolvePlace(s); return { ...s, lat: c.lat, lng: c.lng }; }
+    // Indirizzo introvabile → resta senza coordinate e viene elencato fra le tappe non assegnate
+    try { const c = await resolvePlace(s); return isLocated(c) ? { ...s, lat: c.lat, lng: c.lng } : { ...s }; }
     catch { return { ...s }; }
   };
 
@@ -1122,7 +1118,8 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
     // Diagnostica: tappe servite fuori orario (warning di chiusura dal planner reale).
     const realRows = (plan.rows || []).filter(r => !r.type);
     const lateStops = realRows
-      .filter(r => (r.warnings || []).some(w => /chius|dopo l'orario|finestra|sede chiusa/.test(w.msg || w)))
+      .filter(r => (r.warnings || []).some(w => /chius|dopo l'orario|finestra|sede chiusa|orario massimo/.test(w.msg || w)
+        && (w.msg || w) !== "arrivo prima della finestra disponibile"))
       .map(nameOf);
     log(`Giorno ${i + 1} (${dayDate}): ${orderedStops.length} tappe [${orderedStops.map(nameOf).join(" → ")}], ${plan.summary?.dayStart}–${plan.summary?.dayEnd}, ${Number(plan.summary?.totalKm || 0).toFixed(0)}km` +
       `${overBudget ? " · OLTRE ORARIO" : ""}${lateStops.length ? ` · FUORI CHIUSURA: ${[...new Set(lateStops)].join(", ")}` : ""}`);

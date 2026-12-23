@@ -6,7 +6,6 @@
  *
  * Services tracked:
  *   "google_maps"   — Google Maps (Geocode, Routes, Places, Distance)
- *   "openai"        — OpenAI (chat completions, Whisper)
  *   "openroute"     — OpenRouteService (free routing fallback)
  *   "open_meteo"    — Open-Meteo weather (free)
  *   "internal"      — internal /api/* calls (route planning, archive, etc.)

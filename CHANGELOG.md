@@ -1,3 +1,49 @@
+## v5.130 — 2026-12-23
+Comandi vocali eliminati, Guida corretta, pulizia.
+- **Comandi vocali tolti del tutto (richiesta dell'utente)**: pannello nel nuovo percorso, sezione della Guida, riga in "Info app", endpoint `/api/voice/parse|understand|transcribe`, `server/voiceParser.js`, uso di OpenAI, permesso del microfono (`Permissions-Policy: microphone=()`). La variabile `OPENAI_API_KEY` su Vercel non è più usata da nessuna parte.
+- **Guida**: tolte le istruzioni non più vere (ricerca automatica delle soste su Google Maps, pulsante "⋯" sulle tappe, classifica dei clienti nelle statistiche); aggiunto che nel link condiviso ci sono anche i telefoni.
+- **Pulizia**: rimossi variabili, funzioni e importazioni inutilizzate.
+
+## v5.129 — 2026-12-23
+Server: indirizzi sconosciuti, accessi, date e salvataggi.
+- **Bug grave — indirizzi inventati**: se Google non trovava un indirizzo (o non rispondeva) il giro veniva calcolato in silenzio usando un punto fisso: chilometri e orari erano falsi. Ora il calcolo si ferma e dice quale indirizzo correggere (422) o che Google non risponde (503). Prima di arrendersi si prova anche la ricerca dei luoghi; le posizioni trovate restano in memoria, quindi la partenza predefinita non viene più richiesta a Google a ogni calcolo.
+- **Bug — accesso bloccato per tutti**: il limite dei tentativi usava l'indirizzo del proxy di Vercel, uguale per ogni utente: 10 accessi in 15 minuti (anche riusciti) bloccavano chiunque. Ora contano solo i tentativi falliti, per persona.
+- **Contatti senza posizione** salvati a coordinate 0,0 (in mezzo all'Atlantico): ora restano senza coordinate.
+- **Città riconosciuta dentro altre parole** ("arco" in "Via Marconi"): ora solo parole intere.
+- **Impostazioni**: salvare una parte delle impostazioni riportava le altre ai valori predefiniti; i numeri con la virgola venivano scartati.
+- **Cambio data**: il nome automatico del giro ("Trento — 28 dic") segue la nuova data; la scheda salvata mostra partenza e arrivo aggiornati.
+- **"Verifica orari di apertura"** rispondeva quasi sempre "chiuso" (controllava la mezzanotte); giorno e ora sono quelli italiani.
+- **Distanze stimate** usate quando Google non risponde: valgono 3 minuti invece che finché il server resta acceso.
+- **Meteo**: niente più previsioni di un altro giorno oltre i 16 giorni, niente "possibile ghiaccio" quando la temperatura manca; previsioni aggiornate ogni mezz'ora; descritti anche nevischio, pioggia gelata e rovesci di neve.
+
+## v5.128 — 2026-12-23
+App: dati che sparivano, impostazioni perse ai ricalcoli, errori silenziosi, schermate tagliate.
+- **Un solo percorso di ricalcolo**: cinque punti dell'app ricostruivano il giro ognuno a modo suo, e ognuno perdeva qualcosa. Ora passano tutti da `buildReplanPayload`/`runReplan`: cambiando data, ordine, pranzo o soste restano modalità di partenza, anticipo, arrivo fisso, rientro massimo, pranzo a orario fisso, ristorante e soste scelti a mano, telefoni delle tappe provvisorie.
+- **Cambiare la data di un giro** cancellava le tappe che si stavano componendo in "Nuovo percorso", e se la rete cadeva il giro successivo sovrascriveva quello salvato.
+- **Nuovo percorso**: scrivendo "Dalle/Alle" la data tornava indietro e il campo perdeva il fuoco; togliendo una tappa si azzeravano i dati della tappa scritta a mano; "Rientro max" cancellato ricompariva; "Arrivo a orario fisso" si apriva con l'ora vuota; su computer non si riuscivano a scrivere i minuti; l'app lasciata aperta proponeva la data di ieri.
+- **Risultato**: "Ricalcola" senza modifiche spostava la partenza; "Rientro max" e pranzo "alle" non si potevano togliere; una partenza scritta a mano restava con l'etichetta "Casa"; una tappa spezzata dal pranzo mostrava solo la durata del mattino; le note non salvate sparivano; la tappa aggiunta finiva sempre ultima.
+- **Rete assente o debole**: "Aggiorna" svuotava gli elenchi e diceva "Aggiornato"; le tappe in attesa si perdevano; elimina, rinomina, duplica e condividi fallivano senza dire nulla; "+ Salva e aggiungi" annunciava un salvataggio non avvenuto.
+- **Mappa e luoghi**: scegliere un punto cancellava nome e sede già scritti; si poteva confermare senza aver scelto niente; i locali aperti 24 ore risultavano chiusi da lunedì a sabato; "Completa con Maps" non trovava gli orari se il contatto aveva già le coordinate; "Salva" nella scelta del ristorante lo archiviava come cliente e non lo usava nel giro.
+- **Contatti**: con coordinate a 7 decimali il salvataggio era bloccato senza spiegazioni; aprire e salvare un contatto vecchio ne cancellava gli orari; il modulo a metà veniva svuotato dall'aggiornamento dell'elenco; eliminazione in blocco senza conferma; doppioni non segnalati durante l'importazione.
+- **Navigazione**: "Naviga" apriva un segnaposto invece delle indicazioni; "Apri percorso completo" e la mappa contenevano le posizioni stimate delle soste senza luogo.
+- **Condivisione**: chi riceveva un giro non aveva i telefoni dei clienti (ora sono nel link, valido 5 giorni); titolo sbagliato condividendo dall'elenco.
+- **Più giorni**: date sbagliate quando il piano salta il fine settimana.
+- **Storico visite** apriva un giro vuoto; "Clienti unici" era sempre 0; uscendo e rientrando con un altro utente restava il giro del precedente.
+- **Telefono**: pannello delle impostazioni del giro, orari settimanali e "Info app" tagliati o fuori schermo; pulsanti delle schede schiacciati; i messaggi coprivano il menu in basso; cambiando scheda restava lo scorrimento di prima; nelle pagine del menu il testo che scorre si leggeva dietro al titolo e nei temi chiari il pannello era grigio (ora sfondo pieno).
+- **Avviso "nuova versione"** quando l'app resta aperta durante un aggiornamento; senza rete si vede "Il server non risponde — Riprova" invece della pagina di errore del browser.
+
+## v5.127 — 2026-12-23
+Pianificatore: ordine, orari richiesti e pause.
+- **Bug — oltre 7 tappe nessuna vera ottimizzazione**: ci si fermava al criterio "vai sempre alla più vicina". Ora quell'ordine viene migliorato spostando tappe e invertendo tratti finché scende il punteggio reale (guida, attese, sedi chiuse), entro 1,5 secondi. Su 60 giri simulati da 12 tappe: sedi trovate chiuse da 70 a 2, guida media da 521' a 491'.
+- **"Dalle" o "Alle" da soli** venivano ignorati in silenzio: ora restringono l'orario della sede. Un orario di arrivo rimasto da un'altra modalità non blocca più una tappa al primo posto.
+- **Appuntamenti a orario fisso**: pranzo e soste non li spostano e non li spezzano; se non si fa in tempo ad arrivare, l'intervento parte all'arrivo vero e lo si dice.
+- **Pranzo a orario fisso** (l'impostazione predefinita, 12:30): spezzava qualsiasi lavoro in corso anche per 5 minuti, e la seconda parte poteva finire a cliente chiuso senza avviso. Ora il lavoro si finisce prima se manca poco o se il cliente chiude; si mangia prima se è appena cominciato; si divide solo quando conviene. La strada per il ristorante viene contata.
+- **Soste automatiche**: non spingono più un intervento oltre la chiusura del cliente (vengono rimandate); nessuna sosta nell'ultima ora prima del rientro.
+- **Lavoro a cavallo della chiusura**: i minuti persi al mattino si recuperano alla riapertura invece di finire a sede chiusa. Qualunque sforamento rimasto viene segnalato.
+- **Rientro massimo**: era confrontato con l'ora di partenza, quindi non avvisava mai.
+- **Chiusura a mezzanotte e apertura 24 ore** interpretate correttamente.
+- **Verificato**: oltre 11.000 giri casuali senza orari incoerenti; replay ENI invariato (9/5/3); con le nuove regole delle pause, su 1000 giornate realistiche gli interventi a cliente chiuso scendono da 333 a 123 (quelli rimasti sono inevitabili e segnalati).
+
 ## v5.126 — 2026-09-06
 Meteo: si torna a Open-Meteo come fonte principale, i bollettini regionali solo come riserva.
 - **Problema (segnalato dall'utente)**: con giornata di sole l'app annunciava pioggia alla prima tappa, raggiungibile in 40 minuti. Non era la prima volta.
