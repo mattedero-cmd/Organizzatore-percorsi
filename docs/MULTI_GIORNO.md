@@ -1,6 +1,7 @@
 # Pianificazione multi-giorno — Specifica e diario (LEGGERE SEMPRE prima di toccare il multi-giorno)
 
-> **Nota per Claude:** questo file è la fonte di verità per la funzione "Pianifica su più giorni".
+> **Nota per Claude:** questo file è la fonte di verità per la funzione "Dividi su più giorni"
+> (fino alla v5.131 il pulsante si chiamava "Pianifica su più giorni").
 > Va **letto all'inizio** prima di modificare `server/multiDayPlanner.js`, e **aggiornato** dopo
 > ogni modifica (cosa si è cambiato, perché, esito). Serve a non rivivere sempre gli stessi
 > problemi. File coinvolti: `server/multiDayPlanner.js`, endpoint `POST /api/plan-multiday` in

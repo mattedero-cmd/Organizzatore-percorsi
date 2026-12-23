@@ -60,7 +60,7 @@ Se dimentichi questo passaggio, gli utenti continuano a vedere la versione vecch
 - L'app ha uno stile coerente e minimalista. **Non introdurre** card con titolo in grande, sfondi pesanti o badge decorativi non presenti altrove nell'app.
 - I componenti nuovi devono sembrare nativi all'app: stessi colori CSS var, stesso border-radius, stessa densità visiva.
 - L'utente nota subito quando qualcosa "non è in linea col resto" — prima di aggiungere un nuovo componente, guarda come sono fatti quelli simili già esistenti.
-- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). Finché non sceglie, nell'app NON è stato cambiato nulla: non realizzarle senza il suo sì. Ordine consigliato: Nuovo giro → Giro calcolato → Oggi → Salvati e Archivio.
+- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). **"Nuovo giro" approvata e realizzata (v5.132)**. Le altre (Giro calcolato → Oggi → Salvati e Archivio, nomi nuovi delle schede in basso, testi più scuri in tutta l'app) NON sono approvate: non realizzarle senza il suo sì, una alla volta.
 - Niente emoji nell'UI (se non già presenti) — usare icone SVG inline tramite la funzione `_svg()` e l'oggetto `I` già definiti in `app.js`.
 
 ---
@@ -114,6 +114,7 @@ api/
 - ⚠️ **REGOLA CRITICA (v5.077)**: le migrazioni girano SOLO quando `SCHEMA_VERSION` (in cima a `db.js`) cambia — l'esito è registrato nella tabella `schema_meta` e i cold start successivi le saltano (1 query invece di ~100: era la causa dei 504 a catena e del consumo folle di operazioni Prisma). **Se aggiungi/modifichi una migrazione DEVI incrementare `SCHEMA_VERSION`**, altrimenti in produzione non verrà mai eseguita.
 - ⚠️ **Postgres (v5.078)**: lo schema Postgres vive SOLO in **`PG_SCHEMA_DDL`** (db.js) — un'unica stringa idempotente applicata in 1 round-trip. Per aggiungere una colonna in Postgres: aggiungi `ALTER TABLE ... ADD COLUMN IF NOT EXISTS ...` dentro `PG_SCHEMA_DDL` **e** la corrispondente migrazione SQLite in `migrate*()`, **e** incrementa `SCHEMA_VERSION`. (`initPostgresDb` non esiste più.)
 - Il pool pg ha `query_timeout: 8000`: query appese → errore leggibile, non 504. Un boot fallito viene ritentato dopo 30s (`ensureInit` in `index.js`).
+- **`ensureInit` è UNA sola inizializzazione condivisa** (v5.132) dalle richieste che arrivano insieme: prima ognuna faceva la sua e, se una falliva, l'istanza rispondeva 503 a tutti anche se un'altra era riuscita.
 - **`/api/health` (v5.078) NON fa init/migrazioni**: usa `quickDbCheck()` (connessione dedicata, timeout 4s+4s) → risponde sempre entro ~8s con l'errore DB reale in `dbError`. È lo strumento di diagnosi principale quando "l'app non va".
 
 ---
@@ -197,6 +198,15 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - Elenchi dal server: `refreshList(key, path)` — se la rete manca tiene quelli che c'erano (mai svuotarli).
 - **Comandi vocali eliminati (v5.130, richiesta dell'utente)**: non riproporli.
 
+### Schermata "Nuovo giro" (v5.132)
+- Blocco `── render: nuovo giro ──` di `app.js`; stili `ui-*` in fondo a `styles.css`. Sono i comandi da **riusare** nelle prossime schermate: `lineHtml`, `stepperHtml`+`bindSteppers` (− valore +, passi di 5 min, il campo orario vero è trasparente sopra la scritta), `switchHtml`, `segHtml`, `openSheet`/`closeSheet` (pannello dal basso), `showActionToast` (avviso con "Annulla").
+- **Si scrive direttamente in `state.route`**: niente lettura del modulo all'invio. Dopo una modifica si ridisegna solo il pezzo toccato (`refreshRouteDays`, `refreshRouteOptions`, `refreshRouteStops`, `refreshRouteResults`), mai `render()`: farebbe perdere il fuoco a chi scrive.
+- **Una sola ricerca** (`createFinder`): archivio + Google (`googleSuggestions`: 3 lettere, attesa 300 ms, sessione unica per ricerca e dettagli, limite 12 s, messaggi propri se Google tace). La usano le tappe e la scelta di partenza/arrivo.
+- **Archivio solo se lo chiede l'utente**: "Salva e aggiungi" o "Salva anche in archivio". Passano tutti da `manualStop`/`saveContact` (uno alla volta: niente doppioni con due tocchi).
+- `state.archiveLoaded`: "contatti non ancora arrivati" non è "archivio vuoto"; aprendo la ricerca si riprova.
+- **Colori**: solo le variabili `--ui-*`, che derivano da quelle del tema (14 temi, giorno e notte, colori aziendali). Contrasto dei testi ≥ 4,5:1.
+- `.ui-bar` ("Calcola il giro") è `fixed` sopra la barra delle schede (`--tabs-h`): `sticky` finiva dietro o staccata. Avvisi e pannelli ne tengono conto.
+
 ### Ordine handler click sulle card salvate (CRITICO)
 I click sulle saved-card vengono gestiti in questo ordine preciso in `renderSaved()`:
 1. `[data-share-route]`
@@ -247,7 +257,7 @@ Non usare `stopPropagation()` sui container dei pulsanti — rompe tutto. È pre
 | Admin login bloccato su Vercel | Rate limit usa `X-Forwarded-For` |
 | Admin auto-refresh non partiva | `startAutoRefresh()` aggiunto dopo `doLogin()` |
 | Autofill Safari blocca pulsante Accedi | `novalidate` sui form, lettura valori diretta dagli input |
-| Data/ora sovrapposti o tagliati sul telefono | `.rp-when-row` e `.rv-fields` sono griglie `1.5fr 1fr 1fr` (data su riga sua sotto i 340px) con `min-width: 0` e `min-height: unset` sugli input. Tre colonne uguali tagliano l'anno; dopo ogni modifica guardare 390, 360 e 320px |
+| Data/ora sovrapposti o tagliati sul telefono | `.rv-fields` è una griglia `1.5fr 1fr 1fr` (data su riga sua sotto i 340px) con `min-width: 0` e `min-height: unset` sugli input (nel "Nuovo giro" non serve più: ci sono i comandi − valore +). Tre colonne uguali tagliano l'anno; dopo ogni modifica guardare 390, 360 e 320px |
 | Sosta/ristorante chiuso inserito comunque | `googleMapsService.js`: quando tutti i candidati sono chiusi all'orario previsto, restituisce `null` invece di inserire con warning |
 | Login impossibile su Safari PWA con Face ID | `fetch()` con URL relativo lancia `TypeError: "The string did not match the expected pattern."` in Safari PWA — fix: `window.location.origin + path` in **tutti** i fetch, inclusi `api()`, `fetch('/api/auth/me')` e il form di login |
 | Server crash ad avvio su Vercel (forced login) | `runSql` e `sqlValue` non erano `export` in `db.js` — import da `apiStats.js` crashava il server; **esportare sempre** le funzioni DB usate da moduli esterni |

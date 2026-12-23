@@ -160,7 +160,8 @@ export async function runSql(sql, json = false) {
     const result = await pgPool.query(sql);
     return json ? result.rows : [];
   }
-  const args = json ? ["-json", databasePath, sql] : ["-batch", databasePath, sql];
+  // Ogni query è un processo a sé: se un altro sta scrivendo si aspetta il turno, non si fallisce.
+  const args = [json ? "-json" : "-batch", "-cmd", ".timeout 5000", databasePath, sql];
   const { stdout } = await execFileAsync("sqlite3", args, { maxBuffer: 1024 * 1024 * 10 });
   if (!json) return [];
   const trimmed = stdout.trim();

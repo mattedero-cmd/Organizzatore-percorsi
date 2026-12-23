@@ -1,3 +1,17 @@
+## v5.132 — 2026-12-23
+Nuova schermata "Nuovo giro" (prima delle proposte di interfaccia, approvata dall'utente).
+- **Giorno con un tocco**: oggi, domani e i prossimi giorni lavorativi, "Altra" per il calendario.
+- **Riepilogo al posto dei moduli**: "Da Casa a Casa · Arrivo 10 min prima dell'apertura · Pranzo 45 min verso le 12:30"; con "Cambia" si aprono partenza, arrivo, orari, rientro e pranzo.
+- **Una sola ricerca** per archivio e Google Maps (telefono, orari e punto compresi): si aggiunge con un tocco, si scorre oltre i primi risultati ("Mostra altri"), e la sede si vede sempre, anche quando manca. In archivio va solo ciò che si sceglie di salvare ("Salva e aggiungi", "Salva anche in archivio").
+- **Tappe compatte**: una riga ciascuna invece di una scheda alta 270 px; toccandola si cambiano durata, "Qualsiasi ora / Appuntamento / In una fascia", note, "Falla per prima", "Vai anche se è chiuso". Novità: le note della visita si scrivono già qui.
+- **Orari e durate** con − e + (tenendoli premuti scorrono) o toccando il valore; sempre a passi di 5 minuti.
+- **"Annulla"** dopo aver aggiunto o tolto una tappa; una tappa già presente non si raddoppia per sbaglio ("Aggiungi ancora" se serve davvero).
+- **"Calcola il giro" e "Dividi su più giorni"** sempre in vista in basso; toccando di nuovo "Percorso" si esce dalla ricerca.
+- **Testi** di questa schermata con contrasto di almeno 4,5:1 in tutti i 14 temi; comandi alti almeno 40 px; niente fuori schermo da 320 px in su.
+- **Contatti non ancora arrivati** (rete assente all'avvio): l'app lo dice e riprova, prima sembrava che l'archivio fosse vuoto.
+- **Server, avvio**: le prime richieste contemporanee facevano ognuna la propria inizializzazione, e se una falliva l'istanza rispondeva "database non raggiungibile" a tutti per 30 secondi. Ora ce n'è una sola, condivisa.
+- **Uso locale (SQLite)**: se il database è occupato si aspetta invece di rispondere errore.
+
 ## v5.131 — 2026-12-23
 Piccoli difetti visti fotografando le schermate sul telefono.
 - **Intestazione**: senza nickname il titolo andava a capo e la barra in alto copriva l'inizio della pagina; ora le due scritte restano su una riga (un nickname lungo si accorcia con i puntini).

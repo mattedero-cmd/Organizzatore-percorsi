@@ -98,6 +98,10 @@ let _initialized = false;
 let bootError = null;
 let bootErrorAt = 0;
 
+// Una sola inizializzazione, condivisa dalle richieste che arrivano insieme (all'avvio l'app ne fa
+// diverse). Quando ognuna faceva la sua, bastava che una fallisse perché l'istanza rispondesse
+// "database non raggiungibile" a tutti, anche se un'altra era riuscita.
+let _initRunning = null;
 async function ensureInit() {
   if (_initialized) return;
   // Un errore di boot non è per sempre: dopo 30s si riprova (il DB può essersi
@@ -106,16 +110,21 @@ async function ensureInit() {
     if (Date.now() - bootErrorAt < 30000) throw bootError;
     bootError = null;
   }
-  try {
-    await initDb(rootDir);
-    await initApiStatsTable();
-    _initialized = true;
-  } catch (err) {
-    bootError = err;
-    bootErrorAt = Date.now();
-    console.error("BOOT FAILED — init DB/stats:", err);
-    throw err;
-  }
+  _initRunning ||= (async () => {
+    try {
+      await initDb(rootDir);
+      await initApiStatsTable();
+      _initialized = true;
+    } catch (err) {
+      bootError = err;
+      bootErrorAt = Date.now();
+      console.error("BOOT FAILED — init DB/stats:", err);
+      throw err;
+    } finally {
+      _initRunning = null;
+    }
+  })();
+  return _initRunning;
 }
 
 const PORT = Number(process.env.PORT || 5174);
