@@ -191,6 +191,10 @@ function showToast(message, duration = 2800) {
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => toastEl.classList.remove("show"), duration);
 }
+function hideToast() {
+  clearTimeout(showToast._t);
+  toastEl.classList.remove("show");
+}
 
 function showSpinner(msg = "Calcolo in corso…") {
   let el = document.getElementById("loading-overlay");
@@ -993,7 +997,7 @@ function updateGreeting() {
   const h = new Date().getHours();
   const today = state.savedRoutes.find(r => r.scheduledDate === toISODate());
   const stops = (today?.plannedStops || []).filter(s => s.stopPart !== "afternoon").length;
-  eyebrow.textContent = !nick ? "Pianificazione giornaliera"
+  eyebrow.textContent = !nick ? "Pianificazione"
     : stops ? `${stops} ${stops === 1 ? "tappa" : "tappe"} oggi —`
     : h < 5 ? "Meglio dormire.." : h < 6 ? "Di buon'ora oggi," : h < 12 ? "Buongiorno," : h < 14 ? "Buon pranzo,"
     : h < 18 ? "Buon pomeriggio," : h < 22 ? "Buonasera," : "Lavori a quest'ora?";
@@ -1816,7 +1820,7 @@ function renderMenuInfo() {
         <img src="/icons/icon-192.svg" alt="" style="width:44px;height:44px;border-radius:12px;flex-shrink:0;">
         <div>
           <p style="font-weight:700;font-size:1rem;margin:0;">Percorsi lavoro</p>
-          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.130 &mdash; dicembre 2026</p>
+          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.131 &mdash; dicembre 2026</p>
         </div>
       </div>
 
@@ -3117,14 +3121,16 @@ function renderRoute() {
           value="${escapeHtml(r.lunchBreakMinutes)}" id="lunch-break-minutes"
           class="rp-lunch-min" ${!r.lunchBreak ? "style=\"display:none\"" : ""} />
         <span class="rp-lunch-unit" ${!r.lunchBreak ? 'style="display:none"' : ""}>min</span>
+        <span class="lunch-at">
         <label class="rp-lunch-unit" id="lunch-fixed-label" ${!r.lunchBreak ? 'style="display:none"' : ""} style="margin-left:6px;cursor:pointer;display:${!r.lunchBreak ? "none" : "flex"};align-items:center;gap:4px;">
           <input type="checkbox" id="lunch-fixed-enabled" ${r.lunchFixedTime ? "checked" : ""} style="width:14px;height:14px;margin:0;" />
           <span>alle</span>
         </label>
         <input name="lunchFixedTime" type="time" step="300"
           value="${escapeHtml(r.lunchFixedTime || "12:30")}" id="lunch-fixed-time"
-          class="rp-lunch-min" style="width:88px;${!r.lunchBreak || !r.lunchFixedTime ? "display:none;" : ""}"
+          class="rp-lunch-min" style="width:108px;${!r.lunchBreak || !r.lunchFixedTime ? "display:none;" : ""}"
           ${!r.lunchFixedTime ? "disabled" : ""} />
+        </span>
       </div>
 
       <!-- Sezione 5: Tappe -->
@@ -5114,6 +5120,7 @@ async function openSavedRoute(id) {
   showToast("Carico giro…");
   try {
     showRouteResult(normalizeSavedRoute(_routeRecordToFlat(await api(`/api/routes/${id}`))));
+    hideToast(); // a giro aperto "Carico giro…" copriva ancora i pulsanti in basso
   } catch (err) {
     showToast(err.message);
   }
@@ -5175,7 +5182,7 @@ function renderResultEditPanels(result) {
       <form id="rv-settings-form" class="rv-settings-form" onsubmit="return false">
         <div class="rv-fields">
           <label class="rp-when-date"><span class="rp-label">Data</span><input name="scheduledDate" type="date" value="${escapeHtml(scheduledDate)}" /></label>
-          <label class="rp-when-time"><span class="rp-label">Orario partenza</span><input name="startTime" type="time" step="300" value="${escapeHtml(startTime)}" /></label>
+          <label class="rp-when-time"><span class="rp-label">Partenza</span><input name="startTime" type="time" step="300" value="${escapeHtml(startTime)}" /></label>
           <label class="rp-when-time"><span class="rp-label">Rientro max</span><input name="departureLatest" type="time" step="300" value="${escapeHtml(maxReturn)}" /></label>
         </div>
         <div class="rv-field-full">
@@ -5228,11 +5235,13 @@ function renderResultEditPanels(result) {
             <span>${I.fork(14)} Pausa pranzo</span>
           </label>
           <input name="lunchBreakMinutes" type="number" min="15" max="120" step="5" value="${lunchBreakMinutes}" style="width:64px;" /> <span class="stop-meta">min</span>
+          <span class="lunch-at">
           <label class="stop-opt-check" style="gap:4px;margin-left:6px;" id="rv-lunch-fixed-label">
             <input type="checkbox" id="rv-lunch-fixed-enabled" ${lunchFixedTime ? "checked" : ""} />
             <span>alle</span>
           </label>
-          <input name="lunchFixedTime" type="time" step="300" value="${escapeHtml(lunchFixedTime || "12:30")}" id="rv-lunch-fixed-time" style="width:88px;${lunchFixedTime ? "" : "display:none;"}" ${lunchFixedTime ? "" : "disabled"} />
+          <input name="lunchFixedTime" type="time" step="300" value="${escapeHtml(lunchFixedTime || "12:30")}" id="rv-lunch-fixed-time" style="width:108px;${lunchFixedTime ? "" : "display:none;"}" ${lunchFixedTime ? "" : "disabled"} />
+          </span>
         </div>
         <button type="button" class="btn primary" id="rv-replan-btn" style="width:100%;margin-top:10px;">${I.navigate(14)} Ricalcola</button>
       </form>

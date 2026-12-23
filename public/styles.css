@@ -784,6 +784,15 @@ button {
   -webkit-backdrop-filter: blur(28px);
 }
 
+/* Una riga sola per scritta: andando a capo l'intestazione copriva l'inizio della pagina. */
+.topbar > div:first-child { min-width: 0; }
+.topbar .eyebrow,
+.topbar h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tabs {
   margin-top: calc(70px + env(safe-area-inset-top, 0px));
 }
@@ -1698,7 +1707,7 @@ textarea:focus {
   font-size: 0.7rem;
   color: var(--muted);
   flex: 1;
-  min-width: 110px;
+  min-width: 140px;
 }
 .saved-filter-field--wide { flex: 2; min-width: 160px; }
 .saved-filter-field > span { text-transform: uppercase; letter-spacing: .04em; }
@@ -2467,8 +2476,8 @@ tbody tr:last-child td {
 
 .rv-fields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  gap: 12px 8px;
 }
 
 .rv-field-full {
@@ -3216,10 +3225,17 @@ tbody tr:last-child td {
 }
 
 /* Sezione Quando */
+/* La data ha una colonna più larga: con tre colonne uguali l'anno si vedeva tagliato.
+   Sui telefoni molto piccoli sta su una riga sua. */
 .rp-when-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+@media (max-width: 340px) {
+  .rp-when-row,
+  .rv-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rp-when-date { grid-column: 1 / -1; }
 }
 .rp-when-date,
 .rp-when-time {
@@ -3372,6 +3388,11 @@ tbody tr:last-child td {
 .rp-lunch-unit {
   font-size: 0.85rem;
   color: var(--muted);
+}
+.lunch-at {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Tappe */

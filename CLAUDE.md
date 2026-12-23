@@ -60,6 +60,7 @@ Se dimentichi questo passaggio, gli utenti continuano a vedere la versione vecch
 - L'app ha uno stile coerente e minimalista. **Non introdurre** card con titolo in grande, sfondi pesanti o badge decorativi non presenti altrove nell'app.
 - I componenti nuovi devono sembrare nativi all'app: stessi colori CSS var, stesso border-radius, stessa densità visiva.
 - L'utente nota subito quando qualcosa "non è in linea col resto" — prima di aggiungere un nuovo componente, guarda come sono fatti quelli simili già esistenti.
+- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). Finché non sceglie, nell'app NON è stato cambiato nulla: non realizzarle senza il suo sì. Ordine consigliato: Nuovo giro → Giro calcolato → Oggi → Salvati e Archivio.
 - Niente emoji nell'UI (se non già presenti) — usare icone SVG inline tramite la funzione `_svg()` e l'oggetto `I` già definiti in `app.js`.
 
 ---
@@ -246,7 +247,7 @@ Non usare `stopPropagation()` sui container dei pulsanti — rompe tutto. È pre
 | Admin login bloccato su Vercel | Rate limit usa `X-Forwarded-For` |
 | Admin auto-refresh non partiva | `startAutoRefresh()` aggiunto dopo `doLogin()` |
 | Autofill Safari blocca pulsante Accedi | `novalidate` sui form, lettura valori diretta dagli input |
-| Data/ora sovrapposti su iOS | `min-height: unset`, `gap: 23px`, `max-width: 75%` su `.rp-when-row` |
+| Data/ora sovrapposti o tagliati sul telefono | `.rp-when-row` e `.rv-fields` sono griglie `1.5fr 1fr 1fr` (data su riga sua sotto i 340px) con `min-width: 0` e `min-height: unset` sugli input. Tre colonne uguali tagliano l'anno; dopo ogni modifica guardare 390, 360 e 320px |
 | Sosta/ristorante chiuso inserito comunque | `googleMapsService.js`: quando tutti i candidati sono chiusi all'orario previsto, restituisce `null` invece di inserire con warning |
 | Login impossibile su Safari PWA con Face ID | `fetch()` con URL relativo lancia `TypeError: "The string did not match the expected pattern."` in Safari PWA — fix: `window.location.origin + path` in **tutti** i fetch, inclusi `api()`, `fetch('/api/auth/me')` e il form di login |
 | Server crash ad avvio su Vercel (forced login) | `runSql` e `sqlValue` non erano `export` in `db.js` — import da `apiStats.js` crashava il server; **esportare sempre** le funzioni DB usate da moduli esterni |

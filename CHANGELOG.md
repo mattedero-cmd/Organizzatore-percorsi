@@ -1,3 +1,10 @@
+## v5.131 — 2026-12-23
+Piccoli difetti visti fotografando le schermate sul telefono.
+- **Intestazione**: senza nickname il titolo andava a capo e la barra in alto copriva l'inizio della pagina; ora le due scritte restano su una riga (un nickname lungo si accorcia con i puntini).
+- **Pausa pranzo "alle"**: l'ora si vedeva tagliata ("12:3"), nel nuovo percorso e in "Modifica impostazioni giro"; ora "alle" e l'orario stanno insieme e per intero.
+- **Data**: l'anno si vedeva tagliato ("28/12/202") nel nuovo percorso, in "Modifica impostazioni giro" e nei filtri dei giri salvati; la colonna della data ora è più larga e sui telefoni molto piccoli sta su una riga sua. "Orario partenza" si chiama "Partenza" come nel nuovo percorso: andava a capo e disallineava i campi.
+- **"Carico giro…"** sparisce appena il giro si apre: prima copriva per qualche secondo i pulsanti in basso.
+
 ## v5.130 — 2026-12-23
 Comandi vocali eliminati, Guida corretta, pulizia.
 - **Comandi vocali tolti del tutto (richiesta dell'utente)**: pannello nel nuovo percorso, sezione della Guida, riga in "Info app", endpoint `/api/voice/parse|understand|transcribe`, `server/voiceParser.js`, uso di OpenAI, permesso del microfono (`Permissions-Policy: microphone=()`). La variabile `OPENAI_API_KEY` su Vercel non è più usata da nessuna parte.
