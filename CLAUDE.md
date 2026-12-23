@@ -60,7 +60,7 @@ Se dimentichi questo passaggio, gli utenti continuano a vedere la versione vecch
 - L'app ha uno stile coerente e minimalista. **Non introdurre** card con titolo in grande, sfondi pesanti o badge decorativi non presenti altrove nell'app.
 - I componenti nuovi devono sembrare nativi all'app: stessi colori CSS var, stesso border-radius, stessa densità visiva.
 - L'utente nota subito quando qualcosa "non è in linea col resto" — prima di aggiungere un nuovo componente, guarda come sono fatti quelli simili già esistenti.
-- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). **"Nuovo giro" approvata e realizzata (v5.132)**. Le altre (Giro calcolato → Oggi → Salvati e Archivio, nomi nuovi delle schede in basso, testi più scuri in tutta l'app) NON sono approvate: non realizzarle senza il suo sì, una alla volta.
+- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). **"Nuovo giro" (v5.132) e "Giro calcolato" (v5.133) approvate e realizzate**. Le altre (Oggi → Salvati e Archivio, nomi nuovi delle schede in basso, testi più scuri in tutta l'app) NON sono approvate: non realizzarle senza il suo sì, una alla volta.
 - Niente emoji nell'UI (se non già presenti) — usare icone SVG inline tramite la funzione `_svg()` e l'oggetto `I` già definiti in `app.js`.
 
 ---
@@ -127,13 +127,13 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
   - `findNearestRestStop(restStops, ...)` → **ritorna un ARRAY** ordinato per distanza (aperti prima, poi orario sconosciuto). `tryInsert` prende il primo spot non già usato.
   - `makeLunchEntry` cerca tra `restaurantStops`, calcola il travel reale del detour (haversine /50km/h, "sul percorso" se perp ≤ 2 km), valida orari con `candidateCloseMin`.
   - Break riempito da archivio → `placeAssigned:true`, `addressId`, `weeklyHours`, `notes`, travel reale. Nessun match → break **neutro** (`placeAssigned:false`, posizione stimata midpoint).
-- **Client**: le schede break sono cliccabili (`data-break-pick`). Riempite mostrano nome/indirizzo + "Tocca per navigare" (matita = cambia, cestino = elimina); neutre mostrano "Tocca per scegliere". Tap su una neutra (o matita su una riempita) → `openBreakPicker(rowIdx, tipo)` → `openMapPicker` centrato sulla posizione stimata → ricalcolo.
+- **Client (v5.133)**: ogni pausa è una riga dell'elenco (`[data-pause="<indice riga>"]`) che apre `openPauseSheet(i)`: posto sulla mappa (`openBreakPicker(i)` → `openMapPicker`), spostamento nell'ordine, ora e durata del pranzo, "Togli". Con un luogo ha anche il pulsante "Naviga".
 - **Conversione** (`rebuildStopsFromResultRows`):
   - **SOSTA** scelta **manualmente da Maps** (`userPicked:true`) → diventa una **tappa fissa persistente** (il planner non può ri-derivarla, non è in archivio).
   - **PRANZO scelto a mano (v5.085)**: NON diventa una tappa. Cambiare il locale del pranzo deve tenere l'**orario** invariato (bug storico: diventava una tappa senza finestra e, se un cliente era spezzato dalla chiusura, il merge lo spostava a fine giornata). Ora il locale scelto viaggia come **`lunchFixedSpot`** nel payload `/api/plan` e il replan usa **`lunchBreak:true`**: il planner (`makeLunchEntry`, short-circuit in cima) tiene la posizione **temporale** calcolata (metà giornata / gap chiusura) e forza **solo** la posizione geografica. Persistenza: la riga pranzo materializzata porta `userPicked:true`; `buildReplanPayload` ri-deriva `lunchFixedSpot` da quella riga (nessuno stato globale, quindi niente residui tra giri diversi). Eliminare il pranzo → `lunchBreak` segue lo stato corrente del giro (eliminato resta eliminato).
   - break da **archivio o neutri** → scartati e **ri-derivati** dal planner ad ogni replan (restano gestiti automaticamente e modificabili).
 - Le righe break materializzate (`planner.js`, blocco `result.push`) propagano `weeklyHours`, `notes`, `addressId`, `placeAssigned`, `userPicked`.
-- **Soste automatiche on/off per giro (v5.087)**: le soste (`type:"rest"`) sono ri-derivate a ogni replan dalla guida cumulata, quindi eliminarne una la faceva **ritornare**. Ora esiste il flag di giro **`restBreaks`** (default `true`): il payload `/api/plan` lo passa, `insertBreaks` salta ogni sosta automatica se `false` (guardia in cima a `tryInsert`), e `planRoute` lo **echo-a** nel risultato (persiste al salvataggio). Client: pulsante **`#toggle-rest-breaks`** ("Togli soste"/"Soste auto") nella vista risultato; il valore vive nel giro (`result.restBreaks`), non nello `state`; eliminare una sosta **automatica** (`!userPicked`) disattiva `restBreaks` per il giro (le soste **scelte a mano** restano tappe reali e si eliminano singolarmente).
+- **Soste automatiche on/off per giro (v5.087)**: le soste (`type:"rest"`) sono ri-derivate a ogni replan dalla guida cumulata, quindi eliminarne una la faceva **ritornare**. Ora esiste il flag di giro **`restBreaks`** (default `true`): il payload `/api/plan` lo passa, `insertBreaks` salta ogni sosta automatica se `false` (guardia in cima a `tryInsert`), e `planRoute` lo **echo-a** nel risultato (persiste al salvataggio). Client: interruttore "Soste automatiche" in "Modifica giro"; il valore vive nel giro (`result.restBreaks`), non nello `state`; eliminare una sosta **automatica** (`!userPicked`) disattiva `restBreaks` per il giro (le soste **scelte a mano** restano tappe reali e si eliminano singolarmente).
 
 > Non reintrodurre la ricerca automatica via Places API: l'utente vuole esplicitamente solo l'archivio in automatico, e la scelta manuale via picker.
 
@@ -193,7 +193,7 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - **`_svg(path, size)`**: genera SVG inline da path SVG; `I` è l'oggetto con le icone nominate
 - **`showToast(msg)`**: mostra un toast temporaneo
 - **`normalizeSavedRoute(r)`**: normalizza un giro salvato per la visualizzazione
-- **Ricalcolo di un giro — UN SOLO percorso (v5.128)**: `buildReplanPayload(route, changes)` costruisce la richiesta partendo dal giro salvato, `runReplan(payload)` la esegue. Li usano tutti: `replanFromResult`, `replanWithOrder`, cambio data (risultato e scheda), pranzo, soste. **Non costruire mai un payload `/api/plan` a mano per un giro esistente**: prima ce n'erano cinque versioni e ognuna perdeva qualche impostazione. Finché il server non risponde, a schermo non cambia nulla.
+- **Ricalcolo di un giro — UN SOLO percorso (v5.128)**: `buildReplanPayload(route, changes)` costruisce la richiesta partendo dal giro salvato, `runReplan(payload)` la esegue. Li usano tutti: `replanFromResult`, cambio data dalla scheda salvata, pranzo, soste. `changes` accetta anche `stopEdits` (tappe modificate: chiave → tappa), `addStops` e `leadStopUid` (quale tappa è "per prima"). **Non costruire mai un payload `/api/plan` a mano per un giro esistente**: prima ce n'erano cinque versioni e ognuna perdeva qualche impostazione. Finché il server non risponde, a schermo non cambia nulla.
 - Aprire/mostrare un giro passa sempre da `showRouteResult(route)`, che azzera le modifiche in sospeso di un altro giro.
 - Elenchi dal server: `refreshList(key, path)` — se la rete manca tiene quelli che c'erano (mai svuotarli).
 - **Comandi vocali eliminati (v5.130, richiesta dell'utente)**: non riproporli.
@@ -206,6 +206,14 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - `state.archiveLoaded`: "contatti non ancora arrivati" non è "archivio vuoto"; aprendo la ricerca si riprova.
 - **Colori**: solo le variabili `--ui-*`, che derivano da quelle del tema (14 temi, giorno e notte, colori aziendali). Contrasto dei testi ≥ 4,5:1.
 - `.ui-bar` ("Calcola il giro") è `fixed` sopra la barra delle schede (`--tabs-h`): `sticky` finiva dietro o staccata. Avvisi e pannelli ne tengono conto.
+
+### Schermata "Giro calcolato" (v5.133)
+- Blocco `── render: giro calcolato ──` di `app.js`; stili `giro-*` e gli `ui-*` di "Nuovo giro". `renderResult` disegna la cornice una volta, `refreshGiro()` ridisegna elenco/mappa/ordine e la barra: mai `render()` per una modifica.
+- **Le modifiche non toccano `state.result`**: vivono in `state.giro` (`newGiro()`: `form`, `stops`, `added`, `order`, `lunchMoved`). `pendingChanges()` le traduce per `buildReplanPayload` contando solo le DIFFERENZE; `applyGiro()` ricalcola, `cancelGiro()` le butta. Il giro a schermo cambia solo quando il server ha risposto.
+- **Comandi in comune con "Nuovo giro"**, che ricevono l'oggetto su cui scrivere (`state.route` o la copia): `dayPickerHtml`/`bindDays`, `routeOptionsHtml`/`optionClick`, `openEndpointSheet`, `openStopSheet`, `openManualSheet`, `stopResultsHtml`/`addFoundStop`. Una modifica lì vale per tutte e due le schermate: provarle entrambe.
+- **`routeLegs`/`asShown`**: il planner scrive tutta la guida sulla tappa dopo la pausa; qui si divide fra prima e dopo, così strada e orari tornano. Elenco, stampa, WhatsApp ed email usano `asShown(normalizeSavedRoute(...))`: non leggere `arrivalTime`/`driveMinutes` grezzi per mostrarli.
+- Una tappa divisa (mattina/pomeriggio) ha i comandi solo nella prima parte, con lo stesso numero.
+- Testi dei pannelli: il titolo è `sticky` (`.ui-sheet-head`), X e "Ricalcola" sempre visibili.
 
 ### Ordine handler click sulle card salvate (CRITICO)
 I click sulle saved-card vengono gestiti in questo ordine preciso in `renderSaved()`:
@@ -257,7 +265,7 @@ Non usare `stopPropagation()` sui container dei pulsanti — rompe tutto. È pre
 | Admin login bloccato su Vercel | Rate limit usa `X-Forwarded-For` |
 | Admin auto-refresh non partiva | `startAutoRefresh()` aggiunto dopo `doLogin()` |
 | Autofill Safari blocca pulsante Accedi | `novalidate` sui form, lettura valori diretta dagli input |
-| Data/ora sovrapposti o tagliati sul telefono | `.rv-fields` è una griglia `1.5fr 1fr 1fr` (data su riga sua sotto i 340px) con `min-width: 0` e `min-height: unset` sugli input (nel "Nuovo giro" non serve più: ci sono i comandi − valore +). Tre colonne uguali tagliano l'anno; dopo ogni modifica guardare 390, 360 e 320px |
+| Data/ora sovrapposti o tagliati sul telefono | I campi data/ora veri restano solo in "Salvati" e nel modulo contatto: `min-width: 0` e `min-height: unset`. Nelle schermate nuove ci sono i comandi − valore + e i giorni da toccare. Dopo ogni modifica guardare 390, 360 e 320px |
 | Sosta/ristorante chiuso inserito comunque | `googleMapsService.js`: quando tutti i candidati sono chiusi all'orario previsto, restituisce `null` invece di inserire con warning |
 | Login impossibile su Safari PWA con Face ID | `fetch()` con URL relativo lancia `TypeError: "The string did not match the expected pattern."` in Safari PWA — fix: `window.location.origin + path` in **tutti** i fetch, inclusi `api()`, `fetch('/api/auth/me')` e il form di login |
 | Server crash ad avvio su Vercel (forced login) | `runSql` e `sqlValue` non erano `export` in `db.js` — import da `apiStats.js` crashava il server; **esportare sempre** le funzioni DB usate da moduli esterni |
@@ -268,6 +276,7 @@ Non usare `stopPropagation()` sui container dei pulsanti — rompe tutto. È pre
 | Ricalcolo crea nuovo giro invece di aggiornare | `/api/plan` con `body.id` ora chiama `updateRoutePayload` se il giro esiste già |
 | Durata personalizzata tappa torna al default | Le tappe spezzate mattina/pomeriggio venivano ricostruite come 2 tappe con durate parziali. Fix: `plannedStops` (planner.js) riunisce i tronconi in 1 voce con durata totale; helper frontend `rebuildStopsFromResultRows` riunisce per `stopUid` e preserva la durata. **Per ricostruire tappe da `result.rows`/`plannedStops` usare SEMPRE questo helper** |
 | Tappe temporanee scartate al ricalcolo | `replanFromResult` deduplicava per `addressId`; le tappe temporanee (addressId null) collassavano in una. Fix: dedup per `stopUid` |
+| Note del giro vuote riaprendolo (v5.133) | Le note hanno una colonna loro (`PATCH /api/routes/:id`): `GET /api/routes/:id` le aggiunge al giro (`notes: stored.notes`). Chi restituisce un giro salvato deve fare lo stesso |
 | "Scegli sulla mappa" non compila la tappa o cancella ciò che si era scritto | Un solo selettore: `openMapPicker({ lat, lng, query, breakType, saveAs, pointOnly, onPick })`. `onPick` riempie i campi VUOTI e non tocca nome/sede già scritti; senza un punto scelto non si può confermare |
 
 ---
@@ -299,4 +308,4 @@ Upsert atomico: `INSERT ... ON CONFLICT DO UPDATE SET count = count + excluded.c
 - Data odierna → ETA = orario pianificato + ritardo accumulato rispetto all'ultima tappa con `serviceEndTime` ≤ ora attuale
 - Numero formattato da `formatPhoneForWhatsApp(phone)`: strip spazi/trattini, prefisso 39 se assente
 - URL: `https://wa.me/{phone}?text={encoded}`
-- Click handler: `.rc-wa-btn[data-wa-stop]` nel listener globale click in `app.js`
+- Pulsante `[data-wa="<chiave tappa>"]` → `sendWhatsApp(key)` (in `onGiroClick`)

@@ -1,3 +1,19 @@
+## v5.133 — 2026-12-23
+Nuova schermata del giro calcolato (seconda delle proposte di interfaccia, approvata dall'utente).
+- **Linea del tempo**: partenza, strada, tappe, pranzo, soste e rientro in ordine, ognuno con il suo orario; prima ogni tappa era una scheda alta e la giornata non si vedeva insieme. In alto giorno, orari, tappe e chilometri, con "indietro" e "condividi".
+- **La strada torna con gli orari**: il tempo di guida è diviso fra prima e dopo la pausa (prima era scritto tutto sulla tappa dopo il pranzo, e l'arrivo a volte risultava prima della partenza dal locale).
+- **Tappa**: "Naviga" sempre a portata di dito; con un tocco indirizzo, meteo all'arrivo, orari della sede (e tutta la settimana), note, telefoni con nome, email, "Chiama", "WhatsApp", "Modifica".
+- **"Modifica giro"**: un solo pulsante per tappe nuove, ordine, giorno, partenza e rientro, pranzo, soste, note, nome, copia, stampa, costi e log. Stessi comandi di "Nuovo giro".
+- **Modifiche in attesa**: una barra dice quali sono ("data, ordine, 1 tappa in più") e "Ricalcola" le applica insieme; prima cambiando data con un ordine da applicare se ne perdeva una. Rimettendo tutto com'era la barra sparisce.
+- **Pranzo e soste** si aprono con un tocco: posto sulla mappa, ora e durata, posizione, "Togli" (anche quelle senza un luogo, prima non si poteva).
+- **"Annulla"** dopo aver tolto una tappa o una pausa: il giro torna com'era.
+- **"Falla per prima"** funziona anche insieme a un ordine fatto a mano; vale per una tappa sola.
+- **Bug — note del giro sparite alla riapertura**: il server restituiva il giro senza le note salvate; il campo era vuoto e scrivendoci si cancellavano quelle di prima. Le note ora entrano sempre anche nelle copie e nei link condivisi.
+- **"Rientro entro un'ora"** si chiama "Ora massima di rientro" (sembrava "entro 60 minuti"), anche in "Nuovo giro".
+- **Pannelli**: titolo, X e "Ricalcola" restano visibili scorrendo.
+- **Giri molto vecchi** con dati mancanti: si aprono senza errori.
+- **Pulizia**: tolti circa 1.000 righe di stile e 170 regole della vecchia schermata.
+
 ## v5.132 — 2026-12-23
 Nuova schermata "Nuovo giro" (prima delle proposte di interfaccia, approvata dall'utente).
 - **Giorno con un tocco**: oggi, domani e i prossimi giorni lavorativi, "Altra" per il calendario.

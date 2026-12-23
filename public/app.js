@@ -82,6 +82,9 @@ const I = {
   whatsapp: (s) => _svg('<path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.127.558 4.122 1.532 5.851L0 24l6.318-1.508A11.955 11.955 0 0 0 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.816 9.816 0 0 1-5.034-1.387l-.36-.214-3.742.893.925-3.65-.235-.374A9.773 9.773 0 0 1 2.182 12C2.182 6.57 6.57 2.182 12 2.182c5.43 0 9.818 4.388 9.818 9.818 0 5.43-4.388 9.818-9.818 9.818z"/>', s),
   bookmark: (s) => _svg('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>', s),
   search:   (s) => _svg('<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>', s),
+  order:    (s) => _svg('<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>', s),
+  euro:     (s) => _svg('<path d="M18 5.5A8 8 0 1 0 18 18.5M3 10h10M3 14h10"/>', s),
+  note:     (s) => _svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>', s),
   mapPin:   (s) => _svg('<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', s),
 };
 
@@ -180,12 +183,6 @@ function buildWhatsAppMessage(result, row) {
     ];
     return parts.join(" ");
   }
-}
-
-function addressName(a) {
-  const primary = a.activity || a.customer || "";
-  const secondary = a.activity && a.customer && a.customer !== a.activity ? a.customer : (a.location || "");
-  return `${primary}${secondary ? ` — ${secondary}` : ""}`.trim();
 }
 
 function showToast(message, duration = 2800) {
@@ -828,20 +825,14 @@ const state = {
     startLat: null, startLng: null, endLat: null, endLng: null // punto esatto scelto da mappa/archivio
   },
   result: null,
-  expandedStops: new Set(),
-  expandedPanels: new Set(),
+  giro: newGiro(),           // schermata del giro calcolato: che cosa si vede e le modifiche in sospeso
   // Schermata "Nuovo giro"
   rpSearching: false,        // si vedono solo il campo di ricerca e i risultati
   rpOptionsOpen: false,      // scheda di partenza, rientro e pranzo aperta
   rpManual: {},              // tappa a mano non ancora aggiunta: chiudendo il pannello non si perde
   rpLunchAt: "",             // ora del pranzo da riproporre dopo "Decide l'app"
-  dirtyStops: new Set(),
-  resultDraft: null,         // valori scritti nel pannello "Modifica impostazioni giro" e non ancora ricalcolati
-  resultPendingStops: [],    // tappe aggiunte al giro aperto, in attesa di ricalcolo
-  resultManual: {},          // tappa scritta a mano nel giro aperto, non ancora aggiunta
   showCosts: false,
   resultCostRates: null,
-  manualOrderRows: null,
   archiveSelectMode: false,
   archiveSelected: new Set(),
   archiveDeletePending: null,
@@ -994,12 +985,22 @@ function applyTheme() {
   } catch {}
 }
 
-// Intestazione personale: il nickname scelto in Account, con il saluto o le tappe di oggi. Mentre si
-// prepara un giro il titolo dice dove si è e il saluto sta sopra, in piccolo.
+// Intestazione: di solito il nickname scelto in Account, con il saluto o le tappe di oggi. Mentre si prepara
+// un giro il titolo dice dove si è; con un giro aperto ci sono il giorno, gli orari e i chilometri.
 function updateGreeting() {
   const eyebrow = document.querySelector(".topbar .eyebrow");
   const h1 = document.querySelector(".topbar h1");
   if (!eyebrow || !h1) return;
+  const giro = state.activeTab === "result" && !state.resultMultiDay && state.result ? normalizeSavedRoute(state.result) : null;
+  document.body.classList.toggle("giro-open", Boolean(giro));
+  document.getElementById("route-back").hidden = !giro;
+  document.getElementById("route-share").hidden = !giro?.id;
+  if (giro) {
+    const { rows, summary, finalLeg } = giro, stops = new Set((rows.length ? rows : giro.plannedStops || []).filter(r => !r.type).map(stopKeyOf)).size;
+    h1.textContent = dateTitle(giro.scheduledDate) || giro.name || "Giro";
+    eyebrow.textContent = [rows.length && `${summary.dayStart}–${finalLeg.arrivalTime}`, tappe(stops), kmText(summary.totalKm)].filter(Boolean).join(" · ");
+    return;
+  }
   const nick = state.user?.nickname;
   const h = new Date().getHours();
   const today = state.savedRoutes.find(r => r.scheduledDate === toISODate());
@@ -1066,7 +1067,7 @@ function refreshFormDay() {
   if (today === _formDay) return;
   if (state.route.scheduledDate === _formDay) state.route.scheduledDate = today;
   _formDay = today;
-  refreshRouteDays();  // "Oggi" e "Domani" sono altri giorni
+  paintDays(document.getElementById("route-form"), state.route.scheduledDate); // "Oggi" e "Domani" sono altri giorni
   refreshRouteStops(); // gli orari di apertura dipendono dal giorno
 }
 
@@ -1693,7 +1694,7 @@ function renderMenuGuide() {
         "Giri salvati", `
         <ul>
           <li>Mostra tutti i giri in ordine cronologico.</li>
-          <li><b>Tocca la card</b> del giro per aprirlo nel tab Risultato.</li>
+          <li><b>Tocca la card</b> del giro per aprirlo.</li>
           <li><b>Tocca il nome</b> del giro per rinominarlo.</li>
           <li>I pulsanti <b>Condividi</b>, <b>Duplica</b> ed <b>Elimina</b> sono visibili sulla card.</li>
           <li>I giri con bordo viola e badge <b>Condiviso da [nome]</b> sono stati ricevuti da un'altra persona tramite link di condivisione.</li>
@@ -1702,33 +1703,35 @@ function renderMenuGuide() {
       `)}
 
       ${sec('<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
-        "Visualizzare e usare un giro", `
+        "Usare un giro", `
         <ul>
-          <li>Ogni tappa mostra: orario di arrivo, km dalla tappa precedente, durata della visita.</li>
-          <li>Bordo <span style="color:var(--error,#ef4444);font-weight:700">rosso</span> = errore (sede chiusa, arrivo fuori orario). Bordo <span style="color:#f59e0b;font-weight:700">ambra</span> = avviso (anticipo, attesa apertura).</li>
-          <li><b>Tocca la scheda</b> di una tappa per vedere tempi, contatti, note e avvisi.</li>
-          <li>Premi <b>Naviga</b> per aprire Google Maps, Apple Maps o Waze (impostabile in Impostazioni).</li>
-          <li>Premi il tasto telefono per chiamare direttamente il cliente.</li>
-          <li>Con <b>Riordina tappe manualmente</b> sposti le tappe e la pausa pranzo, poi ricalcoli.</li>
+          <li>In alto trovi giorno, orari, tappe e chilometri; sotto la giornata in ordine: partenza, strada, tappe, pause e rientro.</li>
+          <li>La <b>freccia</b> accanto a una tappa apre il navigatore: Google Maps, Apple Maps o Waze (si sceglie in Impostazioni).</li>
+          <li><b>Tocca una tappa</b> per indirizzo, meteo all'arrivo, orari della sede, note, telefoni ed email, con <b>Chiama</b>, <b>WhatsApp</b> e <b>Modifica</b>.</li>
+          <li>Gli avvisi sono scritti sotto la tappa: in <span style="color:var(--danger);font-weight:700">rosso</span> i problemi (sede chiusa, arrivo fuori orario), in <span style="color:var(--ui-alert);font-weight:700">ambra</span> ciò che è meglio sapere (attese, anticipi).</li>
+          <li><b>Mappa</b> mostra il percorso e lo apre tutto intero nel navigatore.</li>
         </ul>
       `)}
 
       ${sec('<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
         "Modificare un giro già calcolato", `
         <ul>
-          <li>Nel tab Risultato, apri il pannello <b>Modifica impostazioni giro</b> per cambiare data, orario di partenza, modalità timing, indirizzi e pausa pranzo, poi premi <b>Ricalcola</b>.</li>
-          <li>Apri il pannello <b>Aggiungi tappa al giro</b> per inserire nuove tappe (dall'archivio o manuale). Le tappe vengono messe in coda e inserite al ricalcolo.</li>
-          <li>Il ricalcolo sovrascrive il giro esistente mantenendo lo stesso nome e data.</li>
+          <li><b>Modifica giro</b>: aggiungere una tappa, cambiare l'ordine, il giorno, la partenza e il rientro, accendere o spegnere pranzo e soste.</li>
+          <li><b>Modifica</b> dentro una tappa: durata, orario, note, <b>Falla per prima</b>, <b>Vai anche se è chiuso</b>, oppure toglierla.</li>
+          <li><b>Tocca il pranzo o una sosta</b> per scegliere il posto sulla mappa, cambiare ora e durata, spostarla o toglierla.</li>
+          <li>Le modifiche aspettano nella barra in basso: <b>Ricalcola</b> le applica tutte insieme, <b>Annulla</b> le lascia perdere.</li>
+          <li>Se hai spostato le tappe a mano, <b>Cambia l'ordine → Trova l'ordine migliore</b> lo fa decidere di nuovo all'app.</li>
+          <li>Il ricalcolo aggiorna il giro salvato: il nome resta quello che gli hai dato e non se ne crea un altro.</li>
         </ul>
       `)}
 
       ${sec('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
         "Condividere un giro", `
         <ul>
-          <li>Premi <b>Condividi</b> su un giro (nel Risultato o nei Giri salvati).</li>
-          <li>Si apre il foglio di condivisione iOS: scegli AirDrop, WhatsApp, mail o qualsiasi altra app.</li>
+          <li>Premi il pulsante di condivisione in alto a destra nel giro, o <b>Condividi</b> nei Giri salvati.</li>
+          <li>Si apre la condivisione del telefono: scegli WhatsApp, mail, AirDrop o qualsiasi altra app.</li>
           <li>Chi riceve il link entra con il proprio account e si salva una copia del giro.</li>
-          <li>Nel link ci sono anche indirizzi e numeri di telefono delle tappe: mandalo solo a chi deve averli.</li>
+          <li>Nel link ci sono anche le note, gli indirizzi e i telefoni delle tappe: mandalo solo a chi deve averli.</li>
           <li>Il link è valido per <b>5 giorni</b> dalla creazione.</li>
           <li>I contatti del giro condiviso non vengono aggiunti all'archivio del destinatario, ma rimangono incorporati nel giro e sono utilizzabili normalmente.</li>
           <li>I giri importati sono riconoscibili dal bordo viola e dal badge <b>Condiviso da [nome]</b> con il nickname di chi li ha condivisi.</li>
@@ -1775,7 +1778,7 @@ function renderMenuGuide() {
           <li><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#f59e0b;vertical-align:middle;margin-right:3px"></span>Arancio = ultimo giro passato con quel cliente.</li>
           <li><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#3b82f6;vertical-align:middle;margin-right:3px"></span>Blu = giri passati.</li>
           <li><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#22c55e;vertical-align:middle;margin-right:3px"></span>Verde = giri futuri pianificati.</li>
-          <li>Tocca un giorno colorato per aprire quel giro nel tab Risultato.</li>
+          <li>Tocca un giorno colorato per aprire quel giro.</li>
         </ul>
       `)}
 
@@ -1785,6 +1788,7 @@ function renderMenuGuide() {
           <li>Il planner inserisce soste ogni <b>2 ore</b> di guida+lavoro cumulati (tolleranza −10 / +30 min).</li>
           <li>Per soste in luoghi specifici aggiungi contatti di tipo <b>Sosta</b> nell'archivio: vengono usati quando sono vicini al percorso.</li>
           <li>Se in archivio non ce n'è una vicina, la pausa resta senza luogo: toccala per sceglierlo sulla mappa.</li>
+          <li>In un singolo giro si spengono e si riaccendono da <b>Modifica giro → Soste automatiche</b>.</li>
           <li>Regole automatiche: nessuna sosta nelle prime 2 ore di giornata, nell'ultima ora prima del rientro, nell'ora prima del pranzo né nelle 2 ore dopo. Se una pausa facesse trovare chiuso un cliente, viene spostata.</li>
           <li>Tutti i parametri (intervallo, tolleranza, durata, orario minimo) sono configurabili in <b>Impostazioni → Soste automatiche</b>.</li>
         </ul>
@@ -1793,7 +1797,7 @@ function renderMenuGuide() {
       ${sec('<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
         "Stampa PDF", `
         <ul>
-          <li>Premi <b>PDF</b> nella tab Risultato.</li>
+          <li>Nel giro tocca <b>Modifica giro → Stampa o PDF</b>.</li>
           <li>Scegli se includere i numeri di telefono e/o il riepilogo dei costi.</li>
           <li>Premi <b>Stampa</b> per aprire la finestra di stampa del browser — salva come PDF o invia direttamente alla stampante.</li>
         </ul>
@@ -1832,7 +1836,7 @@ function renderMenuInfo() {
         <img src="/icons/icon-192.svg" alt="" style="width:44px;height:44px;border-radius:12px;flex-shrink:0;">
         <div>
           <p style="font-weight:700;font-size:1rem;margin:0;">Percorsi lavoro</p>
-          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.132 &mdash; dicembre 2026</p>
+          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.133 &mdash; dicembre 2026</p>
         </div>
       </div>
 
@@ -1841,6 +1845,16 @@ function renderMenuInfo() {
       <p style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Integrazioni</p>
       <ul class="info-list info-list-icons">
         <li>${state.mapApiConfigured ? _svg('<polyline points="20 6 9 17 4 12"/>', 14) + " Google Maps attivo — percorsi reali e ottimizzazione avanzata" : _svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 14) + " Google Maps non configurato — stime distanze locali"}</li>
+      </ul>
+
+      <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.133 — la nuova schermata del giro calcolato</p>
+      <ul class="info-list">
+        <li><b>La giornata si legge in ordine</b>: partenza, strada, tappe, pranzo, soste e rientro, ognuno con il suo orario. In alto giorno, orari, tappe e chilometri.</li>
+        <li><b>Naviga</b> è accanto a ogni tappa. Toccando la tappa si aprono indirizzo, meteo, orari, note e recapiti, con Chiama, WhatsApp e Modifica.</li>
+        <li><b>Modifica giro</b> raccoglie tutto il resto: tappe nuove, ordine, giorno, partenza e rientro, pranzo, soste, note, costi e stampa.</li>
+        <li><b>Più modifiche insieme</b>: aspettano nella barra in basso finché non tocchi Ricalcola; con Annulla il giro resta com'era.</li>
+        <li><b>Pranzo e soste</b> si toccano per scegliere il posto, cambiare ora, spostarli o toglierli. Se togli qualcosa per sbaglio c'è <b>Annulla</b>.</li>
+        <li><b>Note del giro</b>: riaprendo un giro il campo era vuoto e si rischiava di cancellarle. Ora si vedono sempre, anche nelle copie e nei giri condivisi.</li>
       </ul>
 
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.132 — la nuova schermata "Nuovo giro"</p>
@@ -2613,7 +2627,6 @@ function withStopKey(row, idx) {
 
 // Durata TOTALE di una tappa: se è spezzata (pausa o chiusura) si sommano le due parti.
 function totalDurationOf(rows, row) {
-  if (row.editedDuration) return row.editedDuration;
   if (!row.stopPart) return Number(row.durationMinutes || 0);
   return rows.filter(x => !x.type && stopKeyOf(x) === stopKeyOf(row)).reduce((t, x) => t + Number(x.durationMinutes || 0), 0);
 }
@@ -2693,7 +2706,7 @@ function navLinks(result, pref) {
   const pts = routePoints(result);
   if (pts.length < 2) return [];
   if (pref === "apple") {
-    return [{ label: "Apri percorso completo", url: `http://maps.apple.com/?daddr=${pts.map(p => encodeURIComponent(p)).join("+to:")}` }];
+    return [{ label: "Apri tutto il percorso in Mappe", url: `http://maps.apple.com/?daddr=${pts.map(p => encodeURIComponent(p)).join("+to:")}` }];
   }
   const parts = [];
   for (let i = 0; i < pts.length - 1; i += GMAPS_MAX_POINTS - 1) parts.push(pts.slice(i, i + GMAPS_MAX_POINTS));
@@ -2701,7 +2714,7 @@ function navLinks(result, pref) {
     const [origin, ...rest] = part.map(p => encodeURIComponent(p));
     const destination = rest.pop();
     return {
-      label: parts.length > 1 ? `Apri percorso ${i + 1}/${parts.length}` : "Apri percorso completo",
+      label: parts.length > 1 ? `Apri la parte ${i + 1} di ${parts.length} in Google Maps` : "Apri tutto il percorso in Google Maps",
       url: `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}${rest.length ? "&waypoints=" + rest.join("|") : ""}&travelmode=driving`
     };
   });
@@ -2923,43 +2936,12 @@ function stopWindowState(stop) {
   return { fixed, both, any: Boolean(stop.timeFrom || stop.timeTo), durationLocked, duration: durationLocked ? span : Number(stop.durationMinutes || 0) };
 }
 
-// Aggiorna in place i comandi che dipendono dalla finestra oraria (modalità e durata) nelle
-// impostazioni di una tappa del giro calcolato. Ridisegnando tutto, il campo toccato subito dopo
-// spariva sotto il dito e i valori appena scritti tornavano indietro.
-function refreshWindowControls(card, stop) {
-  if (!card) return;
-  const w = stopWindowState(stop);
-  const mode = card.querySelector(".stop-window-mode");
-  if (mode) {
-    mode.classList.toggle("disabled", !w.any);
-    mode.querySelectorAll(".stop-window-mode-opt").forEach(opt => {
-      const radio = opt.querySelector("input");
-      radio.disabled = !w.any;
-      radio.checked = (radio.value === "fixed") === w.fixed;
-      opt.classList.toggle("active", radio.checked);
-    });
-  }
-  const dur = card.querySelector("[data-duration-hhmm]");
-  if (dur) { dur.disabled = w.durationLocked; dur.value = minsToHHMM(w.duration); }
-}
-
-// Contatti trovati per una ricerca, da mostrare sotto il campo. `attr` è l'attributo con l'id.
-function suggestionsHtml(query, attr, extra = "") {
-  if (!query.trim()) return "";
-  const matches = rankAddressMatches(state.allAddresses, query).slice(0, MAX_SUGGESTIONS);
-  return matches.map(a => `
-    <div class="stop-suggestion-item" ${attr}="${a.id}" ${extra}>
-      <span class="stop-suggestion-name">${escapeHtml(addressName(a))}</span>
-      <span class="stop-suggestion-addr">${escapeHtml(a.fullAddress || "")}</span>
-    </div>`).join("") || `<div class="stop-suggestion-empty">Nessun risultato</div>`;
-}
-
 // ── comandi riutilizzabili (ui-*): − valore +, interruttore, scelta fra poche voci ──
 
-// "45 min", "1 h", "1 h 30"
+// "45 min", "1 h", "1 h 05"
 function durationShort(minutes) {
-  const v = Number(minutes || 0), h = Math.floor(v / 60), m = v % 60;
-  return !h ? `${m} min` : !m ? `${h} h` : `${h} h ${m}`;
+  const v = Math.round(Number(minutes || 0)), h = Math.floor(v / 60), m = v % 60;
+  return (!h ? `${m} min` : !m ? `${h} h` : `${h} h ${String(m).padStart(2, "0")}`).replaceAll(" ", "\u00a0"); // mai spezzata a capo
 }
 
 // Il valore al centro è anche un campo orario vero: toccandolo si apre la rotella del telefono.
@@ -3041,6 +3023,11 @@ function openSheet({ label, html, tall = false, onClose }) {
   el.firstElementChild.focus({ preventScroll: true });
   return el.firstElementChild;
 }
+const sheetHeadHtml = (title, { back = false, action = "" } = {}) => `<div class="ui-sheet-head">
+  ${back ? `<button type="button" class="ui-ico" data-sheet-back aria-label="Torna indietro">${I.arrowLeft(18)}</button>` : ""}
+  <div><h2>${title}</h2></div>
+  ${action}<button type="button" class="ui-ico" data-sheet-close aria-label="Chiudi">${I.close(18)}</button>
+</div>`;
 function closeSheet() {
   if (!_sheet) return;
   const { el, onClose, opener } = _sheet;
@@ -3049,8 +3036,8 @@ function closeSheet() {
   document.querySelector(".shell").inert = false;
   el.classList.add("closing");
   setTimeout(() => el.remove(), 200);
-  onClose?.();
   if (opener?.matches("button") && opener.isConnected) opener.focus({ preventScroll: true }); // mai su un campo: riaprirebbe la tastiera
+  onClose?.();
 }
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && _sheet && !document.querySelector(".map-picker-modal")) closeSheet();
@@ -3227,62 +3214,73 @@ function dayChoices() {
   for (let n = 2; list.length < 4; n++) if (day(n).getDay() % 6) list.push([DAYS_IT[day(n).getDay()], day(n)]);
   return list.map(([label, d]) => ({ label, iso: toISODate(d), num: d.getDate() }));
 }
-function dayChipsHtml() {
-  return dayChoices().map(d => `<button type="button" class="ui-day" data-route-day="${d.iso}" aria-pressed="${d.iso === state.route.scheduledDate}"><span>${d.label}</span><b>${d.num}</b></button>`).join("");
-}
-function otherDayHtml() {
-  const picked = state.route.scheduledDate;
-  if (dayChoices().some(d => d.iso === picked)) return `<span>Altra</span>${I.calendar(18)}`;
-  const d = new Date(picked + "T12:00:00");
-  return `<span>${DAYS_IT[d.getDay()]}</span><b>${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}</b>`;
-}
-function refreshRouteDays() {
-  const other = document.getElementById("route-other-day");
+// Scelta del giorno. La usano il nuovo giro e "Data, partenza e rientro" di un giro già calcolato.
+const dayPickerHtml = date => `
+  <div class="ui-days ui-idle" id="route-days" role="group" aria-label="Giorno del giro">
+    <div id="route-day-chips"></div>
+    <label class="ui-day" id="route-other-day"><span></span><input name="scheduledDate" type="date" value="${escapeHtml(date)}" aria-label="Scegli un altro giorno" /></label>
+  </div>`;
+function paintDays(root, date) {
+  const other = root?.querySelector("#route-other-day");
   if (!other) return;
-  document.getElementById("route-day-chips").innerHTML = dayChipsHtml();
-  const face = other.querySelector("span"), input = other.querySelector("input");
-  face.innerHTML = otherDayHtml();
-  other.classList.toggle("on", Boolean(face.querySelector("b")));
-  if (document.activeElement !== input) input.value = state.route.scheduledDate; // col calendario aperto il campo non si tocca
+  const choices = dayChoices(), listed = choices.some(d => d.iso === date), d = new Date(date + "T12:00:00");
+  root.querySelector("#route-day-chips").innerHTML = choices.map(c =>
+    `<button type="button" class="ui-day" data-route-day="${c.iso}" aria-pressed="${c.iso === date}"><span>${c.label}</span><b>${c.num}</b></button>`).join("");
+  other.querySelector("span").innerHTML = listed || Number.isNaN(d.getTime()) ? `<span>Altra</span>${I.calendar(18)}`
+    : `<span>${DAYS_IT[d.getDay()]}</span><b>${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}</b>`;
+  other.classList.toggle("on", !listed && !Number.isNaN(d.getTime()));
+  const input = other.querySelector("input");
+  if (document.activeElement !== input) input.value = date; // col calendario aperto il campo non si tocca
+}
+function bindDays(root, get, set) {
+  const choose = date => { set(date); paintDays(root, get()); };
+  root.addEventListener("click", e => { const day = e.target.closest("[data-route-day]"); if (day) choose(day.dataset.routeDay); });
+  root.addEventListener("input", e => { if (e.target.name === "scheduledDate" && /^20\d\d-/.test(e.target.value)) choose(e.target.value); });
+  root.querySelector('[name="scheduledDate"]').addEventListener("blur", () => paintDays(root, get()));
+  paintDays(root, get());
 }
 
-const routeOption = {
-  get: key => key === "departureLatest" ? state.route.departureLatest ?? state.settings.maxReturnTime ?? "" : state.route[key],
-  set: (key, value) => { state.route[key] = value; refreshRouteSummary(); }
-};
-const endpointName = key => {
-  const r = state.route, from = key === "start" || r.endSameAsStart ? "start" : "end";
+// Partenza, rientro e pranzo: `r` è il modulo su cui si lavora, state.route per il nuovo giro oppure la
+// copia delle impostazioni di un giro già calcolato. I campi sono gli stessi.
+const returnBy = r => r.departureLatest ?? state.settings.maxReturnTime ?? "";
+const optionValue = (r, key) => key === "departureLatest" ? returnBy(r) : r[key];
+const endpointName = (r, key) => {
+  const from = key === "start" || r.endSameAsStart ? "start" : "end";
   return r[`${from}Address`] ? r[`${from}Label`] || r[`${from}Address`] : "";
 };
 
 function routeSummaryHtml() {
-  const r = state.route, back = routeOption.get("departureLatest");
-  const from = endpointName("start"), lead = Number(r.arrivalLeadMinutes);
+  const r = state.route, back = returnBy(r);
+  const from = endpointName(r, "start"), lead = Number(r.arrivalLeadMinutes);
   const when = r.timingMode === "arrive_at" ? `Primo cliente alle ${r.firstArrivalTime}`
     : r.timingMode === "depart_at" ? `Partenza alle ${r.startTime}`
     : lead ? `Arrivo ${lead} min prima dell'apertura` : "Arrivo all'apertura";
   const lunch = !r.lunchBreak ? "Senza pausa pranzo" : `Pranzo ${durationShort(r.lunchBreakMinutes)}${r.lunchFixedTime ? ` verso le ${r.lunchFixedTime}` : ""}`;
   return `
     <span class="ui-row-text">
-      <b>${from ? `Da ${escapeHtml(from)} a ${escapeHtml(endpointName("end") || from)}` : "Scegli da dove parti"}</b>
+      <b>${from ? `Da ${escapeHtml(from)} a ${escapeHtml(endpointName(r, "end") || from)}` : "Scegli da dove parti"}</b>
       <small>${when}${back ? `, rientro entro le ${back}` : ""}</small>
       <small>${lunch}</small>
     </span>
     <span class="ui-more-word">${state.rpOptionsOpen ? "Chiudi" : "Cambia"}</span>`;
 }
 
-function routeOptionsHtml() {
-  const r = state.route, back = routeOption.get("departureLatest");
+const lunchOptionsHtml = r => lineHtml("Durata", stepperHtml({ key: "lunchBreakMinutes", kind: "dur", value: r.lunchBreakMinutes, min: 15, max: 120, label: "Durata del pranzo" }))
+  + segHtml("data-lunch", "A che ora si mangia", [["at", "Verso le…"], ["auto", "Decide l'app"]], r.lunchFixedTime ? "at" : "auto")
+  + (r.lunchFixedTime ? lineHtml("Verso le", stepperHtml({ key: "lunchFixedTime", value: r.lunchFixedTime, step: 15, label: "Ora del pranzo" })) : "");
+
+function routeOptionsHtml(r, { oneDay = false } = {}) { // `oneDay`: un giro già calcolato non si divide più in giorni
+  const back = returnBy(r);
   const departure = text => lineHtml(text, stepperHtml({ key: "startTime", value: r.startTime, label: "Ora di partenza" }));
   const timing = {
     first_open_minus:
       lineHtml("Arrivi dal primo cliente prima che apra", stepperHtml({ key: "arrivalLeadMinutes", kind: "dur", value: r.arrivalLeadMinutes, max: 60, label: "Anticipo sull'apertura" }))
-      + departure("Se i suoi orari mancano, o su più giorni, parti alle"),
+      + departure(`Se i suoi orari mancano${oneDay ? "" : ", o su più giorni,"} parti alle`),
     arrive_at: lineHtml("Arrivi dal primo cliente a quest'ora", stepperHtml({ key: "firstArrivalTime", value: r.firstArrivalTime, label: "Ora di arrivo dal primo cliente" }))
-      + departure("Su più giorni parti alle"),
+      + (oneDay ? "" : departure("Su più giorni parti alle")),
     depart_at: departure("Parti a quest'ora")
   };
-  const choice = (key, text) => `<button type="button" class="ui-choice" data-endpoint="${key}"><small>${text}</small><span>${escapeHtml(endpointName(key) || "Scegli…")}</span></button>`;
+  const choice = (key, text) => `<button type="button" class="ui-choice" data-endpoint="${key}"><small>${text}</small><span>${escapeHtml(endpointName(r, key) || "Scegli…")}</span></button>`;
   return `
     <div class="ui-group">
       <p class="ui-lab">Quando parti?</p>
@@ -3290,12 +3288,25 @@ function routeOptionsHtml() {
       ${timing[r.timingMode] || ""}
     </div>
     <div class="ui-pair">${choice("start", "Parto da")}${choice("end", "Torno a")}</div>
-    ${switchHtml("route-return-check", back, "Rientro entro un'ora", I.clock(17))}
+    ${switchHtml("route-return-check", back, "Ora massima di rientro", I.clock(17))}
     ${back ? lineHtml("Entro le", stepperHtml({ key: "departureLatest", value: back, step: 15, label: "Rientro entro le" })) : ""}
     ${switchHtml("lunch-break-check", r.lunchBreak, "Pausa pranzo", I.fork(17))}
-    ${r.lunchBreak ? lineHtml("Durata", stepperHtml({ key: "lunchBreakMinutes", kind: "dur", value: r.lunchBreakMinutes, min: 15, max: 120, label: "Durata del pranzo" }))
-      + segHtml("data-lunch", "A che ora si mangia", [["at", "Verso le…"], ["auto", "Decide l'app"]], r.lunchFixedTime ? "at" : "auto")
-      + (r.lunchFixedTime ? lineHtml("Verso le", stepperHtml({ key: "lunchFixedTime", value: r.lunchFixedTime, step: 15, label: "Ora del pranzo" })) : "") : ""}`;
+    ${r.lunchBreak ? lunchOptionsHtml(r) : ""}`;
+}
+// Tocchi sui comandi di routeOptionsHtml: risponde true se il tocco era per loro.
+function optionClick(e, r, redraw, pickEndpoint) {
+  const hit = selector => e.target.closest(selector);
+  const endpoint = hit("[data-endpoint]"), timing = hit("[data-timing]"), lunch = hit("[data-lunch]");
+  if (endpoint) { pickEndpoint(endpoint.dataset.endpoint); return true; }
+  if (timing) r.timingMode = timing.dataset.timing;
+  else if (hit("#route-return-check")) r.departureLatest = returnBy(r) ? "" : state.settings.maxReturnTime || "18:00";
+  else if (hit("#lunch-break-check")) r.lunchBreak = !r.lunchBreak;
+  else if (lunch) {
+    if (r.lunchFixedTime) state.rpLunchAt = r.lunchFixedTime;
+    r.lunchFixedTime = lunch.dataset.lunch === "at" ? state.rpLunchAt || "12:30" : "";
+  } else return false;
+  redraw();
+  return true;
 }
 function refreshRouteSummary() {
   const el = document.getElementById("route-summary");
@@ -3306,28 +3317,27 @@ function refreshRouteOptions() {
   if (!box) return;
   document.getElementById("route-summary").setAttribute("aria-expanded", state.rpOptionsOpen);
   box.hidden = !state.rpOptionsOpen;
-  box.innerHTML = state.rpOptionsOpen ? routeOptionsHtml() : "";
+  box.innerHTML = state.rpOptionsOpen ? routeOptionsHtml(state.route) : "";
   refreshRouteSummary();
 }
 
-// Partenza o arrivo del nuovo giro. L'arrivo segue la partenza finché non se ne sceglie uno suo.
-function setRouteEndpoint(key, { label, address, lat, lng }) {
-  const r = state.route;
+// L'arrivo segue la partenza finché non se ne sceglie uno suo.
+function setEndpoint(r, key, { label, address, lat, lng }) {
   const put = k => Object.assign(r, { [`${k}Label`]: label || address || "", [`${k}Address`]: address || "", [`${k}Lat`]: lat ?? null, [`${k}Lng`]: lng ?? null });
   put(key);
   if (key === "end") r.endSameAsStart = false;
   else if (r.endSameAsStart) put("end");
-  refreshRouteOptions();
 }
 
 // "Parto da" / "Torno a": archivio, Google Maps, mappa oppure l'indirizzo scritto così com'è.
-function openEndpointSheet(key) {
-  const start = key === "start", r = state.route, home = state.settings;
+// `back`: il pannello da cui si è arrivati, da riaprire quando si è scelto.
+function openEndpointSheet(r, key, { changed = () => {}, back } = {}) {
+  const start = key === "start", home = state.settings;
   const title = start ? "Da dove parti?" : "Dove torni?";
   const finder = createFinder(() => draw());
   const sheet = openSheet({ label: title, tall: true, html: `
     <div class="ui-sheet-top">
-      <div class="ui-sheet-head"><h2>${title}</h2><button type="button" class="ui-ico" data-sheet-close aria-label="Chiudi">${I.close(18)}</button></div>
+      ${sheetHeadHtml(title, { back })}
       ${searchBoxHtml("endpoint-search", "Cerca un nome o un indirizzo")}
     </div>
     <div class="ui-found" id="endpoint-results"></div>` });
@@ -3337,13 +3347,14 @@ function openEndpointSheet(key) {
     const q = finder.text.trim();
     const quick = [
       q && row("data-endpoint-text", I.edit(17), `Usa “${escapeHtml(q)}”`, "Indirizzo scritto a mano"),
-      !q && !start && row("data-endpoint-same", I.refresh(17), "Torno dove sono partito", escapeHtml(endpointName("start"))),
+      !q && !start && row("data-endpoint-same", I.refresh(17), "Torno dove sono partito", escapeHtml(endpointName(r, "start"))),
       !q && home.defaultStartAddress && row("data-endpoint-home", I.location(17), escapeHtml(home.defaultStartLabel || home.defaultStartAddress), `Partenza abituale · ${escapeHtml(home.defaultStartAddress)}`),
       state.googleMapsKey && row("data-endpoint-map", I.map(17), "Scegli sulla mappa", "")
     ].filter(Boolean).join("");
     results.innerHTML = `${quick ? `<div class="ui-card">${quick}</div>` : ""}${finder.html({ pick: true })}`;
   };
-  const done = point => { setRouteEndpoint(key, point); closeSheet(); };
+  const leave = () => { changed(); if (back) back(); else closeSheet(); };
+  const done = point => { setEndpoint(r, key, point); leave(); };
   bindSearchBox(sheet, input, results, text => { finder.type(text); draw(); });
   results.addEventListener("click", async e => {
     const hit = selector => e.target.closest(selector);
@@ -3353,9 +3364,10 @@ function openEndpointSheet(key) {
     else if (hit("[data-find-more]")) { finder.shown += MAX_SUGGESTIONS; draw(); }
     else if (hit("[data-endpoint-text]")) done({ address: finder.text.trim() });
     else if (hit("[data-endpoint-home]")) done({ label: home.defaultStartLabel, address: home.defaultStartAddress });
-    else if (hit("[data-endpoint-same]")) { r.endSameAsStart = true; setRouteEndpoint("start", { label: r.startLabel, address: r.startAddress, lat: r.startLat, lng: r.startLng }); closeSheet(); }
+    else if (hit("[data-endpoint-same]")) { r.endSameAsStart = true; setEndpoint(r, "start", { label: r.startLabel, address: r.startAddress, lat: r.startLat, lng: r.startLng }); leave(); }
     else if (hit("[data-endpoint-map]")) openMapPicker({ lat: r[`${key}Lat`], lng: r[`${key}Lng`], saveAs: "favorite", onPick: done });
   });
+  if (back) sheet.querySelector("[data-sheet-back]").addEventListener("click", back);
   draw();
   finder.open();
 }
@@ -3366,28 +3378,32 @@ function openEndpointSheet(key) {
 function stopDayHours(stop, scheduledDate) {
   const dow = new Date((scheduledDate || toISODate()) + "T12:00:00").getDay();
   const day = stop.weeklyHours ? stop.weeklyHours[dow] || stop.weeklyHours[String(dow)] || {} : stop;
+  return { closed: Boolean(day.closed), day: DAY_NAMES[dow], text: hoursText(day) };
+}
+function hoursText(day) {
   const spans = day.closed ? [] : day.continuous ? [[day.openMorning, day.closeAfternoon]] : [[day.openMorning, day.closeMorning], [day.openAfternoon, day.closeAfternoon]];
-  return { closed: Boolean(day.closed), day: DAY_NAMES[dow], text: spans.filter(([a, b]) => a && b).map(s => s.join("–")).join(" / ") };
+  return spans.filter(([a, b]) => a && b).map(s => s.join("–")).join(" / ");
 }
 
-function stopInfoHtml(stop, index) {
-  const w = stopWindowState(stop), r = state.route, hours = stopDayHours(stop, r.scheduledDate);
+// Durata e orario chiesti per una tappa, in una riga
+function stopInfoHtml(stop, date, first = stop.fixedFirst) {
+  const w = stopWindowState(stop), hours = stopDayHours(stop, date);
   const when = !w.any ? "a qualsiasi ora"
     : w.fixed ? `appuntamento alle ${stop.timeFrom}`
     : w.both ? `tra le ${stop.timeFrom} e le ${stop.timeTo}` : stop.timeFrom ? `dalle ${stop.timeFrom}` : `entro le ${stop.timeTo}`;
-  // Con "Arrivo alle" l'ora vale per la prima dell'elenco, che quindi resta prima.
-  const first = stop.fixedFirst || (!index && r.timingMode === "arrive_at" && !r.stops.some(s => s.fixedFirst));
   return [durationShort(w.duration), when, first && "per prima", stop.ignoreHours && "anche se è chiuso",
     hours.closed && !stop.ignoreHours && `<span class="ui-warn">chiuso ${hours.day}</span>`].filter(Boolean).join(" · ");
 }
 
 function routeStopsHtml() {
-  const { stops } = state.route, q = state.stopFilter.trim().toLowerCase();
+  const { stops, scheduledDate, timingMode } = state.route, q = state.stopFilter.trim().toLowerCase();
+  // Con "Arrivo alle" l'ora vale per la prima dell'elenco, che quindi resta prima.
+  const leads = timingMode === "arrive_at" && !stops.some(s => s.fixedFirst);
   if (!stops.length) return `<p class="ui-empty">Aggiungi i clienti da visitare: l'ordine migliore lo trova l'app.</p>`;
   const rows = stops.map((s, i) => q && ![s.customer, s.location, s.fullAddress].some(v => (v || "").toLowerCase().includes(q)) ? "" : `
     <button type="button" class="ui-row" data-stop-card="${s.uid}">
       <span class="ui-num">${i + 1}</span>
-      <span class="ui-row-text"><b>${nameWithPlace(s.customer, s.location)}</b><small>${stopInfoHtml(s, i)}</small></span>
+      <span class="ui-row-text"><b>${nameWithPlace(s.customer, s.location)}</b><small>${stopInfoHtml(s, scheduledDate, s.fixedFirst || (!i && leads))}</small></span>
       <span class="ui-row-end">${I.chevron(18)}</span>
     </button>`).join("");
   return `<div class="ui-card">${rows || `<p class="ui-none">Nessuna tappa con questo nome.</p>`}</div>
@@ -3426,10 +3442,22 @@ function removeRouteStop(uid) {
   return () => { state.route.stops.splice(at, 0, stop); redraw(); };
 }
 
-// Scheda della tappa: durata, orario, preferenze e note. Ogni modifica vale subito.
-function openStopSheet(uid) {
+// Tocco su una tappa del nuovo giro: ogni modifica vale subito.
+function openRouteStop(uid) {
   const { stops, scheduledDate } = state.route, stop = stops.find(s => s.uid === uid);
-  if (!stop) return;
+  if (stop) openStopSheet(stop, {
+    date: scheduledDate,
+    changed: refreshRouteStops,
+    onlyFirst: () => stops.forEach(s => { s.fixedFirst = s === stop; }),
+    remove: () => { const undo = removeRouteStop(uid); showActionToast(`Tappa tolta: ${stop.customer}`, "Annulla", undo); },
+    closed: () => { refreshRouteStops(); document.querySelector(`[data-stop-card="${uid}"]`)?.focus({ preventScroll: true }); } // la riga toccata è stata ridisegnata
+  });
+}
+
+// Scheda di una tappa: durata, orario, preferenze e note. `stop` cambia a ogni tocco; che cosa ne segue
+// lo decide chi la apre (il nuovo giro aggiorna l'elenco, il giro calcolato aspetta "Ricalcola").
+// `apply`: che cosa fa il pulsante principale dopo aver chiuso; senza, chiude e basta.
+function openStopSheet(stop, { date, changed = () => {}, onlyFirst, remove, closed = () => {}, apply, applyLabel = "Fatto" }) {
   const own = stop.addressId == null; // luogo di Google o scritto a mano: in archivio non c'è
   const wanted = { at: stop.timeFrom || "09:00", timeFrom: stop.timeFrom || "09:00", timeTo: stop.timeTo || "12:00" };
   let keep = false;
@@ -3452,19 +3480,24 @@ function openStopSheet(uid) {
     <label class="ui-field">Note per questa visita<textarea rows="2" data-stop-text="notes" placeholder="Es. portare le chiavi">${escapeHtml(stop.notes || "")}</textarea></label>
     <div class="ui-pair">
       <button type="button" class="ui-btn ui-btn--del" id="stop-remove">${I.trash(17)} Togli</button>
-      <button type="button" class="ui-btn ui-btn--main" id="stop-done" data-sheet-close>Fatto</button>
+      <button type="button" class="ui-btn ui-btn--main" id="stop-done">${applyLabel}</button>
     </div>`,
     onClose: () => {
-      if (!stop.customer.trim()) stop.customer = stop.fullAddress.split(",")[0]; // il nome non resta mai vuoto
-      refreshRouteStops();
-      document.querySelector(`[data-stop-card="${uid}"]`)?.focus({ preventScroll: true }); // la riga toccata è stata ridisegnata
-      if (keep) keepStopInArchive(stop);
+      if (!stop.customer?.trim()) stop.customer = (stop.fullAddress || "").split(",")[0]; // il nome non resta mai vuoto
+      closed();
+      if (keep) store(); // chiusa con la X: il contatto si salva lo stesso
     } });
+  const store = async () => {
+    keep = false;
+    const saved = await keepStopInArchive(stop);
+    if (saved) { changed(); if (!apply) showToast("Salvata anche in archivio"); }
+    return saved;
+  };
 
   const box = sheet.querySelector("#stop-when");
   const drawWhen = () => {
     const w = stopWindowState(stop), mode = !w.any ? "any" : w.fixed ? "at" : "range";
-    const hours = stopDayHours(stop, scheduledDate), day = hours.day.replace(/^(il|la) /, "");
+    const hours = stopDayHours(stop, date), day = hours.day.replace(/^(il|la) /, "");
     const limit = (key, text, add, remove) => stop[key]
       ? lineHtml(text, stepperHtml({ key, value: stop[key], step: 15, min: key === "timeTo" ? 5 : 0, max: key === "timeFrom" ? 1430 : 1435, label: text }),
         `<button type="button" class="ui-clear" data-limit="${key}" aria-label="${remove}">${I.close(14)}</button>`)
@@ -3483,7 +3516,7 @@ function openStopSheet(uid) {
     // appena ci sta di nuovo.
     if (key === "timeFrom" && stop.timeTo) stop.timeTo = wanted.timeTo > value ? wanted.timeTo : shift(60);
     if (key === "timeTo" && stop.timeFrom) stop.timeFrom = wanted.timeFrom < value ? wanted.timeFrom : shift(-60);
-    refreshRouteStops();
+    changed();
     paint();
   });
 
@@ -3491,32 +3524,35 @@ function openStopSheet(uid) {
     const key = e.target.dataset.stopText;
     if (!key) return;
     stop[key] = e.target.value;
-    if (key !== "notes") { sheet.querySelector("#stop-sheet-name").innerHTML = nameWithPlace(stop.customer, stop.location); refreshRouteStops(); }
+    if (key !== "notes") { sheet.querySelector("#stop-sheet-name").innerHTML = nameWithPlace(stop.customer, stop.location); changed(); }
   });
-  sheet.addEventListener("click", e => {
+  sheet.addEventListener("click", async e => {
     const when = e.target.closest("[data-when]")?.dataset.when, limit = e.target.closest("[data-limit]")?.dataset.limit;
     const flip = e.target.closest(".ui-switch");
     if (when) {
       Object.assign(stop, when === "any" ? { timeWindowMode: "available", timeFrom: "", timeTo: "" }
         : when === "at" ? { timeWindowMode: "fixed", timeFrom: wanted.at, timeTo: "" }
         : { timeWindowMode: "available", timeFrom: wanted.timeFrom, timeTo: wanted.timeTo });
-      drawWhen(); refreshRouteStops();
+      drawWhen(); changed();
     } else if (limit) {
       stop[limit] = stop[limit] ? "" : wanted[limit];
       if (stop.timeFrom && stop.timeTo && stop.timeTo <= stop.timeFrom) stop.timeTo = minsToHHMM(Math.min(1435, hhmmToMins(stop.timeFrom) + 60));
-      drawWhen(); refreshRouteStops();
+      drawWhen(); changed();
     } else if (flip) {
       const on = flip.getAttribute("aria-checked") !== "true";
       flip.setAttribute("aria-checked", on);
-      if (flip.id === "stop-first") stops.forEach(s => { s.fixedFirst = s === stop && on; }); // una sola "per prima"
+      if (flip.id === "stop-first") { stop.fixedFirst = on; if (on) onlyFirst(); } // una sola "per prima"
       else if (flip.id === "stop-closed-ok") stop.ignoreHours = on;
-      else { keep = on; sheet.querySelector("#stop-done").textContent = on ? "Salva e chiudi" : "Fatto"; }
-      refreshRouteStops();
+      else { keep = on; sheet.querySelector("#stop-done").textContent = !on ? applyLabel : apply ? "Salva e ricalcola" : "Salva e chiudi"; }
+      changed();
     } else if (e.target.closest("#stop-remove")) {
       keep = false;
       closeSheet();
-      const undo = removeRouteStop(uid);
-      showActionToast(`Tappa tolta: ${stop.customer}`, "Annulla", undo);
+      remove();
+    } else if (e.target.closest("#stop-done")) {
+      if (keep && !await store()) { keep = true; return; } // non salvata (lo dice l'avviso): il pannello resta aperto
+      closeSheet();
+      apply?.();
     }
   });
   drawWhen();
@@ -3524,12 +3560,11 @@ function openStopSheet(uid) {
 
 // "Salva anche in archivio": la tappa diventa un contatto e resta collegata a lui.
 async function keepStopInArchive(stop) {
+  if (!stop.customer?.trim()) stop.customer = (stop.fullAddress || "").split(",")[0];
   const { customer, location, fullAddress, phone, phoneType, weeklyHours, lat, lng, durationMinutes } = stop; // le note sono di questa visita
   const saved = await saveContact({ customer, location, fullAddress, phone, phoneType, weeklyHours, ...deriveHoursFromWeekly(weeklyHours), lat, lng, defaultDuration: durationMinutes });
-  if (!saved) return;
-  Object.assign(stop, { addressId: saved.id, temporary: false });
-  refreshRouteStops();
-  showToast("Salvata anche in archivio");
+  if (saved) Object.assign(stop, { addressId: saved.id, temporary: false });
+  return saved;
 }
 
 // ── tappa scritta a mano ──
@@ -3547,7 +3582,8 @@ function fillManualStop(point, moved = false) {
 }
 
 // Ciò che si scrive resta in state.rpManual: chiudendo il pannello per sbaglio si ritrova tutto.
-function openManualSheet(typed = "") {
+// `add(tappa)`: che cosa farne quando è pronta.
+function openManualSheet(typed, add) {
   const m = state.rpManual;
   const untouched = [m.customer, m.address].every(v => !v || v === m.typed);
   if (typed && untouched) {
@@ -3555,7 +3591,7 @@ function openManualSheet(typed = "") {
     Object.assign(m, { typed, customer: isAddress ? "" : typed, address: isAddress ? typed : "" });
   }
   const sheet = openSheet({ label: "Tappa a mano", tall: true, html: `
-    <div class="ui-sheet-top"><div class="ui-sheet-head"><h2>Tappa a mano</h2><button type="button" class="ui-ico" data-sheet-close aria-label="Chiudi">${I.close(18)}</button></div></div>
+    <div class="ui-sheet-top">${sheetHeadHtml("Tappa a mano")}</div>
     <form id="manual-form" class="ui-found"></form>` });
   const form = sheet.querySelector("#manual-form");
   const hoursNote = () => m.weeklyHours ? "indicati" : "non indicati";
@@ -3604,8 +3640,7 @@ function openManualSheet(typed = "") {
     if (!stop) return;
     state.rpManual = {};
     closeSheet();
-    setRouteSearch(false);
-    addRouteStop(stop);
+    add(stop);
     if (save) showToast("Tappa aggiunta e salvata in archivio");
   });
   draw();
@@ -3615,15 +3650,18 @@ function openManualSheet(typed = "") {
 
 const routeFinder = createFinder(() => refreshRouteResults());
 
-function refreshRouteResults() {
-  const box = document.getElementById("route-results");
-  if (!box || !state.rpSearching) return;
-  const q = routeFinder.text.trim();
+// Risultati da cui aggiungere una tappa, con l'inserimento a mano; `stops` sono quelle che ci sono già.
+function stopResultsHtml(finder, stops) {
+  const q = finder.text.trim();
   const byHand = `<button type="button" class="ui-link" id="rp-manual-stop-toggle">${q ? "Non lo trovi? Inseriscilo a mano" : "Inserisci una tappa a mano"}</button>`;
   // Senza niente di scritto l'elenco è tutto l'archivio: in fondo il pulsante non si troverebbe.
-  box.innerHTML = `${q ? "" : byHand}${routeFinder.html({
-    added: (kind, id) => state.route.stops.some(s => String(kind === "address" ? s.addressId : s.placeId) === String(id))
-  })}${q ? byHand : ""}`;
+  return `${q ? "" : byHand}${finder.html({ added: (kind, id) => alreadyIn(stops, kind, id) })}${q ? byHand : ""}`;
+}
+const alreadyIn = (stops, kind, id) => stops.some(s => String(kind === "address" ? s.addressId : s.placeId) === String(id));
+
+function refreshRouteResults() {
+  const box = document.getElementById("route-results");
+  if (box && state.rpSearching) box.innerHTML = stopResultsHtml(routeFinder, state.route.stops);
 }
 
 // Mentre si cerca restano a schermo solo il campo e i risultati, finché si preme "Fine".
@@ -3646,48 +3684,35 @@ function setRouteSearch(on) {
   setScroll(0);
 }
 
-async function addFoundStop(el) {
+// Aggiunge il risultato toccato. Se c'è già chiede conferma: due visite nello stesso giorno capitano.
+async function addFoundStop(el, stops, add) {
   const { findAddress, findPlace } = el.dataset;
-  const again = state.route.stops.some(s => String(findAddress ? s.addressId : s.placeId) === String(findAddress || findPlace));
-  const add = async () => {
-    if (findAddress) { const contact = addressById(findAddress); if (contact) addRouteStop(addressToStop(contact)); return; }
+  const pick = async () => {
+    if (findAddress) { const contact = addressById(findAddress); if (contact) add(addressToStop(contact)); return; }
     const point = await pickFoundPlace(el);
     const stop = point && await manualStop({ ...point, customer: point.label, location: point.town }, false);
-    if (stop) addRouteStop({ ...stop, placeId: findPlace });
+    if (stop) add({ ...stop, placeId: findPlace });
   };
-  if (again) showActionToast("È già tra le tappe", "Aggiungi ancora", add); // due visite nello stesso giorno
-  else await add();
+  if (alreadyIn(stops, findAddress ? "address" : "place", findAddress || findPlace)) showActionToast("È già tra le tappe", "Aggiungi ancora", pick);
+  else await pick();
 }
 
 function onRouteClick(e) {
-  const hit = selector => e.target.closest(selector), r = state.route;
-  const day = hit("[data-route-day]"), timing = hit("[data-timing]"), lunch = hit("[data-lunch]"), found = hit("[data-find-address], [data-find-place]");
-  if (day) { r.scheduledDate = day.dataset.routeDay; refreshRouteDays(); refreshRouteStops(); }
-  else if (hit("#route-summary")) { state.rpOptionsOpen = !state.rpOptionsOpen; refreshRouteOptions(); }
-  else if (timing) { r.timingMode = timing.dataset.timing; refreshRouteOptions(); refreshRouteStops(); }
-  else if (hit("[data-endpoint]")) openEndpointSheet(hit("[data-endpoint]").dataset.endpoint);
-  else if (hit("#route-return-check")) { r.departureLatest = routeOption.get("departureLatest") ? "" : state.settings.maxReturnTime || "18:00"; refreshRouteOptions(); }
-  else if (hit("#lunch-break-check")) { r.lunchBreak = !r.lunchBreak; refreshRouteOptions(); }
-  else if (lunch) {
-    if (r.lunchFixedTime) state.rpLunchAt = r.lunchFixedTime;
-    r.lunchFixedTime = lunch.dataset.lunch === "at" ? state.rpLunchAt || "12:30" : "";
-    refreshRouteOptions();
-  }
+  const hit = selector => e.target.closest(selector), r = state.route, found = hit("[data-find-address], [data-find-place]");
+  if (hit("#route-summary")) { state.rpOptionsOpen = !state.rpOptionsOpen; refreshRouteOptions(); }
+  else if (optionClick(e, r, () => { refreshRouteOptions(); refreshRouteStops(); }, key => openEndpointSheet(r, key, { changed: refreshRouteOptions }))) return;
   else if (hit("#route-search-done")) setRouteSearch(false);
-  else if (found) addFoundStop(found);
+  else if (found) addFoundStop(found, r.stops, addRouteStop);
   else if (hit("[data-find-more]")) { routeFinder.shown += MAX_SUGGESTIONS; refreshRouteResults(); }
-  else if (hit("#rp-manual-stop-toggle")) openManualSheet(routeFinder.text.trim());
-  else if (hit("[data-stop-card]")) openStopSheet(hit("[data-stop-card]").dataset.stopCard);
+  else if (hit("#rp-manual-stop-toggle")) openManualSheet(routeFinder.text.trim(), stop => { setRouteSearch(false); addRouteStop(stop); });
+  else if (hit("[data-stop-card]")) openRouteStop(hit("[data-stop-card]").dataset.stopCard);
 }
 
 function renderRoute() {
   const n = state.route.stops.length, searching = Boolean(state.rpSearching);
   app.innerHTML = `
     <form id="route-form" class="ui${searching ? " searching" : ""}" autocomplete="off">
-      <div class="ui-days ui-idle" id="route-days" role="group" aria-label="Giorno del giro">
-        <div id="route-day-chips">${dayChipsHtml()}</div>
-        <label class="ui-day" id="route-other-day"><span></span><input name="scheduledDate" type="date" value="${escapeHtml(state.route.scheduledDate)}" aria-label="Scegli un altro giorno" /></label>
-      </div>
+      ${dayPickerHtml(state.route.scheduledDate)}
       <div class="ui-card ui-idle">
         <button type="button" class="ui-row" id="route-summary" aria-controls="route-options"></button>
         <div class="ui-options" id="route-options"></div>
@@ -3709,16 +3734,12 @@ function renderRoute() {
       </div>
     </form>`;
   const form = document.getElementById("route-form"), search = form.querySelector("#stop-search");
-  bindSteppers(form, routeOption.get, routeOption.set);
+  bindSteppers(form, key => optionValue(state.route, key), (key, value) => { state.route[key] = value; refreshRouteSummary(); });
+  bindDays(form, () => state.route.scheduledDate, date => { state.route.scheduledDate = date; refreshRouteStops(); });
   form.addEventListener("click", onRouteClick);
-  form.addEventListener("input", e => {
-    if (e.target.id === "stop-filter") { state.stopFilter = e.target.value; refreshRouteStops(); }
-    if (e.target.name === "scheduledDate" && /^20\d\d-/.test(e.target.value)) { state.route.scheduledDate = e.target.value; refreshRouteDays(); refreshRouteStops(); }
-  });
-  form.querySelector('[name="scheduledDate"]').addEventListener("blur", refreshRouteDays);
+  form.addEventListener("input", e => { if (e.target.id === "stop-filter") { state.stopFilter = e.target.value; refreshRouteStops(); } });
   search.addEventListener("focus", () => setRouteSearch(true));
   bindSearchBox(form.querySelector(".ui-search"), search, form.querySelector("#route-results"), text => { routeFinder.type(text); refreshRouteResults(); });
-  refreshRouteDays();
   refreshRouteOptions();
   refreshRouteStops();
   refreshRouteResults();
@@ -4273,228 +4294,747 @@ function renderArchive() {
     </section>`;
 }
 
-// ── render: result tab ────────────────────────────────────────────────────────
+// ── render: giro calcolato ────────────────────────────────────────────────────
+// Il giro si legge come una linea del tempo: partenza, tratti in macchina, tappe, pause, rientro. Una
+// tappa si apre con un tocco; tutto ciò che cambia il giro sta in "Modifica giro".
+// Le modifiche sono COPIE dentro `state.giro`: il giro a schermo (`state.result`) cambia solo quando il
+// server ha risposto. Finché ce n'è qualcuna si vede la barra "Modifiche da applicare"; contano solo le
+// DIFFERENZE (pendingChanges), quindi rimettendo tutto com'era la barra sparisce da sola.
 
-// L'icona segue la descrizione del cielo; gli avvisi (vento, ghiaccio) hanno già la loro etichetta.
-// Prima "rovesci", "coperto" e persino "non disponibile" mostravano il sole.
-function weatherIcon(w) {
-  const t = (w.description || "").toLowerCase();
-  if (!t || /non disponibile/.test(t)) return "";
-  if (/temporal/.test(t)) return "⛈";
-  if (/neve|nevic|ghiacc|gelat/.test(t)) return "❄";
-  if (/piogg|piov|rovesc/.test(t)) return "🌧";
-  if (/nuvol|copert|nebbi/.test(t)) return "☁";
-  return "☀";
+function newGiro() {
+  return {
+    mode: "list",      // "list" | "map" | "order"
+    open: null,        // tappa aperta (la sua chiave)
+    form: null,        // giorno, partenza, rientro, pranzo e soste: gli stessi campi di state.route
+    stops: {},         // tappe modificate: chiave → copia
+    added: [],         // tappe nuove
+    order: null,       // ordine scelto a mano: chiavi delle tappe, "lunch" per il pranzo
+    lunchMoved: false  // il pranzo è stato spostato: la sua posizione va tenuta
+  };
 }
 
-function getRvStopRow(idx) {
-  if (!state.result?.rows) return null;
-  return state.result.rows.filter(r => !r.type && (!r.stopPart || r.stopPart === "morning"))[Number(idx)] ?? null;
+// ── leggere il giro ──
+
+const kmText = km => `${km < 1 ? km.toFixed(1).replace(".", ",") : Math.round(km)}\u00a0km`;
+const sentence = text => text.charAt(0).toUpperCase() + text.slice(1);
+
+// "Lunedì 28 dicembre"; di un altro anno "Lun 4 gennaio 2027"
+function dateTitle(iso) {
+  const d = new Date(`${iso}T12:00:00`);
+  if (!iso || Number.isNaN(d.getTime())) return "";
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  return sentence(d.toLocaleDateString("it-IT", { weekday: thisYear ? "long" : "short", day: "numeric", month: "long", ...(thisYear ? {} : { year: "numeric" }) }));
 }
 
-// Modifica di una tappa dalla sua scheda nel giro: si scrive nella riga (a schermo restano gli
-// orari già calcolati) e vale dal prossimo "Ricalcola", da qualunque pulsante parta.
-function editResultStop(el) {
-  const [idx, key] = el.dataset.rvStop.split(":");
-  const row = getRvStopRow(idx);
-  if (!row) return;
-  if (el.type === "checkbox") {
-    row[key] = el.checked;
-    if (key === "fixedFirst" && el.checked) {
-      // Una sola "Prima tappa": spuntandone un'altra si toglie la precedente.
-      state.result.rows.forEach(r => { if (r !== row) r.fixedFirst = false; });
-      document.querySelectorAll('[data-rv-stop$=":fixedFirst"]').forEach(box => { box.checked = box === el; });
+// Tratti in macchina della giornata: per ogni riga, e per il rientro in fondo, quello che la precede e
+// l'ora in cui ci si arriva. Il planner scrive tutta la guida verso una tappa sulla riga della tappa,
+// anche quando in mezzo si mangia o si fa sosta: qui si divide fra prima e dopo la pausa, così ogni
+// tratto torna con gli orari scritti accanto.
+function routeLegs({ rows, finalLeg, summary }) {
+  const legs = [];
+  let end = hhmmToMins(summary.dayStart), pauses = []; // fine dell'ultima cosa fatta; pause dopo l'ultima tappa
+  const at = hhmm => { let t = hhmmToMins(hhmm); while (t < end - 720) t += 1440; return t; }; // giornate oltre la mezzanotte
+  [...rows, { ...finalLeg, serviceEndTime: finalLeg.arrivalTime }].forEach((row, i) => {
+    const drive = Number(row.driveMinutes || 0), km = Number(row.km || 0);
+    if (row.type && !(row.type === "rest" && row.userPicked)) { // una sosta scelta a mano è una fermata come le altre
+      // La strada in più per il locale è prima della pausa o, col pranzo a orario fisso, dopo (andata e ritorno)
+      const start = at(row.serviceStartTime), own = Math.min(drive, Math.max(0, at(row.arrivalTime) - at(row.departureTime)));
+      const ownKm = own ? km : 0;
+      pauses.push({ i, start, from: end + own, free: Math.max(0, start - end - own), own, ownKm, extra: drive - own, extraKm: km - ownKm });
+      legs[i] = { minutes: own, km: ownKm, time: row.serviceStartTime };
+      end = Math.max(end, at(row.serviceEndTime));
+      return;
     }
-  } else if (key === "durationMinutes") {
-    const minutes = hhmmToMins(snapTime5(el.value));
-    if (!minutes) return; // campo vuoto mentre si scrive: resta la durata di prima
-    row.editedDuration = minutes;
-  } else {
-    row[key] = key === "timeFrom" || key === "timeTo" ? snapTime5(el.value) : el.value;
-  }
-  state.dirtyStops.add(idx);
-  const card = el.closest(".rv-stop-edit");
-  card?.querySelector(".rv-stop-replan-btn")?.classList.add("primary");
-  if (key === "timeWindowMode") refreshResultWindow(card, idx);
-}
-
-function refreshResultWindow(card, idx) {
-  const row = getRvStopRow(idx);
-  if (row) refreshWindowControls(card, { ...row, durationMinutes: totalDurationOf(state.result.rows, row) });
-}
-
-function stopDetailExtra(result, row, addr, stopIdx) {
-  const parts = [];
-
-  // Full weather
-  const w = (result.weather || []).find(x => Number(x.stopNumber) === Number(row.stopNumber));
-  if (w) {
-    const temp = w.temperatureC != null ? `${Math.round(w.temperatureC)}°C` : "--";
-    const humidity = w.humidity != null ? ` ${w.humidity}% umid.` : "";
-    const wind = w.windKmh != null ? ` 💨${Math.round(w.windKmh)}km/h` : "";
-    const alerts = (w.warnings || []).map(s => `<span class="badge warning">${escapeHtml(s)}</span>`).join(" ");
-    const wxContent = `${weatherIcon(w)} <strong>${temp}</strong> ${escapeHtml(w.description || "")}${humidity}${wind}${alerts ? " " + alerts : ""}`;
-    const wxInner = w.sourceUrl ? `<a href="${escapeHtml(w.sourceUrl)}" target="_blank" rel="noopener" class="weather-source-link">${wxContent}</a>` : wxContent;
-    parts.push(`<div class="stop-detail-section"><span class="rc-section-label">Meteo</span><div class="stop-weather-full">${wxInner}</div></div>`);
-  }
-
-  // Hours — show only the scheduled day, expandable to full week
-  const wh = addr?.weeklyHours || row.weeklyHours;
-  if (wh) {
-    const scheduledDow = result.scheduledDate ? new Date(result.scheduledDate + "T12:00:00").getDay() : new Date().getDay();
-    const dayData = wh[scheduledDow] || wh[String(scheduledDow)] || null;
-    let todayStr = "—";
-    let isClosed = false;
-    if (dayData) {
-      if (dayData.closed) { todayStr = "Chiuso"; isClosed = true; }
-      else if (dayData.continuous && dayData.openMorning && dayData.closeAfternoon) todayStr = `${dayData.openMorning}–${dayData.closeAfternoon}`;
-      else {
-        const p = [];
-        if (dayData.openMorning && dayData.closeMorning) p.push(`${dayData.openMorning}–${dayData.closeMorning}`);
-        if (dayData.openAfternoon && dayData.closeAfternoon) p.push(`${dayData.openAfternoon}–${dayData.closeAfternoon}`);
-        todayStr = p.join(" / ") || "—";
-      }
+    const sum = key => pauses.reduce((t, p) => t + p[key], 0);
+    const all = drive + sum("extra"), allKm = km + sum("extraKm"), arrival = at(row.arrivalTime);
+    const after = pauses.length ? Math.min(all, Math.max(0, arrival - end)) : all; // strada fatta dopo l'ultima pausa
+    let left = all, leftKm = allKm, last = null;
+    for (const p of pauses) { // il resto è stato fatto prima, nel tempo libero fra una cosa e l'altra
+      const part = Math.min(left - after, p.free);
+      if (!part) continue;
+      last = { leg: legs[p.i], there: p.from + part, wait: p.start - p.from - part };
+      left -= part;
+      leftKm -= allKm * part / all;
+      last.leg.minutes += part;
+      last.leg.km += allKm * part / all;
     }
-    // Full week table for expand panel
-    const ORDER = [1,2,3,4,5,6,0];
-    const dayKey = d => { const h = wh[d] || wh[String(d)] || { closed: true }; return h.closed ? "chiuso" : h.continuous ? `cont:${h.openMorning}-${h.closeAfternoon}` : `${h.openMorning}-${h.closeMorning}|${h.openAfternoon}-${h.closeAfternoon}`; };
-    const groups = [];
-    for (const d of ORDER) {
-      const k = dayKey(d);
-      if (groups.length && groups[groups.length-1].key === k) { groups[groups.length-1].days.push(d); }
-      else groups.push({ key: k, days: [d] });
-    }
-    const fullRows = groups.map(g => {
-      const isToday = g.days.includes(scheduledDow);
-      const label = g.days.length === 1 ? DAYS_IT[g.days[0]] : `${DAYS_IT[g.days[0]]}–${DAYS_IT[g.days[g.days.length-1]]}`;
-      const h = wh[g.days[0]] || wh[String(g.days[0])] || { closed: true };
-      let hoursHtml;
-      if (h.closed) {
-        hoursHtml = `<span class="wh-row-closed">Chiuso</span>`;
-      } else if (h.continuous) {
-        hoursHtml = `<span class="wh-row-time">${h.openMorning}–${h.closeAfternoon}</span>`;
-      } else {
-        const am = (h.openMorning && h.closeMorning) ? `${h.openMorning}–${h.closeMorning}` : null;
-        const pm = (h.openAfternoon && h.closeAfternoon) ? `${h.openAfternoon}–${h.closeAfternoon}` : null;
-        hoursHtml = [am, pm].filter(Boolean).map(t => `<span class="wh-row-time">${t}</span>`).join(`<span class="wh-row-sep">·</span>`);
-      }
-      return `<div class="wh-row${isToday ? " wh-row-today" : ""}"><span class="wh-row-day">${label}</span><span class="wh-row-hours">${hoursHtml}</span></div>`;
-    }).join("");
-    const uid = `wh-${row.stopNumber}${row.stopPart ? "-" + row.stopPart : ""}`;
-    parts.push(`
-      <div class="stop-detail-section">
-        <span class="rc-section-label">Orari</span>
-        <div class="wh-day-row">
-          <button class="wh-day-btn${isClosed ? " wh-closed-btn" : ""}" data-toggle-hours="${uid}" aria-expanded="false">
-            <span class="wh-day-hours">${todayStr}</span>
-            <span class="wh-day-expand">${I.arrowDown(12)}</span>
-          </button>
-        </div>
-        <div class="wh-full-panel" id="${uid}" hidden>
-          <div class="wh-rows">${fullRows}</div>
-          <button class="wh-close-btn" data-toggle-hours="${uid}">${I.close(12)} Chiudi</button>
-        </div>
-      </div>`);
+    const known = Math.min(left - after, sum("own")); // il locale è di strada: quel pezzo è già contato
+    if (known) { left -= known; leftKm = Math.max(0, leftKm - sum("ownKm") * known / sum("own")); }
+    else if (!left && last?.wait >= 10) last.leg.there = minsToHHMM(last.there % 1440); // sul posto già prima della pausa
+    legs[i] = { minutes: left, km: leftKm, time: row.arrivalTime ? minsToHHMM(Math.max(arrival, pauses.length ? end + left : 0) % 1440) : "" };
+    end = Math.max(end, at(row.serviceEndTime));
+    pauses = [];
+  });
+  return legs;
+}
+
+// Il giro come si legge a schermo: su ogni riga l'ora di arrivo e il tratto della linea del tempo. Lo usano
+// anche la stampa e i messaggi, che altrimenti direbbero un'altra ora.
+function asShown(result) {
+  const legs = routeLegs(result), time = hhmm => hhmm || "--:--"; // a un giro molto vecchio può mancare qualcosa
+  let stops = 0;
+  return { ...result, legs, rows: result.rows.map((row, i) => {
+    if (!row.type && row.stopPart !== "afternoon") stops++;
+    return { ...row, stopNumber: row.stopNumber || stops, driveMinutes: legs[i].minutes, km: legs[i].km,
+      arrivalTime: time(legs[i].time), serviceStartTime: time(row.serviceStartTime), serviceEndTime: time(row.serviceEndTime) };
+  }) };
+}
+
+// Avvisi del planner. Nei giri più vecchi sono testo semplice, senza il livello.
+const warningList = list => (Array.isArray(list) ? list : []).map(w => {
+  const msg = (typeof w === "string" ? w : w?.msg) || "";
+  return { msg, level: w?.level || (/(chiusa|dopo|oltre)/.test(msg) ? "error" : "warn") };
+}).filter(w => w.msg);
+const warningHtml = ({ msg, level }) => `<small class="${{ error: "ui-warn", warn: "giro-warn" }[level] || ""}">${escapeHtml(sentence(msg))}</small>`;
+
+const weatherOf = (result, row) => result.weather.find(w => Number(w.stopNumber) === Number(row.stopNumber));
+function weatherHtml(w) {
+  if (!w) return "";
+  const sky = /non disponibile/i.test(w.description || "") ? "" : (w.description || "").toLowerCase();
+  const text = [w.temperatureC != null && `${Math.round(w.temperatureC)}°`, sky, w.humidity != null && `umidità ${w.humidity}%`,
+    w.windKmh != null && `vento ${Math.round(w.windKmh)}\u00a0km/h`].filter(Boolean).join(", ");
+  if (!text) return `<p>Meteo non disponibile</p>`;
+  return `<p>Meteo all'arrivo ${w.sourceUrl ? `<a href="${escapeHtml(w.sourceUrl)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>` : escapeHtml(text)}</p>`;
+}
+
+// Orario della sede nel giorno del giro; toccandolo si apre tutta la settimana, coi giorni uguali insieme.
+function siteHoursHtml(row, date) {
+  const hours = stopDayHours(row, date);
+  const today = hours.closed ? `<span class="ui-warn">Chiuso ${hours.day}</span>`
+    : hours.text ? `Orario di ${hours.day.replace(/^(il|la) /, "")}: ${hours.text}` : "Orari di apertura non indicati";
+  if (!row.weeklyHours) return `<p class="giro-line">${today}</p>`;
+  const dow = new Date((date || toISODate()) + "T12:00:00").getDay(), groups = [];
+  for (const d of [1, 2, 3, 4, 5, 6, 0]) {
+    const day = row.weeklyHours[d] || row.weeklyHours[String(d)] || {}, text = day.closed ? "chiuso" : hoursText(day) || "non indicato";
+    if (groups.at(-1)?.text === text) groups.at(-1).days.push(d); else groups.push({ text, days: [d] });
   }
-
-  // Per-stop settings edit block (always shown for non-split stops)
-  if (stopIdx !== undefined && stopIdx >= 0) {
-    // Durata TOTALE anche per le tappe spezzate da pranzo o chiusura: prima si vedeva (e si
-    // modificava) solo la parte del mattino.
-    const w = stopWindowState({ ...row, durationMinutes: totalDurationOf(result.rows, row) });
-    const twMode = w.fixed ? "fixed" : "available";
-    const twDisabled = w.any ? "" : " disabled";
-    parts.push(`
-      <div class="rv-stop-edit">
-        <span class="rc-section-label">Impostazioni tappa</span>
-        <div class="rv-stop-edit-row">
-          <span class="rv-stop-edit-label">Durata</span>
-          <input type="time" step="300" value="${minsToHHMM(w.duration)}" data-rv-stop="${stopIdx}:durationMinutes" data-duration-hhmm${w.durationLocked ? " disabled" : ""} />
-        </div>
-        <div class="rv-stop-edit-row">
-          <span class="rv-stop-edit-label">Finestra oraria</span>
-          <div class="stop-window-mode${w.any ? "" : " disabled"}">
-            <label class="stop-window-mode-opt${twMode !== "fixed" ? " active" : ""}">
-              <input type="radio" name="rvswm-${stopIdx}" value="available" data-rv-stop="${stopIdx}:timeWindowMode" ${twMode !== "fixed" ? "checked" : ""}${twDisabled} /><span>Disponibilità</span>
-            </label>
-            <label class="stop-window-mode-opt${twMode === "fixed" ? " active" : ""}">
-              <input type="radio" name="rvswm-${stopIdx}" value="fixed" data-rv-stop="${stopIdx}:timeWindowMode" ${twMode === "fixed" ? "checked" : ""}${twDisabled} /><span>Fissa</span>
-            </label>
-          </div>
-        </div>
-        <div class="stop-window-inputs">
-          <label class="stop-window-field">Dalle<input type="time" step="300" value="${escapeHtml(row.timeFrom || "")}" data-rv-stop="${stopIdx}:timeFrom" /></label>
-          <label class="stop-window-field">Alle<input type="time" step="300" value="${escapeHtml(row.timeTo || "")}" data-rv-stop="${stopIdx}:timeTo" /></label>
-        </div>
-        <div class="rv-stop-edit-checks">
-          <label class="stop-opt-check"><input type="checkbox" data-rv-stop="${stopIdx}:fixedFirst" ${row.fixedFirst ? "checked" : ""} /><span>Prima tappa</span></label>
-          <label class="stop-opt-check"><input type="checkbox" data-rv-stop="${stopIdx}:ignoreHours" ${row.ignoreHours ? "checked" : ""} /><span>Ignora orari</span></label>
-        </div>
-        <label class="stop-window-field" style="width:100%;align-items:stretch">Note tappa<textarea rows="2" data-rv-stop="${stopIdx}:notes" placeholder="Note per questa tappa…" style="width:100%;resize:vertical;font:inherit">${escapeHtml(row.notes || "")}</textarea></label>
-        <button type="button" class="btn${state.dirtyStops.has(String(stopIdx)) ? " primary" : ""} rv-stop-replan-btn">${I.navigate(14)} Ricalcola</button>
-      </div>`);
-  }
-
-  return parts.length ? `<div class="stop-detail-extra">${parts.join("")}</div>` : "";
+  return `<details class="giro-hours"><summary class="giro-line"><span>${today}</span>${I.chevron(14)}</summary><dl>${groups.map(({ days, text }) =>
+    `<div${days.includes(dow) ? ' class="on"' : ""}><dt>${DAYS_IT[days[0]]}${days.length > 1 ? `–${DAYS_IT[days.at(-1)]}` : ""}</dt><dd>${text}</dd></div>`).join("")}</dl></details>`;
 }
 
-function weatherCompact(result, stopNumber) {
-  const w = (result.weather || []).find(x => Number(x.stopNumber) === Number(stopNumber));
-  if (!w || (w.temperatureC == null && !w.warnings?.length)) return "";
-  const temp = w.temperatureC != null ? `${Math.round(w.temperatureC)}°C` : "";
-  const wind = w.windKmh > 20 ? ` · 💨 ${Math.round(w.windKmh)} km/h` : "";
-  const alerts = (w.warnings || []).map(s => `<span class="badge warning">${escapeHtml(s)}</span>`).join(" ");
-  const inner = `${weatherIcon(w)} ${temp}${wind}${alerts ? "  " + alerts : ""}`;
-  if (w.sourceUrl) return `<div class="stop-weather-line"><a href="${escapeHtml(w.sourceUrl)}" target="_blank" rel="noopener" class="weather-source-link">${inner}</a></div>`;
-  return `<div class="stop-weather-line">${inner}</div>`;
+// Che cosa si fa in una tappa e fino a che ora
+function workText(result, row) {
+  const { serviceStartTime: start, serviceEndTime: end } = row, work = durationShort(row.durationMinutes);
+  if (row.stopPart === "afternoon") return `Riprendi il lavoro: ${work}, fino alle ${end}`;
+  const wait = hhmmToMins(start) - hhmmToMins(row.arrivalTime);
+  const text = row.timeWindowMode === "fixed" && row.timeFrom
+    ? (start === row.timeFrom ? `Appuntamento ${start}, fino alle ${end}` : `Appuntamento ${row.timeFrom}, lavoro ${start}–${end}`)
+    : wait > 0 ? `Lavoro ${start}–${end} (${work})` : `Lavoro ${work}, fino alle ${end}`;
+  return `${wait >= 20 ? `Aspetti ${durationShort(wait)}. ` : ""}${text}${row.stopPart === "morning" ? `, in tutto ${durationShort(totalDurationOf(result.rows, row))}` : ""}`;
 }
 
-function warningBadges(warnings) {
-  if (!warnings?.length) return `<span class="badge ok">OK</span>`;
-  return warnings.map(w => {
-    const msg = w.msg || w;
-    const level = w.level || (/(chiusa|dopo|oltre)/.test(msg) ? "error" : "warn");
-    const cls = level === "error" ? "badge-error" : level === "warn" ? "badge-warn" : "badge";
-    return `<span class="badge ${cls}">${escapeHtml(msg)}</span>`;
-  }).join(" ");
+// Telefoni ed email della tappa. Il numero da solo lo chiama già il pulsante: qui servono i nomi e il secondo.
+function contactLinesHtml(result, row) {
+  const both = row.phone && row.phone2, preferred = both && (row.phonePreferred === "phone2" ? "phone2" : "phone");
+  const phones = ["phone", "phone2"].filter(k => row[k] && (both || row[`${k}Name`])).map(k => `
+    <a class="giro-line" href="tel:${escapeHtml(row[k])}">${phoneIcon(row[`${k}Type`])} <span>${escapeHtml([row[k], row[`${k}Name`], k === preferred && "preferito"].filter(Boolean).join(" · "))}</span></a>`);
+  const body = buildWhatsAppMessage(result, row);
+  const mail = `mailto:${escapeHtml(row.email || "")}?subject=${encodeURIComponent(`Appuntamento ${row.customer} - ${result.scheduledDate || ""} ore ${row.arrivalTime}`)}${body ? `&body=${encodeURIComponent(body)}` : ""}`;
+  return `${phones.join("")}<a class="giro-line" href="${mail}">${I.email(15)} <span>${escapeHtml(row.email || "Scrivi un'email")}</span></a>`;
 }
 
-function worstWarningLevel(warnings) {
-  if (!warnings?.length) return null;
-  if (warnings.some(w => (w.level || "") === "error" || /(chiusa|dopo|oltre)/.test(w.msg || w))) return "error";
-  if (warnings.some(w => (w.level || "") === "warn")) return "warn";
-  return null;
-}
+function giroListHtml(result) { // `result` da asShown
+  const g = state.giro, { rows, legs, finalLeg, summary, scheduledDate: date } = result;
+  const navHtml = (row, name) => `<a class="giro-nav" href="${stopNavUrl(row, state.navigatorPref)}" target="_blank" rel="noopener" aria-label="Naviga verso ${escapeHtml(name)}">${I.navigate(20)}</a>`;
+  const legHtml = ({ minutes, km, there }) => {
+    const text = [minutes && durationShort(minutes), km >= 0.05 && kmText(km)].filter(Boolean).join(" · ");
+    return text && `<p class="giro-leg">${I.car(14)} ${text}${there ? `, arrivi alle ${there}` : ""}</p>`;
+  };
 
-function renderManualOrder(result) {
-  const rows = getOrderableStops(result);
+  const pauseHtml = (row, i) => {
+    const what = row.type === "lunch" ? "Pranzo" : "Sosta", filled = row.placeAssigned && row.customer;
+    const where = filled ? escapeHtml(row.customer) : state.googleMapsKey ? "Tocca per scegliere dove" : "Tocca per cambiarla";
+    return `<div class="giro-pause">
+      <button type="button" class="ui-row" data-pause="${i}">
+        <span class="giro-time">${escapeHtml(row.serviceStartTime)}</span>
+        <span class="ui-row-text"><b>${what}, ${durationShort(row.durationMinutes)}</b><small>${where}</small>${warningList(row.warnings).filter(w => w.level !== "info").map(warningHtml).join("")}</span>
+        ${filled ? "" : `<span class="ui-row-end">${I.chevron(18)}</span>`}
+      </button>
+      ${filled ? navHtml(row, row.customer) : ""}
+    </div>`;
+  };
+
+  const stopHtml = (row, i) => {
+    const key = stopKeyOf(row), again = row.stopPart === "afternoon", open = !again && g.open === key;
+    const warnings = warningList(row.warnings), weather = again ? null : weatherOf(result, row);
+    const face = `
+      <span class="giro-time">${escapeHtml(again ? row.serviceStartTime : row.arrivalTime)}</span>
+      <span class="ui-row-text">
+        <b>${row.stopNumber}. ${escapeHtml(row.customer)}</b>
+        <span>${row.location ? escapeHtml(row.location) : `<i class="archive-missing">sede non indicata</i>`}</span>
+        <small>${escapeHtml(workText(result, row))}</small>
+        ${warnings.filter(w => w.level !== "info").map(warningHtml).join("")}
+        ${(weather?.warnings || []).filter(w => !/^meteo/i.test(w)).map(w => `<small class="giro-warn">Meteo: ${escapeHtml(w)}</small>`).join("")}
+        ${g.stops[key] && !again ? `<small class="giro-edited">Modificata, da ricalcolare</small>` : ""}
+      </span>`;
+    // Il seguito di una tappa divisa dal pranzo o dalla chiusura: si è già lì, i comandi sono nella prima parte.
+    if (again) return `<article class="ui-card giro-stop"><div class="giro-face"><div class="ui-row">${face}</div>${legs[i].minutes ? navHtml(row, row.customer) : ""}</div></article>`;
+    const phone = preferredPhone(row);
+    return `<article class="ui-card giro-stop">
+      <div class="giro-face">
+        <button type="button" class="ui-row" data-open-stop="${escapeHtml(key)}" aria-expanded="${open}" aria-controls="giro-more-${i}">${face}</button>
+        ${navHtml(row, row.customer)}
+      </div>
+      <div class="giro-more" id="giro-more-${i}"${open ? "" : " hidden"}>
+        <div>
+          <p>${escapeHtml(row.address || row.fullAddress || "")}</p>
+          ${weatherHtml(weather)}
+          ${siteHoursHtml(row, date)}
+          ${warnings.filter(w => w.level === "info").map(warningHtml).join("")}
+        </div>
+        ${row.notes ? `<p class="giro-note">${escapeHtml(row.notes)}</p>` : ""}
+        <div>${contactLinesHtml(result, row)}</div>
+        <div class="giro-acts">
+          ${phone ? `<a class="ui-btn" href="tel:${escapeHtml(phone.number)}">${I.phone(17)} Chiama</a>` : `<button type="button" class="ui-btn off" data-no-phone>${I.phone(17)} Chiama</button>`}
+          <button type="button" class="ui-btn${phone ? "" : " off"}" ${phone ? `data-wa="${escapeHtml(key)}"` : "data-no-phone"}>${I.whatsapp(17)} WhatsApp</button>
+          <button type="button" class="ui-btn" data-edit-stop="${escapeHtml(key)}">${I.edit(16)} Modifica</button>
+        </div>
+      </div>
+    </article>`;
+  };
+
+  const late = result.maxReturnTime ? hhmmToMins(finalLeg.arrivalTime) - hhmmToMins(result.maxReturnTime) : 0;
+  const shown = new Set(rows.flatMap(r => warningList(r.warnings).map(w => w.msg)));
+  const others = warningList(summary.warnings).filter(w => !shown.has(w.msg) && !(late > 0 && /^rientro alle/.test(w.msg)));
+  const place = p => escapeHtml(p?.label || p?.address || p?.fullAddress || "Casa");
   return `
-    <details class="panel order-panel" ${state.manualOrderRows ? "open" : ""}>
-      <summary>Riordina tappe manualmente</summary>
-      <div class="order-list" style="margin-top:10px;">
-        ${(() => { let n = 0; return rows.filter(r => !r.stopPart || r.stopPart === "morning").map((row, i) => {
-          // La numerazione conta solo le TAPPE: pranzo e soste stanno nell'elenco ma non lo sono.
-          if (!row.type) n++;
-          return `
-          <div class="order-item${row.type ? " order-item--lunch" : ""}">
-            <span class="order-num">${row.type === "lunch" ? I.fork(14) : row.type === "rest" ? I.coffee(14) : n}</span>
-            <span>${row.type === "lunch"
-              ? `Pausa pranzo <span class="stop-meta">${minutesLabel(row.durationMinutes)}</span>`
-              : `${escapeHtml(row.customer)} ${escapeHtml(row.location || "")}`}</span>
-            <div class="row">
-              ${i > 0 ? `<button class="btn icon-btn" data-move-up="${i}" title="Sposta su">${I.arrowUp(14)}</button>` : ""}
-              ${i < rows.length - 1 ? `<button class="btn icon-btn" data-move-down="${i}" title="Sposta giù">${I.arrowDown(14)}</button>` : ""}
-            </div>
-          </div>`; }).join(""); })()}
-      </div>
-      <div class="actions">
-        <button class="btn primary" id="replan-order">${I.check(14)} Ricalcola con quest'ordine</button>
-        <button class="btn" id="reset-order">${I.refresh(14)} Ottimizzato</button>
-      </div>
-    </details>`;
+    ${giroNoticesHtml(result)}
+    <div class="giro-list">
+      <p class="giro-end"><span class="giro-time">${escapeHtml(summary.dayStart)}</span><b>Parti da ${place(result.start)}</b></p>
+      ${rows.length ? rows.map((row, i) => legHtml(legs[i]) + (row.type ? pauseHtml(row, i) : stopHtml(row, i))).join("") + legHtml(legs[rows.length])
+        : `<p class="ui-empty">Di questo giro non ci sono gli orari: ricalcolalo per vederli.</p><button type="button" class="ui-btn ui-btn--main" id="giro-refresh">Ricalcola il giro</button>`}
+      <p class="giro-end"><span class="giro-time">${escapeHtml(finalLeg.arrivalTime)}</span><b>${place(result.end)}</b></p>
+      ${late > 0 ? `<p class="giro-late">Rientro ${durationShort(late)} dopo il limite delle ${escapeHtml(result.maxReturnTime)}</p>` : ""}
+      ${others.map(w => `<p class="giro-total">${warningHtml(w)}</p>`).join("")}
+      <p class="giro-total">Guida ${durationShort(summary.totalDriveMinutes)} · Lavoro ${durationShort(summary.totalWorkMinutes)}${state.showCosts ? ` · Costo ${euro(calcResultCosts(summary).totalCost)}` : ""}</p>
+    </div>`;
 }
 
-// Vista risultato multi-giorno (V5): elenco delle giornate con riepilogo e tappe.
+// I nomi che dà l'app ("Trento — 28 dic", "Giorno 3 — lun 28 dic") ripetono il titolo: si mostrano solo
+// quelli scritti dall'utente.
+const isAutoName = name => /^.+ — ((dom|lun|mar|mer|gio|ven|sab) )?\d{1,2} (gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)( \(\d+\))?$/.test(name || "");
+
+// Sopra la linea del tempo: nome, note, tappe da aggiungere, indirizzi cambiati in archivio
+function giroNoticesHtml(result) {
+  const { added, form } = state.giro, notes = state.result.notesDraft ?? result.notes;
+  const moved = [...new Set(result.rows.filter(r => r.addressChangedInArchive).map(r => r.customer || r.location || "una tappa"))].join(", ");
+  return `
+    ${result.name && !isAutoName(result.name) ? `<h2 class="giro-name">${escapeHtml(result.name)}</h2>` : ""}
+    ${notes ? `<button type="button" class="giro-note" id="giro-notes" aria-label="Cambia le note del giro">${escapeHtml(notes)}</button>` : ""}
+    ${moved ? `<div class="giro-note ui-group"><p>L'indirizzo di <b>${escapeHtml(moved)}</b> è cambiato in archivio: orari e chilometri sono ancora quelli vecchi.</p>
+      <button type="button" class="ui-btn" id="recalc-after-archive-change">${I.refresh(16)} Ricalcola il giro</button></div>` : ""}
+    ${added.length ? `<section class="ui-group">
+      <h2 class="ui-lab">Da aggiungere al giro</h2>
+      <div class="ui-card">
+        ${added.map(s => `<button type="button" class="ui-row" data-added="${s.uid}">
+          <span class="ui-num">${I.plus(15)}</span>
+          <span class="ui-row-text"><b>${nameWithPlace(s.customer, s.location)}</b><small>${stopInfoHtml(s, (form || result).scheduledDate)}</small></span>
+          <span class="ui-row-end">${I.chevron(18)}</span></button>`).join("")}
+        <button type="button" class="ui-link" id="giro-add-more">${I.plus(15)} Aggiungi un'altra tappa</button>
+      </div>
+    </section>` : ""}`;
+}
+
+function giroMapHtml(result) {
+  return `
+    ${state.googleMapsKey ? `<div id="route-map" class="giro-map"><p class="ui-none">Carico la mappa…</p></div>` : NO_MAP}
+    ${navLinks(result, state.navigatorPref).map(l => `<a class="ui-btn" href="${l.url}" target="_blank" rel="noopener">${I.navigate(17)} ${l.label}</a>`).join("")}`;
+}
+const NO_MAP = `<p class="ui-empty">La mappa non è disponibile: controlla la connessione e riprova.</p>`;
+
+// ── cambiare l'ordine ──
+
+const orderKey = row => row.type === "lunch" ? "lunch" : stopKeyOf(row);
+// Voci da riordinare: tappe, pranzo (la sua posizione diventa `lunchBeforeStopUid`) e soste scelte a mano,
+// che sono fermate vere.
+function orderItems(result) {
+  const g = state.giro, items = result.rows.filter(r => r.type ? r.type === "lunch" || r.userPicked : r.stopPart !== "afternoon");
+  if (g.order) return g.order.map(key => items.find(r => orderKey(r) === key)).filter(Boolean);
+  const first = items.find(r => g.stops[orderKey(r)]?.fixedFirst); // "Falla per prima" appena chiesto
+  return first ? [first, ...items.filter(r => r !== first)] : items;
+}
+
+function giroOrderHtml(result) {
+  const items = orderItems(result);
+  let n = 0;
+  return `
+    <div class="ui-card giro-order">${items.map((row, i) => {
+      const name = row.type === "lunch" ? "Pranzo" : row.customer || "Sosta";
+      const arrow = (step, word, icon) => `<button type="button" class="ui-ico" data-move="${escapeHtml(orderKey(row))}" data-step="${step}" aria-label="Sposta ${word} ${escapeHtml(name)}"${items[i + step] ? "" : " disabled"}>${icon(18)}</button>`;
+      return `<div class="ui-row">
+        <span class="ui-num">${row.type === "lunch" ? I.fork(14) : row.type ? I.coffee(14) : ++n}</span>
+        <span class="ui-row-text"><b>${escapeHtml(name)}</b><small>${row.type === "lunch" ? durationShort(row.durationMinutes) : row.type ? "Sosta" : escapeHtml(row.location || "sede non indicata")}</small></span>
+        ${arrow(-1, "su", I.arrowUp)}${arrow(1, "giù", I.arrowDown)}
+      </div>`;
+    }).join("")}</div>
+    ${state.giro.added.length ? `<p class="ui-hint">Le tappe nuove entrano nel punto migliore: poi potrai spostarle.</p>` : ""}
+    <button type="button" class="ui-link" id="giro-best">${I.refresh(16)} Trova l'ordine migliore</button>`;
+}
+
+function moveInOrder(key, step) {
+  const g = state.giro, result = normalizeSavedRoute(state.result), order = orderItems(result).map(orderKey);
+  const i = order.indexOf(key), other = order[i + step];
+  if (i < 0 || !other) return;
+  order[i] = other; order[i + step] = key;
+  if (key === "lunch" || other === "lunch") g.lunchMoved = true;
+  g.order = null;
+  if (orderItems(result).map(orderKey).join() !== order.join()) g.order = order; else g.lunchMoved = false; // com'era: niente da applicare
+  refreshGiro();
+  const sel = dir => `[data-move="${CSS.escape(key)}"][data-step="${dir}"]:not([disabled])`;
+  (document.querySelector(sel(step)) || document.querySelector(sel(-step)))?.focus({ preventScroll: true });
+}
+
+// ── modifiche in sospeso ──
+
+// Le impostazioni di un giro con gli stessi campi di "Nuovo giro", così i comandi sono gli stessi.
+function giroSettings(result) {
+  const point = (key, p) => ({ [`${key}Label`]: p?.label || "", [`${key}Address`]: p?.address || p?.fullAddress || "", [`${key}Lat`]: p?.lat ?? null, [`${key}Lng`]: p?.lng ?? null });
+  const ends = { ...point("start", result.start), ...point("end", result.end) };
+  return {
+    ...ends, endSameAsStart: Boolean(ends.startAddress && ends.startAddress === ends.endAddress),
+    scheduledDate: result.scheduledDate || "",
+    startTime: result.startTime || result.summary.dayStart || "07:00",
+    timingMode: result.timingMode || "first_open_minus",
+    arrivalLeadMinutes: Number(result.arrivalLeadMinutes ?? 10),
+    firstArrivalTime: result.firstArrivalTime || result.firstArrivalRequired || "08:30",
+    departureLatest: result.maxReturnTime || "",
+    lunchBreak: result.lunchBreak ?? result.rows.some(r => r.type === "lunch"),
+    lunchBreakMinutes: Number(result.lunchBreakMinutes || state.settings.lunchBreakMinutes || 45),
+    lunchFixedTime: result.lunchFixedTime || "",
+    restBreaks: result.restBreaks !== false
+  };
+}
+const giroForm = () => state.giro.form ||= giroSettings(normalizeSavedRoute(state.result));
+
+function settingsChanges(result) {
+  const was = giroSettings(result), now = state.giro.form || was, out = {};
+  const timing = { depart_at: ["startTime"], arrive_at: ["firstArrivalTime"], first_open_minus: ["arrivalLeadMinutes", "startTime"] }[now.timingMode] || [];
+  const lunch = now.lunchBreak ? ["lunchBreakMinutes", "lunchFixedTime"] : [];
+  for (const key of ["scheduledDate", "timingMode", ...timing, "departureLatest", "lunchBreak", ...lunch, "restBreaks"]) { // solo i campi che contano con queste scelte
+    if (now[key] !== was[key]) out[key] = now[key];
+  }
+  // Un punto è nuovo se cambia l'indirizzo o se ha coordinate diverse; altrimenti resta quello già noto.
+  const field = (key, name) => now[`${key}${name}`];
+  const isNew = key => field(key, "Address") !== was[`${key}Address`]
+    || (field(key, "Lat") != null && (field(key, "Lat") !== was[`${key}Lat`] || field(key, "Lng") !== was[`${key}Lng`]));
+  const point = key => {
+    const lat = Number(field(key, "Lat")), lng = Number(field(key, "Lng"));
+    return { label: field(key, "Label") || field(key, "Address"), address: field(key, "Address"), ...(lat && lng ? { lat, lng } : {}) };
+  };
+  if (isNew("start")) out.start = point("start");
+  if (now.endSameAsStart) { if (out.start || !was.endSameAsStart) out.end = { sameAsStart: true }; }
+  else if (isNew("end")) out.end = point("end");
+  // Pranzo tolto, rimesso o a un'ora nuova: è l'ultima scelta, vince sulla posizione data col riordino.
+  if ("lunchBreak" in out || out.lunchFixedTime) out.lunchBeforeStopUid = "";
+  return out;
+}
+
+// Copia di una tappa del giro su cui lavorare, nella forma che usa "Nuovo giro"
+function giroStopCopy(key) {
+  const stop = rebuildStopsFromResultRows(normalizeSavedRoute(state.result).rows).find(s => s.uid === key);
+  // Orario fisso con inizio e fine (giri di prima): è un appuntamento con la sua durata
+  return stop && stopWindowState(stop).durationLocked ? { ...stop, timeTo: "" } : stop;
+}
+const STOP_FIELDS = ["customer", "location", "addressId", "durationMinutes", "timeWindowMode", "timeFrom", "timeTo", "fixedFirst", "ignoreHours", "notes"];
+
+// Tutto ciò che è cambiato e non ancora ricalcolato, nella forma che vuole buildReplanPayload
+function pendingChanges() {
+  const g = state.giro, result = normalizeSavedRoute(state.result), changes = settingsChanges(result);
+  if (Object.keys(g.stops).length) changes.stopEdits = g.stops;
+  if (g.added.length) changes.addStops = g.added;
+  if (g.order) {
+    const items = orderItems(result), next = items[items.findIndex(r => r.type === "lunch") + 1];
+    // Ogni tappa porta con sé tutte le sue parti (mattina e pomeriggio)
+    changes.rows = items.flatMap(r => r.type === "lunch" ? [r] : result.rows.filter(x => x.type !== "lunch" && stopKeyOf(x) === stopKeyOf(r)));
+    changes.userOrder = changes.manualOrder = true;
+    changes.leadStopUid = g.added.find(s => s.fixedFirst)?.uid || stopKeyOf(items.find(r => !r.type) || {});
+    // Il pranzo non è una tappa: la sua posizione diventa "prima di questa fermata". Spostando solo le
+    // tappe resta invece dove lo mette l'orario.
+    if (g.lunchMoved) changes.lunchBeforeStopUid = next ? stopKeyOf(next) : "";
+  }
+  return changes;
+}
+
+function pendingWords() {
+  const c = pendingChanges(), any = (...keys) => keys.some(k => k in c), edited = Object.values(c.stopEdits || {});
+  return [
+    any("scheduledDate") && "data",
+    any("start", "startTime", "timingMode", "arrivalLeadMinutes", "firstArrivalTime") && "partenza",
+    any("end", "departureLatest") && "rientro",
+    any("lunchBreak", "lunchBreakMinutes", "lunchFixedTime") && "pranzo",
+    any("restBreaks") && "soste",
+    any("rows") && "ordine",
+    edited.length > 1 ? tappe(edited.length) : edited[0]?.customer,
+    c.addStops && `${tappe(c.addStops.length)} in più`
+  ].filter(Boolean);
+}
+
+// Messaggio a ricalcolo riuscito: per pranzo e soste dice che cosa è successo davvero.
+function replanMessage(changes) {
+  const keys = Object.keys(changes).filter(k => k !== "lunchBeforeStopUid"), only = keys.length === 1 ? keys[0] : "";
+  return next => {
+    const lunch = next.rows.find(r => r.type === "lunch");
+    if (only === "restBreaks") return !changes.restBreaks ? "Soste automatiche tolte"
+      : next.rows.some(r => r.type === "rest") ? "Soste automatiche rimesse" : "Soste automatiche accese: in questo giro non ne servono";
+    if (only === "lunchBreak" && !changes.lunchBreak) return "Pausa pranzo tolta";
+    if (next.lunchBreak && !lunch && keys.some(k => /^lunch/.test(k))) return "Pranzo non inserito: a quell'ora la giornata è già finita";
+    if (only === "lunchBreak" && lunch) return `Pranzo alle ${lunch.serviceStartTime}${lunch.placeAssigned ? `, ${lunch.customer}` : ""}`;
+    return "Giro ricalcolato";
+  };
+}
+const applyGiro = () => replanFromResult({}, { done: replanMessage(pendingChanges()) });
+
+// "Annulla" nella barra: cambiando l'ordine lascia stare le altre modifiche
+function cancelGiro() {
+  const g = state.giro;
+  if (g.mode === "order") Object.assign(g, { mode: "list", order: null, lunchMoved: false });
+  else state.giro = { ...newGiro(), mode: g.mode, open: g.open };
+  refreshGiro();
+}
+
+// Toglie una tappa o una pausa e ricalcola subito. Sparisce solo a ricalcolo riuscito, così senza rete il
+// giro resta intero; "Annulla" rimette il giro com'era.
+async function removeFromGiro(stays, extra, message) {
+  const before = buildReplanPayload(state.result), pending = state.giro;
+  const rows = normalizeSavedRoute(state.result).rows.filter(stays);
+  if (await replanFromResult({ rows, ...extra }, { spinner: "Tolgo dal giro…", done: "" })) {
+    showActionToast(message, "Annulla", async () => {
+      if (await runReplan(before, { done: "Giro di nuovo com'era" })) { state.giro = pending; refreshGiro(); }
+    });
+  }
+}
+
+// ── pannelli ──
+
+const optHtml = (id, icon, text, sub = "") => `<button type="button" data-do="${id}">${icon}<span class="ui-row-text"><b>${text}</b>${sub ? `<small>${sub}</small>` : ""}</span></button>`;
+
+function openGiroMenu() {
+  const result = normalizeSavedRoute(state.result), form = giroForm(), has = type => result.rows.some(r => r.type === type);
+  const flip = (id, key, type, icon, text, idle) =>
+    switchHtml(id, form[key], `<span class="ui-row-text"><b>${text}</b>${result[key] !== false && form[key] && !has(type) ? `<small>${idle}</small>` : ""}</span>`, icon);
+  const sheet = openSheet({ label: "Modifica giro", onClose: refreshGiro, html: `
+    ${sheetHeadHtml("Modifica giro", { action: `<button type="button" class="ui-btn ui-btn--main" id="giro-menu-apply">Ricalcola</button>` })}
+    <div class="ui-card ui-opts">
+      ${optHtml("add", I.plus(18), "Aggiungi una tappa")}
+      ${optHtml("order", I.order(18), "Cambia l'ordine")}
+      ${optHtml("when", I.clock(18), "Data, partenza e rientro")}
+      ${flip("giro-lunch", "lunchBreak", "lunch", I.fork(18), "Pausa pranzo", "In questo giro non serve")}
+      ${flip("giro-rests", "restBreaks", "rest", I.coffee(18), "Soste automatiche", "In questo giro non servono")}
+    </div>
+    <div class="ui-card ui-opts">
+      ${optHtml("notes", I.note(18), "Note del giro")}
+      ${optHtml("rename", I.edit(18), "Rinomina", escapeHtml(result.name || ""))}
+      ${optHtml("copy", I.copy(18), "Duplica")}
+      ${optHtml("print", I.print(18), "Stampa o PDF")}
+      ${optHtml("costs", I.euro(18), "Costi del giro")}
+      ${optHtml("log", I.list(18), "Copia il log")}
+    </div>` });
+  const paint = () => { sheet.querySelector("#giro-menu-apply").hidden = !pendingWords().length; };
+  const run = {
+    add: openAddStopSheet, order: showGiroOrder, when: openSettingsSheet, notes: openNotesSheet, costs: openCostsSheet,
+    rename: () => { closeSheet(); renameGiro(); },
+    copy: () => { closeSheet(); duplicateGiro(); },
+    print: () => { closeSheet(); printRoute(); },
+    log: () => { closeSheet(); copyRouteLog(); }
+  };
+  sheet.addEventListener("click", e => {
+    const task = e.target.closest("[data-do]")?.dataset.do, sw = e.target.closest(".ui-switch");
+    if (task) run[task]();
+    else if (sw) {
+      const key = sw.id === "giro-lunch" ? "lunchBreak" : "restBreaks";
+      form[key] = !form[key];
+      sw.setAttribute("aria-checked", form[key]);
+      paint();
+    } else if (e.target.closest("#giro-menu-apply")) { closeSheet(); applyGiro(); }
+  });
+  paint();
+}
+
+function showGiroOrder() {
+  state.giro.mode = "order";
+  closeSheet();
+  refreshGiro();
+  setScroll(0);
+}
+
+// "Data, partenza e rientro": gli stessi comandi di "Nuovo giro", su una copia
+function openSettingsSheet() {
+  const r = giroForm();
+  const sheet = openSheet({ label: "Data, partenza e rientro", onClose: refreshGiro, html: `
+    ${sheetHeadHtml("Data, partenza e rientro")}
+    ${dayPickerHtml(r.scheduledDate)}
+    <div class="ui-card ui-options"></div>
+    <button type="button" class="ui-btn ui-btn--main" id="giro-settings-apply">Ricalcola il giro</button>` });
+  const box = sheet.querySelector(".ui-options"), draw = () => { box.innerHTML = routeOptionsHtml(r, { oneDay: true }); };
+  bindSteppers(sheet, key => optionValue(r, key), (key, value) => { r[key] = value; });
+  bindDays(sheet, () => r.scheduledDate, date => { r.scheduledDate = date; });
+  sheet.addEventListener("click", e => {
+    if (optionClick(e, r, draw, key => openEndpointSheet(r, key, { back: openSettingsSheet }))) return;
+    if (e.target.closest("#giro-settings-apply")) { closeSheet(); applyGiro(); }
+  });
+  draw();
+}
+
+function openAddStopSheet() {
+  const finder = createFinder(() => draw());
+  const sheet = openSheet({ label: "Aggiungi una tappa", tall: true, onClose: refreshGiro, html: `
+    <div class="ui-sheet-top">${sheetHeadHtml("Aggiungi una tappa")}${searchBoxHtml("giro-add-search", "Cerca cliente o indirizzo")}</div>
+    <div class="ui-found" id="giro-add-results"></div>` });
+  const results = sheet.querySelector("#giro-add-results"), here = [...normalizeSavedRoute(state.result).rows.filter(r => !r.type), ...state.giro.added];
+  const draw = () => { results.innerHTML = stopResultsHtml(finder, here); };
+  bindSearchBox(sheet, sheet.querySelector("#giro-add-search"), results, text => { finder.type(text); draw(); });
+  results.addEventListener("click", e => {
+    const found = e.target.closest("[data-find-address], [data-find-place]");
+    if (found) addFoundStop(found, here, stop => { closeSheet(); addGiroStop(stop); });
+    else if (e.target.closest("[data-find-more]")) { finder.shown += MAX_SUGGESTIONS; draw(); }
+    else if (e.target.closest("#rp-manual-stop-toggle")) openManualSheet(finder.text.trim(), addGiroStop);
+  });
+  draw();
+  finder.open();
+}
+function addGiroStop(stop) {
+  Object.assign(state.giro, { mode: "list" }).added.push(stop);
+  refreshGiro();
+  setScroll(0);
+  showActionToast(`Tappa aggiunta: ${stop.customer}`, "Annulla", () => dropAddedStop(stop.uid));
+}
+function dropAddedStop(uid) {
+  state.giro.added = state.giro.added.filter(s => s.uid !== uid);
+  refreshGiro();
+}
+
+// Scheda di una tappa del giro, o di una appena aggiunta: "Ricalcola il giro" applica, la X la lascia da applicare.
+function openGiroStop(key) {
+  const g = state.giro, fresh = g.added.find(s => s.uid === key), stop = fresh || g.stops[key] || giroStopCopy(key);
+  if (!stop) return;
+  openStopSheet(stop, {
+    date: (g.form || state.result).scheduledDate,
+    onlyFirst: () => {
+      for (const s of [...Object.values(g.stops), ...g.added]) if (s !== stop) s.fixedFirst = false;
+    },
+    remove: () => fresh ? dropAddedStop(key) : removeFromGiro(r => r.type === "lunch" || stopKeyOf(r) !== key, {}, `${stop.customer} tolta dal giro`),
+    closed: () => {
+      if (!fresh) {
+        const was = giroStopCopy(key);
+        if (STOP_FIELDS.every(f => (stop[f] ?? "") === (was[f] ?? ""))) delete g.stops[key]; else g.stops[key] = stop;
+      }
+      refreshGiro();
+    },
+    apply: applyGiro, applyLabel: "Ricalcola il giro"
+  });
+}
+
+// Pranzo o sosta: dove, quando, in che punto del giro
+function openPauseSheet(i) {
+  const result = normalizeSavedRoute(state.result), row = result.rows[i];
+  if (!row?.type) return;
+  const lunch = row.type === "lunch", filled = row.placeAssigned && row.customer, auto = !lunch && !row.userPicked, form = giroForm();
+  const sheet = openSheet({ label: lunch ? "Pranzo" : "Sosta", onClose: refreshGiro, html: `
+    <div class="ui-sheet-head">
+      <div><h2>${lunch ? "Pranzo" : "Sosta"}${filled ? `, ${escapeHtml(row.customer)}` : ""}</h2><p>${escapeHtml(row.serviceStartTime)}–${escapeHtml(row.serviceEndTime)}${filled && row.address ? ` · ${escapeHtml(row.address)}` : ""}</p></div>
+      <button type="button" class="ui-ico" data-sheet-close aria-label="Chiudi">${I.close(18)}</button>
+    </div>
+    <div class="ui-card ui-opts">
+      ${filled ? `<a href="${stopNavUrl(row, state.navigatorPref)}" target="_blank" rel="noopener">${I.navigate(18)}<span class="ui-row-text"><b>Naviga</b></span></a>` : ""}
+      ${state.googleMapsKey ? optHtml("place", I.map(18), filled ? "Cambia posto sulla mappa" : "Scegli dove sulla mappa") : ""}
+      ${auto ? "" : optHtml("order", I.order(18), `Sposta${lunch ? "lo" : "la"} nell'ordine`)}
+    </div>
+    ${lunch ? `<div class="ui-group" id="pause-lunch"></div>` : ""}
+    ${auto ? `<p class="ui-hint">Le soste le mette l'app. Togliendone una si spengono in tutto il giro: si riaccendono da “Modifica giro”.</p>` : ""}
+    <div class="ui-pair">
+      <button type="button" class="ui-btn ui-btn--del" id="pause-remove">${I.trash(17)} ${auto ? "Togli le soste" : "Togli"}</button>
+      ${lunch ? `<button type="button" class="ui-btn ui-btn--main" id="pause-apply">Ricalcola il giro</button>` : `<button type="button" class="ui-btn ui-btn--main" data-sheet-close>Fatto</button>`}
+    </div>` });
+  const box = sheet.querySelector("#pause-lunch"), draw = () => { if (box) box.innerHTML = lunchOptionsHtml(form); };
+  bindSteppers(sheet, key => form[key], (key, value) => { form[key] = value; });
+  sheet.addEventListener("click", e => {
+    const task = e.target.closest("[data-do]")?.dataset.do;
+    if (task === "place") { closeSheet(); openBreakPicker(i); }
+    else if (task === "order") showGiroOrder();
+    else if (e.target.closest("#pause-apply")) { closeSheet(); applyGiro(); }
+    else if (e.target.closest("#pause-remove")) {
+      closeSheet();
+      if (lunch) removeFromGiro(r => r.type !== "lunch", { lunchBreak: false, lunchBeforeStopUid: "" }, "Pausa pranzo tolta");
+      // Una sosta automatica tornerebbe al ricalcolo: si spengono per questo giro (quelle scelte a mano restano).
+      else if (auto) removeFromGiro(() => true, { restBreaks: false }, "Soste automatiche tolte da questo giro");
+      else removeFromGiro(r => r.type !== "rest" || stopKeyOf(r) !== stopKeyOf(row), {}, "Sosta tolta");
+    } else optionClick(e, form, draw);
+  });
+  draw();
+}
+
+function openNotesSheet() {
+  const route = state.result;
+  const sheet = openSheet({ label: "Note del giro", html: `
+    ${sheetHeadHtml("Note del giro")}
+    <label class="ui-field"><textarea rows="6" id="giro-notes-text" aria-label="Note del giro" placeholder="Es. ritirare le chiavi in ufficio">${escapeHtml(route.notesDraft ?? route.notes ?? "")}</textarea></label>
+    <button type="button" class="ui-btn ui-btn--main" data-sheet-close>Fatto</button>`,
+    onClose: () => {
+      refreshGiro();
+      saveRouteNotes().then(saved => { if (saved) showToast("Note salvate"); }).catch(err => showToast(err.message));
+    } });
+  sheet.addEventListener("input", e => { route.notesDraft = e.target.value; });
+}
+
+// Costi con le tariffe delle impostazioni, modificabili solo per questo giro
+function openCostsSheet() {
+  const { summary } = normalizeSavedRoute(state.result);
+  const rates = () => state.resultCostRates ||= defaultCostRates();
+  const sheet = openSheet({ label: "Costi del giro", onClose: refreshGiro, html: `${sheetHeadHtml("Costi del giro")}<dl class="ui-card giro-costs"></dl><div class="ui-group" id="giro-rates"></div>
+    <div class="ui-card ui-switches">${switchHtml("giro-show-costs", state.showCosts, "Mostra il costo nel giro e nella stampa")}</div>` });
+  const money = (attr, label, value) => `<label class="ui-field">${label}<input type="number" inputmode="decimal" min="0" step="any" ${attr} value="${escapeHtml(value)}" /></label>`;
+  const total = () => {
+    const c = calcResultCosts(summary), men = c.nOps > 1 ? `${c.nOps} operatori × ` : "";
+    sheet.querySelector(".giro-costs").innerHTML = [
+      [`Strada <small>${kmText(summary.totalKm)}</small>`, c.costKm], [`Guida <small>${men}${durationShort(summary.totalDriveMinutes)}</small>`, c.costDrive],
+      [`Lavoro <small>${men}${durationShort(summary.totalWorkMinutes)}</small>`, c.costWork], ["Totale", c.totalCost]
+    ].map(([name, value]) => `<div><dt>${name}</dt><dd>${euro(value)}</dd></div>`).join("");
+  };
+  const draw = () => {
+    const r = rates(), ops = r.operators;
+    sheet.querySelector("#giro-rates").innerHTML = `
+      <div class="ui-pair">${money('data-rate="kmRate"', "€ al chilometro", r.kmRate)}${money('data-rate="driveHourRate"', "€ l'ora di guida", r.driveHourRate)}</div>
+      ${ops.map((op, i) => `<div class="giro-operator">${money(`data-operator="${i}"`, ops.length > 1 ? `Operatore ${i + 1}, € l'ora di lavoro` : "€ l'ora di lavoro", op.workHourRate)}
+        ${ops.length > 1 ? `<button type="button" class="ui-ico" data-drop-operator="${i}" aria-label="Togli l'operatore ${i + 1}">${I.trash(17)}</button>` : ""}</div>`).join("")}
+      ${ops.length < 8 ? `<button type="button" class="ui-link ui-link--left" id="giro-add-operator">${I.plus(15)} Aggiungi un operatore</button>` : ""}`;
+    total();
+  };
+  sheet.addEventListener("input", e => {
+    const { rate, operator } = e.target.dataset, value = Number(e.target.value);
+    if (e.target.value === "" || !(value >= 0)) return; // campo vuoto mentre si scrive: resta la tariffa di prima
+    if (rate) rates()[rate] = value;
+    else if (operator) rates().operators[operator].workHourRate = value;
+    total();
+  });
+  sheet.addEventListener("click", e => {
+    const drop = e.target.closest("[data-drop-operator]"), ops = rates().operators;
+    if (drop) { ops.splice(Number(drop.dataset.dropOperator), 1); draw(); }
+    else if (e.target.closest("#giro-add-operator")) { ops.push({ ...ops.at(-1) }); draw(); }
+    else if (e.target.closest("#giro-show-costs")) {
+      state.showCosts = !state.showCosts;
+      e.target.closest("#giro-show-costs").setAttribute("aria-checked", state.showCosts);
+    }
+  });
+  draw();
+}
+
+async function renameGiro() {
+  const route = state.result, name = window.prompt("Nuovo nome giro:", route.name || "")?.trim();
+  if (!name || name === route.name) return;
+  try {
+    await api(`/api/routes/${route.id}`, { method: "PUT", body: JSON.stringify({ name }) });
+    route.name = name;
+    refreshSavedRoutesInBackground();
+    refreshGiro();
+    showToast("Nome cambiato");
+  } catch (err) { showToast(err.message); }
+}
+
+// Copia un giro salvato e risponde con la copia
+async function duplicateRoute(id) {
+  const raw = await api(`/api/routes/${id}`);
+  const { id: _id, ...rest } = _routeRecordToFlat(raw);
+  const copy = await api("/api/routes", { method: "POST", body: JSON.stringify({ ...rest, name: `${raw.name || "Giro"} (copia)` }) });
+  await refreshSavedRoutes();
+  return copy;
+}
+async function duplicateGiro() {
+  try {
+    const copy = await duplicateRoute(state.result.id);
+    showActionToast("Giro duplicato", "Apri la copia", () => openSavedRoute(copy.id));
+  } catch (err) { showToast(err.message); }
+}
+
+function copyRouteLog() {
+  const log = state.result?.debugLog;
+  if (!log?.length) { showToast("Ricalcola il giro per generare il log"); return; }
+  navigator.clipboard.writeText(log.join("\n")).then(() => showToast("Log copiato negli appunti")).catch(() => showToast("Errore copia log"));
+}
+
+function sendWhatsApp(key) {
+  const result = asShown(normalizeSavedRoute(state.result)), row = result.rows.find(r => !r.type && stopKeyOf(r) === key);
+  const number = formatPhoneForWhatsApp(preferredPhone(row)?.number || ""), msg = buildWhatsAppMessage(result, row);
+  if (number) window.open(`https://wa.me/${number}${msg ? `?text=${encodeURIComponent(msg)}` : ""}`, "_blank", "noopener");
+}
+
+// ── la schermata ──
+
+// Apre o chiude la scheda di una tappa, una alla volta. Se sopra se n'è chiusa un'altra, la riga toccata
+// resta sotto il dito.
+function toggleGiroStop(btn) {
+  const g = state.giro, key = btn.dataset.openStop, top = btn.getBoundingClientRect().top;
+  g.open = g.open === key ? null : key;
+  document.querySelectorAll("#giro-view [data-open-stop]").forEach(b => {
+    b.setAttribute("aria-expanded", b.dataset.openStop === g.open);
+    document.getElementById(b.getAttribute("aria-controls")).hidden = b.dataset.openStop !== g.open;
+  });
+  setScroll(getScroll() + btn.getBoundingClientRect().top - top);
+  if (g.open) btn.closest("article").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function onGiroClick(e) {
+  const hit = selector => e.target.closest(selector), view = hit("[data-giro-view]"), move = hit("[data-move]");
+  if (view) { state.giro.mode = view.dataset.giroView; refreshGiro(); }
+  else if (hit("[data-open-stop]")) toggleGiroStop(hit("[data-open-stop]"));
+  else if (hit("[data-pause]")) openPauseSheet(Number(hit("[data-pause]").dataset.pause));
+  else if (hit("[data-edit-stop]")) openGiroStop(hit("[data-edit-stop]").dataset.editStop);
+  else if (hit("[data-added]")) openGiroStop(hit("[data-added]").dataset.added);
+  else if (hit("[data-wa]")) sendWhatsApp(hit("[data-wa]").dataset.wa);
+  // Senza numero `wa.me/?text=` e `tel:` danno un errore su molti telefoni: meglio dire che cosa manca.
+  else if (hit("[data-no-phone]")) showToast("Nessun numero per questa tappa: aggiungilo al contatto in Archivio");
+  else if (move) moveInOrder(move.dataset.move, Number(move.dataset.step));
+  else if (hit("#giro-edit")) openGiroMenu();
+  else if (hit("#giro-notes")) openNotesSheet();
+  else if (hit("#giro-add-more")) openAddStopSheet();
+  // L'ordine e il posto del pranzo tornano a deciderli i calcoli
+  else if (hit("#giro-best")) replanFromResult({ rows: normalizeSavedRoute(state.result).rows, manualOrder: false, userOrder: false, leadStopUid: "", lunchBeforeStopUid: "" }, { done: "Ordine migliore trovato" });
+  else if (hit("#recalc-after-archive-change, #giro-refresh, #giro-apply")) applyGiro();
+  else if (hit("#giro-cancel")) cancelGiro();
+}
+
+// Ridisegna la parte che cambia: elenco, mappa o ordine, più la barra delle modifiche in sospeso
+function refreshGiro() {
+  const root = document.getElementById("giro"), g = state.giro;
+  if (!root) return;
+  const result = normalizeSavedRoute(state.result), ordering = g.mode === "order", words = pendingWords(), bar = root.querySelector("#giro-bar");
+  const view = root.querySelector("#giro-view"), active = view.contains(document.activeElement) ? document.activeElement : null;
+  const again = active && [...active.attributes].filter(a => a.name === "id" || a.name.startsWith("data-")).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
+  root.querySelector(".giro-top").hidden = ordering;
+  root.querySelectorAll("[data-giro-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.giroView === g.mode));
+  view.innerHTML = ordering ? giroOrderHtml(result) : g.mode === "map" ? giroMapHtml(result) : giroListHtml(asShown(result));
+  if (g.mode === "map") mountRouteMap(result);
+  if (again) view.querySelector(again)?.focus({ preventScroll: true }); // stesso pulsante, appena ridisegnato
+  bar.hidden = !ordering && !words.length;
+  document.body.classList.toggle("ui-has-bar", !bar.hidden);
+  bar.querySelector("p").textContent = words.length ? `Modifiche da applicare: ${words.join(", ")}` : "Sposta le tappe con le frecce";
+  bar.querySelector("#giro-apply").disabled = !words.length;
+}
+
+function renderResult() {
+  if (state.resultMultiDay) { renderResultMultiDay(); return; }
+  if (!state.result) {
+    app.innerHTML = `<section class="ui">
+      <p class="ui-empty">Nessun giro aperto: calcolane uno nuovo o aprine uno salvato.</p>
+      <div class="ui-pair"><button type="button" class="ui-btn" data-tab-jump="saved">Giri salvati</button><button type="button" class="ui-btn ui-btn--main" data-tab-jump="route">Nuovo giro</button></div>
+    </section>`;
+    return;
+  }
+  app.innerHTML = `
+    <section class="ui giro" id="giro">
+      <div class="giro-top">
+        ${segHtml("data-giro-view", "Come vedere il giro", [["list", "Elenco"], ["map", "Mappa"]], state.giro.mode)}
+        <button type="button" class="ui-btn" id="giro-edit">${I.edit(16)} Modifica giro</button>
+      </div>
+      <div class="ui-group" id="giro-view"></div>
+      <div class="ui-bar" id="giro-bar" hidden>
+        <p></p>
+        <div class="ui-pair"><button type="button" class="ui-btn" id="giro-cancel">Annulla</button><button type="button" class="ui-btn ui-btn--main" id="giro-apply">Ricalcola</button></div>
+      </div>
+    </section>`;
+  document.getElementById("giro").addEventListener("click", onGiroClick);
+  refreshGiro();
+}
+
 function renderResultMultiDay() {
   const res = state.resultMultiDay;
   if (!res || !Array.isArray(res.days)) {
@@ -4584,236 +5124,6 @@ function renderResultMultiDay() {
 
 // Scheda break (pausa pranzo / sosta) nella vista risultato. Le due varianti
 // differiscono solo per icona, classi ed etichette: un'unica funzione le genera.
-function renderBreakCard(result, row, kind) {
-  const idx = result.rows.indexOf(row);
-  const filled = row.placeAssigned && row.customer;
-  const cfg = kind === "lunch"
-    ? { cardClass: "lunch-card", iconClass: "lunch-icon", icon: I.fork(18), fallbackTitle: "Pausa pranzo", hint: "un ristorante vicino", editTitle: "Cambia ristorante" }
-    : { cardClass: "rest-card", iconClass: "coffee-icon", icon: I.coffee(18), fallbackTitle: "Sosta", hint: "un bar vicino", editTitle: "Cambia sosta" };
-  return `<article class="card result-card break-card ${cfg.cardClass}" data-break-pick="${kind}" data-break-idx="${idx}" data-break-filled="${filled ? "1" : ""}" role="button" tabindex="0">
-  <div class="break-row">
-    <span class="break-icon ${cfg.iconClass}">${cfg.icon}</span>
-    <div style="flex:1;min-width:0">
-      <p class="stop-title" style="margin:0">${filled ? escapeHtml(row.customer) : cfg.fallbackTitle}</p>
-      <div class="stop-meta">${escapeHtml(row.serviceStartTime)} – ${escapeHtml(row.serviceEndTime)} · ${minutesLabel(row.durationMinutes)}</div>
-      ${filled && row.address ? `<div class="stop-meta" style="font-size:0.8rem">${escapeHtml(row.address)}</div>` : ""}
-      <div class="stop-meta break-pick-hint">${filled ? "Tocca per navigare" : `Tocca per scegliere ${cfg.hint}`}</div>
-    </div>
-    ${filled ? `<div class="break-card-actions" style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;align-items:center">
-      <button class="btn icon-btn" data-break-edit="${idx}" title="${cfg.editTitle}">${I.edit(14)}</button>
-      <button class="btn icon-btn danger" data-break-delete="${idx}" title="Elimina sosta">${I.trash(14)}</button>
-    </div>` : `<span class="break-maps-hint">${I.search(14)}</span>`}
-  </div>
-</article>`;
-}
-
-function renderResult() {
-  if (state.resultMultiDay) { renderResultMultiDay(); return; }
-  if (!state.result) {
-    app.innerHTML = `<section class="panel"><h2>Percorso</h2><div class="empty">Nessun giro calcolato. Vai su "Percorso", aggiungi le tappe e premi Calcola il giro.</div></section>`;
-    return;
-  }
-  const result = normalizeSavedRoute(state.result);
-  const { rows, finalLeg, summary } = result;
-  const pref = state.navigatorPref;
-
-  app.innerHTML = `
-    <section>
-      <div class="section-head" style="margin-bottom:10px;">
-        <div>
-          <div class="row" style="align-items:center;gap:8px;">
-            <h2 style="margin:0;">${escapeHtml(result.name || "Percorso")}</h2>
-            ${result.id ? `<button class="btn icon-btn" data-rename-current-route="${result.id}" title="Rinomina">${I.edit(14)}</button>` : ""}
-          </div>
-          <div class="row" style="align-items:center;gap:8px;margin-top:4px;">
-            <input type="date" class="result-date-input" id="result-date-input" value="${escapeHtml(result.scheduledDate || "")}" title="Cambia data e ricalcola" />
-            <span class="stop-meta">${escapeHtml(summary.dayStart)} → ${escapeHtml(summary.dayEnd)} · ${summary.totalKm.toFixed(1)} km${state.showCosts ? " · " + euro(calcResultCosts(summary).totalCost) : ""}</span>
-          </div>
-        </div>
-        <div class="row" style="gap:8px;flex-wrap:wrap;">
-          <button class="btn" data-tab-jump="saved">${I.list(14)} Giri</button>
-          <button class="btn${result.rows?.some(r => r.type === "lunch") ? " primary" : ""}" id="toggle-lunch-break" title="${result.rows?.some(r => r.type === "lunch") ? "Rimuovi pausa pranzo" : "Aggiungi pausa pranzo"}">${I.fork(14)} ${result.rows?.some(r => r.type === "lunch") ? "Togli pranzo" : "Aggiungi pranzo"}</button>
-          <button class="btn${result.restBreaks !== false ? " primary" : ""}" id="toggle-rest-breaks" title="${result.restBreaks !== false ? "Disattiva le soste automatiche" : "Riattiva le soste automatiche"}">${I.coffee(14)} ${result.restBreaks !== false ? "Togli soste" : "Soste auto"}</button>
-          ${result.id ? `<button class="btn" id="share-route-btn" data-share-route="${result.id}" title="Condividi giro">${I.share(14)} Condividi</button>` : ""}
-          <button class="btn" id="print-route-btn" title="Stampa o salva come PDF">${I.print(14)} PDF</button>
-          <button class="btn" id="copy-debug-log-btn" title="Copia log soste negli appunti">${I.copy(14)} Log</button>
-        </div>
-      </div>
-
-      ${result.notes ? `<div class="result-notes">${escapeHtml(result.notes)}</div>` : ""}
-
-      ${(() => {
-        // I dati del contatto sono già aggiornati dall'archivio (hydrateRowFromArchive). Se però è
-        // cambiato il PUNTO, orari e chilometri calcolati non valgono più: meglio dirlo che mostrare
-        // numeri sbagliati in silenzio. Il ricalcolo resta una scelta dell'utente (costa chiamate API).
-        const moved = rows.filter(r => r.addressChangedInArchive).map(r => r.customer || r.location || "tappa");
-        if (!moved.length) return "";
-        const chi = [...new Set(moved)].join(", ");
-        return `<div class="result-notes" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <span>L'indirizzo di <b>${escapeHtml(chi)}</b> è cambiato in anagrafica: orari e chilometri qui sotto sono ancora quelli vecchi.</span>
-          <button class="btn" id="recalc-after-archive-change">${I.refresh(14)} Ricalcola il giro</button>
-        </div>`;
-      })()}
-
-      ${state.googleMapsKey ? `<div id="route-map" style="height:280px;border-radius:8px;border:1px solid var(--line);margin-bottom:14px;"></div>` : ""}
-
-      <div class="nav-panel">
-        ${navLinks(result, pref).map(l => `<a class="btn primary" href="${l.url}" target="_blank" rel="noopener">${I.navigate(14)} ${l.label}</a>`).join("")}
-      </div>
-
-      ${renderResultEditPanels(result)}
-
-      ${renderManualOrder(result)}
-
-      <div class="result-list">
-        ${(()=>{let rvStopIdx=-1;return rows.map(row => {
-          // Righe speciali break: pausa pranzo / sosta (neutra o riempita da archivio)
-          if (row.type === "lunch") return renderBreakCard(result, row, "lunch");
-          if (row.type === "rest") return renderBreakCard(result, row, "rest");
-
-          const addr = state.allAddresses.find(a => String(a.id) === String(row.addressId));
-          if (!row.stopPart || row.stopPart === "morning") rvStopIdx++;
-          const thisStopIdx = (!row.stopPart || row.stopPart === "morning") ? rvStopIdx : -1;
-          const isAfternoon = row.stopPart === "afternoon";
-          // Recapiti: `row` è già allineata all'archivio (hydrateRowFromArchive)
-          const prefPhone = preferredPhone(row);
-          const phone = row.phone || "", phone2 = row.phone2 || "", email = row.email || "";
-          const emailSubject = encodeURIComponent(`Appuntamento ${row.customer} - ${result.scheduledDate || ""} ore ${row.arrivalTime}`);
-          const emailBody = buildWhatsAppMessage(result, row);
-          const emailHref = email
-            ? `mailto:${escapeHtml(email)}?subject=${emailSubject}${emailBody ? "&body=" + encodeURIComponent(emailBody) : ""}`
-            : `mailto:?subject=${emailSubject}${emailBody ? "&body=" + encodeURIComponent(emailBody) : ""}`;
-          const partBadge = row.stopPart === "morning" ? `<span class="badge" style="background:color-mix(in srgb,#3b82f6 15%,var(--surface));color:#1d4ed8">mattina</span> ` : row.stopPart === "afternoon" ? `<span class="badge" style="background:color-mix(in srgb,#f97316 15%,var(--surface));color:#c2410c">pomeriggio</span> ` : "";
-          const stopTitle = `${row.stopNumber}. ${escapeHtml(row.customer)}${row.location ? ` — ${escapeHtml(row.location)}` : ""}`;
-          // Senza numero i pulsanti restano al loro posto ma spenti: toccandoli si spiega il perché.
-          const noNumber = prefPhone ? "" : ` data-no-phone style="opacity:0.35"`;
-          const phoneBtn = isAfternoon ? ""
-            : prefPhone ? `<a class="btn icon-btn" href="tel:${escapeHtml(prefPhone.number)}" title="${escapeHtml(prefPhone.number)}">${phoneIcon(prefPhone.type)}</a>`
-            : `<button type="button" class="btn icon-btn"${noNumber} title="Nessun numero">${I.phone(15)}</button>`;
-          const waBtn = isAfternoon ? ""
-            : `<button type="button" class="btn icon-btn rc-wa-btn" data-wa-stop="${escapeHtml(stopKeyOf(row))}" title="WhatsApp"${noNumber || ' style="color:#25d366"'}>${I.whatsapp(15)}</button>`;
-          const warnLevel = worstWarningLevel(row.warnings);
-          const cardClass = warnLevel === "error" ? " card-error" : warnLevel === "warn" ? " card-warn" : "";
-          const warnMsg = warnLevel ? (row.warnings.find(w => w.level === warnLevel || (warnLevel==="error" && /(chiusa|dopo|oltre)/.test(w.msg||w)))?.msg || "") : "";
-          const expandId = `${row.stopNumber}${row.stopPart ? "-" + row.stopPart : ""}`;
-          const arrivalDisplay = isAfternoon ? row.serviceStartTime : row.arrivalTime;
-          const driveMeta = !isAfternoon
-            ? `<div class="rc-drive-row">${I.car(12)} ${minutesLabel(row.driveMinutes)} · ${row.km.toFixed(1)} km</div>`
-            : "";
-          return `
-          <article class="card rc${cardClass}">
-            <div class="rc-head" data-expand-stop="${expandId}">
-              <div class="rc-left">
-                <div class="rc-num-name">${partBadge}<span class="rc-name">${stopTitle}</span></div>
-                <div class="rc-addr">${escapeHtml(row.address)}</div>
-                ${driveMeta}
-                ${warnLevel ? `<span class="badge ${warnLevel === "error" ? "badge-error" : "badge-warn"} rc-warn">${escapeHtml(warnMsg)}</span>` : ""}
-              </div>
-              <div class="rc-arrival">
-                <div class="rc-arr-time">${escapeHtml(arrivalDisplay)}</div>
-                <div class="rc-arr-label">${isAfternoon ? "riprende" : "arrivo"}</div>
-                ${weatherCompact(result, row.stopNumber)}
-              </div>
-            </div>
-            <div class="rc-actions">
-              ${!isAfternoon ? `<a class="btn primary rc-nav-btn" href="${stopNavUrl(row, state.navigatorPref)}" target="_blank" rel="noopener">${I.navigate(14)} Naviga</a>` : ""}
-              ${phoneBtn}
-              ${!isAfternoon ? `<a class="btn icon-btn" href="${emailHref}" title="${escapeHtml(email) || "Email"}">${I.email(15)}</a>` : ""}
-              ${waBtn}
-              ${!isAfternoon ? `<button class="btn icon-btn rc-remove-stop-btn" data-remove-stop="${escapeHtml(stopKeyOf(row))}" title="Rimuovi tappa">${I.trash(14)}</button>` : ""}
-            </div>
-            <div class="rc-details" data-stop-details="${expandId}"${state.expandedStops.has(expandId) ? "" : " hidden"}>
-              <div class="rc-timing-strip">
-                ${!isAfternoon ? `<span>${I.car(13)} ${minutesLabel(row.driveMinutes)} · ${row.km.toFixed(1)} km</span>` : ""}
-                <span>${I.wrench(13)} ${minutesLabel(row.durationMinutes)}</span>
-                <span>${I.check(13)} ${escapeHtml(row.serviceEndTime)}</span>
-                ${!isAfternoon ? `<span class="rc-ts-muted">${I.arrowUp(13)} ${escapeHtml(row.departureTime)}</span>` : ""}
-              </div>
-              ${phone && !isAfternoon ? `<div class="rc-contact rc-contact--phone">${phoneIcon(row.phoneType)} <a href="tel:${escapeHtml(phone)}">${escapeHtml(phone)}</a>${row.phoneName ? ` <span class="phone-name-badge">${escapeHtml(row.phoneName)}</span>` : ""}${row.phonePreferred !== "phone2" && phone2 ? " ★" : ""}</div>` : ""}
-              ${phone2 && !isAfternoon ? `<div class="rc-contact rc-contact--phone">${phoneIcon(row.phone2Type)} <a href="tel:${escapeHtml(phone2)}">${escapeHtml(phone2)}</a>${row.phone2Name ? ` <span class="phone-name-badge">${escapeHtml(row.phone2Name)}</span>` : ""}${row.phonePreferred === "phone2" ? " ★" : ""}</div>` : ""}
-              ${email && !isAfternoon ? `<div class="rc-contact">${I.email(14)} <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></div>` : ""}
-              ${row.notes && !isAfternoon ? `<div class="rc-notes">${escapeHtml(row.notes)}</div>` : ""}
-              ${warnLevel ? warningBadges(row.warnings) : ""}
-              ${(!row.stopPart || row.stopPart === "morning") ? stopDetailExtra(result, row, addr, thisStopIdx) : ""}
-            </div>
-          </article>`;
-        }).join("");})()}
-
-        <article class="card rc">
-          <div class="rc-head" style="cursor:default">
-            <div class="rc-left">
-              <div class="rc-num-name"><span class="rc-name">↩ ${escapeHtml(result.end?.label || "Casa")}</span></div>
-              <div class="rc-addr">${escapeHtml(result.end?.address || result.end?.fullAddress || "")}</div>
-            </div>
-            <div class="rc-arrival">
-              <div class="rc-arr-time">${escapeHtml(finalLeg.arrivalTime)}</div>
-              <div class="rc-arr-label">arrivo</div>
-            </div>
-          </div>
-          <div class="rc-timing-strip" style="padding-top:0">
-            <span>${I.car(13)} ${minutesLabel(finalLeg.driveMinutes)} · ${finalLeg.km.toFixed(1)} km</span>
-            <span class="rc-ts-muted">${I.arrowUp(13)} ${escapeHtml(finalLeg.departureTime)}</span>
-          </div>
-        </article>
-      </div>
-
-      <div class="summary-grid">
-        <div class="metric"><div class="metric-label">Km totali</div><div class="metric-value">${summary.totalKm.toFixed(1)}</div></div>
-        <div class="metric"><div class="metric-label">Ore guida</div><div class="metric-value">${minutesLabel(summary.totalDriveMinutes)}</div></div>
-        <div class="metric"><div class="metric-label">Ore lavoro</div><div class="metric-value">${minutesLabel(summary.totalWorkMinutes)}</div></div>
-        <div class="metric"><div class="metric-label">Giornata</div><div class="metric-value">${escapeHtml(summary.dayStart)}–${escapeHtml(summary.dayEnd)}</div></div>
-      </div>
-      ${(() => {
-        const rates = state.resultCostRates || defaultCostRates();
-        const operators = Array.isArray(rates.operators) && rates.operators.length > 0
-          ? rates.operators
-          : [{ workHourRate: rates.workHourRate ?? state.settings.workHourRate ?? 22 }];
-        const costs = state.showCosts ? calcResultCosts(summary) : null;
-        return `<div class="rv-costs-section">
-          <label class="rv-costs-toggle-row">
-            <input type="checkbox" id="rv-costs-check" ${state.showCosts ? "checked" : ""} />
-            <span>Calcola costi</span>
-            ${costs ? `<span class="rv-costs-badge">${euro(costs.totalCost)}</span>` : ""}
-          </label>
-          ${state.showCosts ? `<div class="rv-costs-body">
-            <div class="rv-cost-section-title">Tariffe base</div>
-            <div class="rv-cost-rates">
-              <label class="rv-cost-rate-lbl">€/km<input type="number" data-rv-rate="kmRate" value="${rates.kmRate}" min="0" step="0.01" /></label>
-              <label class="rv-cost-rate-lbl">€/h guida × op.<input type="number" data-rv-rate="driveHourRate" value="${rates.driveHourRate}" min="0" step="1" /></label>
-            </div>
-            <div class="rv-cost-section-title" style="margin-top:12px;">
-              Operatori
-              <button type="button" id="rv-add-operator" class="btn icon-btn" style="padding:2px 8px;font-size:0.78rem;height:auto;" ${operators.length >= 8 ? "disabled" : ""}>${I.plus(11)} Aggiungi</button>
-            </div>
-            <div class="rv-cost-operators">
-              ${operators.map((op, i) => `
-                <div class="rv-cost-op-row">
-                  <span class="rv-cost-op-label">Op. ${i + 1}</span>
-                  <label class="rv-cost-rate-lbl" style="flex:1;">€/h lavoro
-                    <input type="number" data-rv-op-rate="1" data-rv-op-idx="${i}" value="${op.workHourRate ?? 22}" min="0" step="1" />
-                  </label>
-                  ${operators.length > 1 ? `<button type="button" class="btn icon-btn danger" data-remove-operator="${i}" style="padding:4px 6px;align-self:flex-end;">${I.trash(12)}</button>` : ""}
-                </div>`).join("")}
-            </div>
-            <div class="summary-grid" style="margin-top:12px;">
-              <div class="metric"><div class="metric-label">Costo km</div><div class="metric-value">${euro(costs.costKm)}</div></div>
-              <div class="metric"><div class="metric-label">Costo guida<br><span style="font-size:0.68rem;font-weight:500;opacity:0.7;">${costs.nOps} op. × ${minutesLabel(summary.totalDriveMinutes)}</span></div><div class="metric-value">${euro(costs.costDrive)}</div></div>
-              <div class="metric"><div class="metric-label">Costo lavoro<br><span style="font-size:0.68rem;font-weight:500;opacity:0.7;">${costs.nOps} op. × ${minutesLabel(summary.totalWorkMinutes)}</span></div><div class="metric-value">${euro(costs.costWork)}</div></div>
-              <div class="metric metric-total"><div class="metric-label">Totale</div><div class="metric-value">${euro(costs.totalCost)}</div></div>
-            </div>
-          </div>` : ""}
-        </div>`;
-      })()}
-      ${(summary.warnings || []).map(w => {
-        const msg = w.msg || w;
-        const level = w.level || (/(chiusa|dopo|oltre)/.test(msg) ? "error" : "warn");
-        return `<span class="badge ${level === "error" ? "badge-error" : "badge-warn"}" style="margin-top:8px;display:inline-flex;">${escapeHtml(msg)}</span>`;
-      }).join(" ")}
-    </section>`;
-
-  if (state.googleMapsKey) mountRouteMap(result);
-}
-
 // ── cost calculation (client-side, uses per-route rates) ─────────────────────
 
 function defaultCostRates() {
@@ -4946,7 +5256,7 @@ function _buildPrintDoc(withPhones, withCosts, result, routeName, date, costOver
 
 function printRoute() {
   if (!state.result) return;
-  const result = normalizeSavedRoute(state.result);
+  const result = asShown(normalizeSavedRoute(state.result));
   const routeName = result.name || "Percorso";
   const date = result.scheduledDate
     ? new Date(result.scheduledDate).toLocaleDateString("it-IT", { weekday: "long", year: "numeric", month: "long", day: "numeric" })
@@ -5037,7 +5347,7 @@ function printRoute() {
       <div class="check-wrap"><input type="checkbox" id="opt-costs" ${costsAvailable ? "" : "disabled"}></div>
       <div class="opt-text">
         <span class="opt-label">Riepilogo costi</span>
-        <span class="opt-desc">${costsAvailable ? "Costo km, guida, lavoro e totale giornata" : "Attiva \\\"Calcola costi\\\" nel giro per includere i costi"}</span>
+        <span class="opt-desc">${costsAvailable ? "Costo km, guida, lavoro e totale giornata" : "Per includerli accendi “Mostra il costo” in Modifica giro, Costi del giro"}</span>
       </div>
     </label>
   </div>
@@ -5158,20 +5468,19 @@ function fitSuggestions() {
     el.style.maxHeight = Math.max(150, Math.min(spazio, 420)) + "px";
   });
 }
-const scheduleFitSuggestions = () => setTimeout(fitSuggestions, 0);
-window.addEventListener("resize", scheduleFitSuggestions);
+window.addEventListener("resize", () => setTimeout(fitSuggestions, 0));
 
 function render() {
   // Online-first: senza sessione non esiste modalità operativa — si mostra il login.
   if (!state.user) { renderAuthScreen(false); return; }
   document.body.classList.remove("auth-only");
   document.body.dataset.tab = state.activeTab;
+  document.body.classList.toggle("ui-has-bar", state.activeTab === "route"); // il giro calcolato la accende da sé
   if (state.activeTab === "route") renderRoute();
   else if (state.activeTab === "saved") renderSaved();
   else if (state.activeTab === "archive") renderArchive();
   else if (state.activeTab === "result") renderResult();
   else if (state.activeTab === "google-contacts") renderGoogleContactsTab();
-  scheduleFitSuggestions();
 }
 
 // ── tappe nuove ───────────────────────────────────────────────────────────────
@@ -5303,16 +5612,6 @@ async function handleShareImport(token) {
 
 // ── replan from result view ───────────────────────────────────────────────────
 
-function _readResultEditForm() {
-  const f = document.querySelector("#rv-settings-form");
-  if (!f) return null;
-  const v = Object.fromEntries(new FormData(f).entries());
-  for (const key of ["startTime", "departureLatest", "firstArrivalTime", "lunchFixedTime"]) {
-    if (v[key]) v[key] = snapTime5(v[key]);
-  }
-  return v;
-}
-
 // Ricostruisce le tappe del giro a partire dalle righe di risultato, riunendo i
 // tronconi delle tappe spezzate (mattina/pomeriggio) in un'unica tappa con la durata
 // TOTALE. La deduplica è per stopUid (non per addressId), così più tappe temporanee
@@ -5382,53 +5681,6 @@ function rebuildStopsFromResultRows(rows) {
   return out;
 }
 
-// Scrive un punto (scelto, dalla mappa o digitato) nei campi di partenza o arrivo del pannello.
-function setResultEndpoint(key, point, text = point.label || point.address) {
-  const set = (id, value) => { const el = document.getElementById(id); if (el) el.value = value ?? ""; };
-  set(`rv-${key}-search`, text);
-  set(`rv-${key}-addr-h`, point.address);
-  set(`rv-${key}-label-h`, point.label);
-  set(`rv-${key}-lat-h`, point.lat);
-  set(`rv-${key}-lng-h`, point.lng);
-  // Con "= partenza" l'arrivo segue la partenza anche se poi si toglie la spunta.
-  if (key === "start" && document.getElementById("rv-end-same")?.checked) setResultEndpoint("end", point, text);
-  state.resultDraft = _readResultEditForm();
-}
-
-// Partenza/arrivo dal pannello: se l'indirizzo non è cambiato si tiene il punto già noto (con le
-// sue coordinate), altrimenti è un punto NUOVO e non eredita niente, nemmeno il nome "Casa".
-function endpointFromDraft(v, key, current) {
-  const address = (v[`${key}Address`] || "").trim();
-  const label = (v[`${key}Label`] || "").trim();
-  if (!address || address === (current?.address || current?.fullAddress || "")) return current;
-  const lat = Number(v[`${key}Lat`]) || null, lng = Number(v[`${key}Lng`]) || null;
-  return { label: label || address, address, ...(lat && lng ? { lat, lng } : {}) };
-}
-
-// Modifiche scritte nel pannello impostazioni e non ancora applicate: valgono per QUALUNQUE
-// ricalcolo del giro aperto, non solo per il pulsante del pannello.
-function resultDraftChanges(result) {
-  if (!state.resultDraft) return {};
-  const v = state.resultDraft = _readResultEditForm() || state.resultDraft;
-  const start = endpointFromDraft(v, "start", result.start);
-  const lunchFixedTime = v.lunchFixedTime || ""; // campo disattivato = nessun orario fisso
-  return {
-    scheduledDate: v.scheduledDate || undefined,
-    startTime: v.startTime || undefined,
-    departureLatest: v.departureLatest ?? "", // vuoto = nessun rientro massimo
-    timingMode: v.timingMode || undefined,
-    arrivalLeadMinutes: v.arrivalLeadMinutes === undefined ? undefined : Number(v.arrivalLeadMinutes || 0),
-    firstArrivalTime: v.firstArrivalTime || undefined,
-    start,
-    end: v.endSameAsStart === "on" ? { sameAsStart: true } : endpointFromDraft(v, "end", result.end),
-    lunchBreak: v.lunchBreak === "on",
-    lunchBreakMinutes: Number(v.lunchBreakMinutes) || undefined,
-    lunchFixedTime,
-    // Un nuovo orario fisso è l'ultima scelta esplicita: vince sulla posizione data col riordino.
-    lunchBeforeStopUid: lunchFixedTime && lunchFixedTime !== (result.lunchFixedTime || "") ? "" : undefined
-  };
-}
-
 // UN SOLO punto costruisce la richiesta di ricalcolo di un giro esistente. Prima ogni comando
 // (Ricalcola, riordino, pranzo, soste, cambio data, riprogramma) montava la sua a mano e ognuno
 // ne dimenticava un pezzo: rientro massimo, arrivo a orario fisso, soste tolte, posizione del
@@ -5440,7 +5692,10 @@ function buildReplanPayload(route, changes = {}) {
   const pick = (key, fallback) => (changes[key] !== undefined ? changes[key] : fallback);
   const timingMode = pick("timingMode", result.timingMode || "first_open_minus");
   const scheduledDate = pick("scheduledDate", result.scheduledDate || "");
-  const added = changes.addStops || [];
+  const added = changes.addStops || [], edits = changes.stopEdits || {}; // tappe nuove e tappe modificate (chiave → tappa)
+  const stops = [...rebuildStopsFromResultRows(rows).map(s => edits[s.uid] || s), ...added];
+  // "Falla per prima" vale per una tappa sola: quella scelta adesso, o la prima dell'ordine fatto a mano
+  const lead = changes.leadStopUid || [...added, ...Object.values(edits)].find(s => s.fixedFirst)?.uid;
   const lunchRow = rows.find(r => r.type === "lunch");
   // Pranzo eliminato → resta eliminato; previsto ma non inserito (giornata corta) → potrà entrare
   // quando il giro si allunga.
@@ -5464,7 +5719,7 @@ function buildReplanPayload(route, changes = {}) {
     firstArrivalTime: timingMode === "arrive_at"
       ? pick("firstArrivalTime", result.firstArrivalTime || result.firstArrivalRequired || "08:30") : "",
     departureLatest: pick("departureLatest", result.maxReturnTime || ""),
-    stops: [...rebuildStopsFromResultRows(rows), ...added],
+    stops: lead ? stops.map(s => ({ ...s, fixedFirst: s.fixedFirst && s.uid === lead })) : stops,
     insertStopUids: added.map(s => s.uid), // le tappe nuove entrano nel punto migliore, non in fondo
     rates: state.settings,
     // L'ordine resta quello del giro. Cambiando giorno cambiano gli orari di apertura: si
@@ -5482,7 +5737,7 @@ function buildReplanPayload(route, changes = {}) {
 
 // UN SOLO punto esegue il ricalcolo. Finché il server non risponde non cambia NULLA: se la rete
 // manca o un indirizzo non si trova, il giro a schermo e le modifiche in attesa restano com'erano.
-async function runReplan(payload, { spinner = "Ricalcolo percorso…", done = "Percorso ricalcolato" } = {}) {
+async function runReplan(payload, { spinner = "Ricalcolo il giro…", done = "Giro ricalcolato" } = {}) {
   if (state.planning) return null;
   if (!payload.stops.length) { showToast("Il giro resterebbe senza tappe: per cancellarlo usa Elimina in Giri salvati", 4500); return null; }
   state.planning = true;
@@ -5491,8 +5746,9 @@ async function runReplan(payload, { spinner = "Ricalcolo percorso…", done = "P
     const sameRoute = String(state.result?.id) === String(payload.id);
     if (sameRoute) await saveRouteNotes(); // note scritte e non ancora salvate
     const next = await api("/api/plan", { method: "POST", body: JSON.stringify(payload) });
-    showRouteResult(next, { keepCosts: sameRoute });
-    showToast(typeof done === "function" ? done(next) : done);
+    showRouteResult(next, { sameRoute });
+    const message = typeof done === "function" ? done(next) : done;
+    if (message) showToast(message);
     refreshSavedRoutesInBackground();
     return next;
   } catch (e) {
@@ -5505,49 +5761,35 @@ async function runReplan(payload, { spinner = "Ricalcolo percorso…", done = "P
 }
 
 // Mostra un giro (appena calcolato, aperto o importato): nessuna modifica in sospeso di un altro
-// giro deve restare appesa a questo.
-function showRouteResult(route, { keepCosts = false } = {}) {
+// giro deve restare appesa a questo. Dopo un ricalcolo (`sameRoute`) si resta dove si era.
+function showRouteResult(route, { sameRoute = false } = {}) {
+  const { mode, open } = state.giro;
   state.result = route;
   state.resultMultiDay = null; // la vista risultato dà precedenza al piano di più giorni
   state.mdEdit = null;
   state.mdDirty = false;
-  state.resultDraft = null;
-  state.resultPendingStops = [];
-  state.resultManual = {};
-  state.manualOrderRows = null;
-  state.manualLunchMoved = false;
-  state.expandedStops = new Set();
-  state.expandedPanels = new Set();
-  state.dirtyStops = new Set();
-  if (!keepCosts) { state.showCosts = false; state.resultCostRates = null; }
+  state.giro = newGiro();
+  if (sameRoute) Object.assign(state.giro, { mode: mode === "map" ? "map" : "list", open });
+  else { state.showCosts = false; state.resultCostRates = null; }
   setActiveTab("result");
 }
 
-// Ricalcola il giro aperto con le modifiche in sospeso (pannello impostazioni, schede tappa, tappe
-// aggiunte) più quelle passate dal comando toccato.
+// Ricalcola il giro aperto con le modifiche in sospeso (impostazioni, tappe, ordine) più quelle passate
+// dal comando toccato, che vincono.
 async function replanFromResult(extra = {}, opts = {}) {
   if (!state.result) return null;
-  const changes = {
-    ...resultDraftChanges(normalizeSavedRoute(state.result)),
-    addStops: state.resultPendingStops,
-    ...extra
-  };
-  return runReplan(buildReplanPayload(state.result, changes), opts);
+  return runReplan(buildReplanPayload(state.result, { ...pendingChanges(), ...extra }), opts);
 }
 
-// Note del giro: si salvano da sole uscendo dal campo e prima di ogni ricalcolo. Prima un
-// "Ricalcola" premuto senza "Salva note" le cancellava.
+// Note del giro: si salvano da sole chiudendo il pannello e prima di ogni ricalcolo. Risponde true se
+// c'era qualcosa da salvare.
 async function saveRouteNotes() {
   if (state._notesSaving) await state._notesSaving; // un salvataggio alla volta, in ordine
   const route = state.result;
   const notes = route?.notesDraft;
-  if (notes === undefined || !route.id || notes === (route.notes || "")) return true;
+  if (notes === undefined || !route.id || notes === (route.notes || "")) return false;
   state._notesSaving = api(`/api/routes/${route.id}`, { method: "PATCH", body: JSON.stringify({ notes }) })
-    .then(() => {
-      route.notes = notes;
-      const saved = document.getElementById("rv-notes-saved");
-      if (saved) { saved.style.display = "inline"; setTimeout(() => { saved.style.display = "none"; }, 2000); }
-    })
+    .then(() => { route.notes = notes; })
     .finally(() => { state._notesSaving = null; });
   await state._notesSaving;
   return true;
@@ -5589,155 +5831,6 @@ async function rescheduleSavedRoute(id, scheduledDate) {
     showToast(err.message);
     return null;
   }
-}
-
-function renderResultEditPanels(result) {
-  const s = result.summary || {};
-  const m = state.resultManual;
-  // Valori scritti nel pannello e non ancora ricalcolati: vincono su quelli del giro, così un
-  // ridisegno (aggiunta di una tappa, costi…) non li cancella.
-  const d = state.resultDraft;
-  const timingMode = d?.timingMode || result.timingMode || "first_open_minus";
-  const startAddr = d?.startAddress ?? (result.start?.address || "");
-  const startLabel = d?.startLabel ?? (result.start?.label || "");
-  const endAddr = d?.endAddress ?? (result.end?.address || "");
-  const endLabel = d?.endLabel ?? (result.end?.label || "");
-  const endSame = d ? d.endSameAsStart === "on" : Boolean(startAddr && startAddr === endAddr);
-  const scheduledDate = d?.scheduledDate ?? (result.scheduledDate || "");
-  const startTime = d?.startTime || result.startTime || s.dayStart || "07:00";
-  const maxReturn = d?.departureLatest ?? result.maxReturnTime ?? state.settings.maxReturnTime ?? "";
-  const lunchOn = d ? d.lunchBreak === "on" : (result.lunchBreak ?? result.rows?.some(r => r.type === "lunch"));
-  const lunchBreakMinutes = d?.lunchBreakMinutes || result.lunchBreakMinutes || 45;
-  const lunchFixedTime = d ? (d.lunchFixedTime || "") : (result.lunchFixedTime || "");
-  const arrivalLeadMinutes = d?.arrivalLeadMinutes ?? result.arrivalLeadMinutes ?? 10;
-  const firstArrivalTime = d?.firstArrivalTime || result.firstArrivalTime || "08:30";
-
-  return `
-    <details class="rv-panel" id="rv-settings-panel"${state.expandedPanels.has("rv-settings-panel") ? " open" : ""}>
-      <summary class="rv-panel-summary">
-        ${I.edit(14)} Modifica impostazioni giro
-      </summary>
-      <form id="rv-settings-form" class="rv-settings-form" onsubmit="return false">
-        <div class="rv-fields">
-          <label class="rp-when-date"><span class="rp-label">Data</span><input name="scheduledDate" type="date" value="${escapeHtml(scheduledDate)}" /></label>
-          <label class="rp-when-time"><span class="rp-label">Partenza</span><input name="startTime" type="time" step="300" value="${escapeHtml(startTime)}" /></label>
-          <label class="rp-when-time"><span class="rp-label">Rientro max</span><input name="departureLatest" type="time" step="300" value="${escapeHtml(maxReturn)}" /></label>
-        </div>
-        <div class="rv-field-full">
-          <label class="rp-label" style="display:block;margin-bottom:4px;">Modalità arrivo</label>
-          <select name="timingMode" id="rv-timing-mode" style="width:100%;font-size:0.85rem;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);">
-            <option value="first_open_minus" ${timingMode === "first_open_minus" ? "selected" : ""}>Prima dell'apertura</option>
-            <option value="arrive_at" ${timingMode === "arrive_at" ? "selected" : ""}>Arrivo a orario fisso</option>
-            <option value="depart_at" ${timingMode === "depart_at" ? "selected" : ""}>Partenza a orario fisso</option>
-          </select>
-        </div>
-        <div id="rv-timing-extra">
-          ${timingMode === "first_open_minus" ? `<label class="rp-when-date" style="max-width:160px;"><span class="rp-label">Anticipo</span><input name="arrivalLeadMinutes" type="number" min="0" max="60" step="5" value="${arrivalLeadMinutes}" /></label>` : ""}
-          ${timingMode === "arrive_at" ? `<label class="rp-when-time" style="max-width:160px;"><span class="rp-label">Arrivo target</span><input name="firstArrivalTime" type="time" step="300" value="${escapeHtml(firstArrivalTime)}" /></label>` : ""}
-        </div>
-        <div class="rv-field-full">
-          <span class="rp-label" style="display:block;margin-bottom:4px;">Partenza da</span>
-          <div class="rv-addr-block">
-            <div class="rv-addr-row">
-              <input id="rv-start-search" type="text" value="${escapeHtml(startLabel || startAddr)}" placeholder="Cerca archivio o digita indirizzo…" autocomplete="off" />
-              <input type="hidden" name="startAddress" id="rv-start-addr-h" value="${escapeHtml(startAddr)}" />
-              <input type="hidden" name="startLabel" id="rv-start-label-h" value="${escapeHtml(startLabel)}" />
-              <input type="hidden" name="startLat" id="rv-start-lat-h" value="${escapeHtml(d?.startLat ?? "")}" />
-              <input type="hidden" name="startLng" id="rv-start-lng-h" value="${escapeHtml(d?.startLng ?? "")}" />
-              ${state.googleMapsKey ? `<button type="button" class="btn icon-btn rv-addr-map-btn" data-rv-addr="start" title="Scegli sulla mappa">${I.map(15)}</button>` : ""}
-            </div>
-            <div id="rv-start-sugg" class="stop-suggestions"></div>
-          </div>
-        </div>
-        <div class="rv-field-full" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span class="rp-label" style="flex:1;min-width:120px;">Arrivo a</span>
-          <label class="stop-opt-check"><input type="checkbox" name="endSameAsStart" id="rv-end-same" ${endSame ? "checked" : ""} /><span>= partenza</span></label>
-        </div>
-        <div class="rv-field-full" id="rv-end-addr-wrap" ${endSame ? 'style="display:none"' : ""}>
-          <div class="rv-addr-block">
-            <div class="rv-addr-row">
-              <input id="rv-end-search" type="text" value="${escapeHtml(endLabel || endAddr)}" placeholder="Cerca archivio o digita indirizzo…" autocomplete="off" />
-              <input type="hidden" name="endAddress" id="rv-end-addr-h" value="${escapeHtml(endAddr)}" />
-              <input type="hidden" name="endLabel" id="rv-end-label-h" value="${escapeHtml(endLabel)}" />
-              <input type="hidden" name="endLat" id="rv-end-lat-h" value="${escapeHtml(d?.endLat ?? "")}" />
-              <input type="hidden" name="endLng" id="rv-end-lng-h" value="${escapeHtml(d?.endLng ?? "")}" />
-              ${state.googleMapsKey ? `<button type="button" class="btn icon-btn rv-addr-map-btn" data-rv-addr="end" title="Scegli sulla mappa">${I.map(15)}</button>` : ""}
-            </div>
-            <div id="rv-end-sugg" class="stop-suggestions"></div>
-          </div>
-        </div>
-        <div class="rv-field-full" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding-top:4px;">
-          <label class="stop-opt-check">
-            <input type="hidden" name="lunchBreak" value="off" />
-            <input type="checkbox" name="lunchBreak" ${lunchOn ? "checked" : ""} />
-            <span>${I.fork(14)} Pausa pranzo</span>
-          </label>
-          <input name="lunchBreakMinutes" type="number" min="15" max="120" step="5" value="${lunchBreakMinutes}" style="width:64px;" /> <span class="stop-meta">min</span>
-          <span class="lunch-at">
-          <label class="stop-opt-check" style="gap:4px;margin-left:6px;" id="rv-lunch-fixed-label">
-            <input type="checkbox" id="rv-lunch-fixed-enabled" ${lunchFixedTime ? "checked" : ""} />
-            <span>alle</span>
-          </label>
-          <input name="lunchFixedTime" type="time" step="300" value="${escapeHtml(lunchFixedTime || "12:30")}" id="rv-lunch-fixed-time" style="width:108px;${lunchFixedTime ? "" : "display:none;"}" ${lunchFixedTime ? "" : "disabled"} />
-          </span>
-        </div>
-        <button type="button" class="btn primary" id="rv-replan-btn" style="width:100%;margin-top:10px;">${I.navigate(14)} Ricalcola</button>
-      </form>
-    </details>
-
-    <details class="rv-panel" id="rv-add-stop-panel"${state.expandedPanels.has("rv-add-stop-panel") ? " open" : ""}>
-      <summary class="rv-panel-summary">
-        ${I.plus(14)} Aggiungi tappa al giro
-      </summary>
-      <div class="rv-add-stop-body">
-        <div style="position:relative;">
-          <input id="rv-stop-search" placeholder="Cerca per cliente, sede, attività, indirizzo…" autocomplete="off" />
-          <input type="hidden" id="rv-selected-address-id" value="" />
-          <div id="rv-stop-suggestions" class="stop-suggestions"></div>
-        </div>
-        <div id="rv-add-saved-row" style="display:none;margin-top:6px;">
-          <div class="rv-selected-stop-preview" id="rv-selected-stop-preview"></div>
-          <button type="button" class="btn primary" id="rv-add-saved-stop" style="width:100%;margin-top:6px;">${I.plus(14)} Aggiungi tappa selezionata</button>
-        </div>
-        <div class="rp-add-stop-actions" style="margin-top:6px;">
-          <button type="button" class="btn ghost" id="rv-manual-stop-toggle">+ Manuale</button>
-        </div>
-        <div id="rv-manual-stop-panel" style="${m.open ? "" : "display:none;"}margin-top:8px;">
-          <div class="form-grid route-fields">
-            <label class="field">Cliente<input data-rv-manual="customer" id="rv-custom-customer" value="${escapeHtml(m.customer || "")}" /></label>
-            <label class="field">Sede<input data-rv-manual="location" id="rv-custom-location" value="${escapeHtml(m.location || "")}" /></label>
-            <label class="field full">Indirizzo<input data-rv-manual="address" id="rv-custom-address" value="${escapeHtml(m.address || "")}" /></label>
-            ${state.googleMapsKey ? `<div class="field full" style="padding-top:0"><button type="button" class="btn" id="rv-custom-map-btn">${I.map(14)} Scegli sulla mappa</button></div>` : ""}
-            <label class="field">Durata<input data-rv-manual="duration" id="rv-custom-duration" type="time" step="300" value="${escapeHtml(m.duration || minsToHHMM(state.settings.defaultStopDuration || 45))}" data-duration-hhmm /></label>
-          </div>
-          <div class="actions" style="margin-top:8px;">
-            <button type="button" class="btn ghost" id="rv-add-temp-stop">+ Usa senza salvare</button>
-            <button type="button" class="btn" id="rv-add-custom-stop">+ Salva e aggiungi</button>
-          </div>
-        </div>
-        ${(state.resultPendingStops || []).length ? `
-          <div style="margin-top:10px;">
-            <p class="rp-label" style="margin-bottom:4px;">In attesa di ricalcolo:</p>
-            ${(state.resultPendingStops || []).map((s, i) => `
-              <div class="rv-pending-stop">
-                <span>${escapeHtml(s.customer)}${s.location ? ` — ${escapeHtml(s.location)}` : ""}${s.temporary ? ` <span class="stop-window-badge" title="Tappa temporanea, non salvata in archivio">provvisoria</span>` : ""}</span>
-                <button class="btn danger icon-btn" data-rv-remove-pending="${i}">${I.trash(13)}</button>
-              </div>`).join("")}
-          </div>` : ""}
-        ${(state.resultPendingStops || []).length ? `<button type="button" class="btn primary" id="rv-replan-from-add" style="width:100%;margin-top:8px;">${I.navigate(14)} Ricalcola con le nuove tappe</button>` : ""}
-      </div>
-    </details>
-
-    <details class="rv-panel" id="rv-notes-panel"${state.expandedPanels.has("rv-notes-panel") ? " open" : ""}>
-      <summary class="rv-panel-summary">
-        ${I.edit(14)} Note giro
-      </summary>
-      <div class="rv-add-stop-body">
-        <textarea id="rv-notes-input" placeholder="Note libere relative a questo giro…" rows="4" style="width:100%;resize:vertical;font-size:0.88rem;padding:8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg2);color:var(--text);box-sizing:border-box;">${escapeHtml(state.result?.notesDraft ?? result.notes ?? "")}</textarea>
-        <button type="button" class="btn primary" id="rv-notes-save" style="margin-top:6px;">${I.check(14)} Salva note</button>
-        <span id="rv-notes-saved" style="font-size:0.8rem;color:var(--muted);margin-left:8px;display:none;">Salvato</span>
-      </div>
-    </details>`;
 }
 
 // ── plan route ────────────────────────────────────────────────────────────────
@@ -5787,7 +5880,7 @@ async function planCurrentRoute() {
     state.stopFilter = "";
     _tabScroll.route = 0;
     showRouteResult(route);
-    showToast("Percorso calcolato e salvato");
+    showToast("Giro calcolato e salvato");
     refreshSavedRoutesInBackground();
   } catch (e) {
     showToast(e.message, 5000);
@@ -6526,56 +6619,6 @@ async function saveAddressForm(form) {
   }
 }
 
-// ── manual order helpers ──────────────────────────────────────────────────────
-
-// Elenco riordinabile. Include anche la PAUSA PRANZO (la posizione diventa `lunchBeforeStopUid`
-// nel payload — vedi replanWithOrder) e le SOSTE scelte a mano, che sono fermate vere: prima non
-// comparivano e un riordino le cancellava.
-function getOrderableStops(result) {
-  if (state.manualOrderRows) return [...state.manualOrderRows];
-  return result.rows.filter(r =>
-    (!r.type && r.stopPart !== "afternoon") || r.type === "lunch" || (r.type === "rest" && r.userPicked));
-}
-
-// Scambia due voci vicine dell'elenco. Se una delle due è il pranzo, la sua posizione è stata
-// scelta: va tenuta. Spostando solo tappe il pranzo resta invece dove lo mette l'orario.
-function moveOrderItem(i, step) {
-  const items = getOrderableStops(normalizeSavedRoute(state.result));
-  const a = items[i], b = items[i + step];
-  if (!a || !b) return;
-  items[i] = b; items[i + step] = a;
-  if (a.type === "lunch" || b.type === "lunch") state.manualLunchMoved = true;
-  state.manualOrderRows = items;
-  render();
-}
-
-// ── manual order replan ───────────────────────────────────────────────────────
-
-async function replanWithOrder(manualOrder) {
-  if (!manualOrder) {
-    // "Ottimizzato": ordine e pranzo tornano a deciderli i calcoli.
-    return replanFromResult({ manualOrder: false, userOrder: false, lunchBeforeStopUid: "" }, { done: "Ordine ottimizzato" });
-  }
-  const result = normalizeSavedRoute(state.result);
-  const ordered = getOrderableStops(result);
-  // Ogni tappa porta con sé tutte le sue parti (mattina e pomeriggio), con le modifiche fatte nel
-  // frattempo nelle schede.
-  const rows = ordered.flatMap(r => {
-    if (r.type === "lunch") return result.rows.filter(x => x.type === "lunch").slice(0, 1);
-    const parts = result.rows.filter(x => x.type !== "lunch" && stopKeyOf(x) === stopKeyOf(r));
-    return parts.length ? parts : [r];
-  });
-  const extra = { rows, userOrder: true };
-  if (state.manualLunchMoved) {
-    // La pausa pranzo sta NELL'ELENCO ma non è una tappa: la posizione diventa "pranzo prima di
-    // questa fermata". In fondo all'elenco = nessun ancoraggio, decide il planner.
-    const lunchAt = ordered.findIndex(r => r.type === "lunch");
-    const next = lunchAt >= 0 ? ordered[lunchAt + 1] : null;
-    extra.lunchBeforeStopUid = next ? stopKeyOf(next) : "";
-  }
-  return replanFromResult(extra);
-}
-
 // ── coordinate helpers ────────────────────────────────────────────────────────
 
 async function useCurrentPosition() {
@@ -6819,18 +6862,17 @@ function googlePeriodsToWeeklyHours(periods) {
   }));
 }
 
-// Apre il picker Maps per una break card (sosta/pranzo), centrato sulla posizione
-// stimata, con ricerca nearby. Il locale scelto aggiorna la riga e ricalcola il giro.
-function openBreakPicker(rowIdx, breakType) {
-  const row = state.result?.rows?.[rowIdx];
+// Sceglie sulla mappa il locale di una pausa, cercando vicino al punto stimato, e ricalcola il giro.
+function openBreakPicker(rowIdx) {
+  const row = state.result?.rows?.[rowIdx], lunch = row?.type === "lunch";
   if (!row) return;
   openMapPicker({
-    lat: row.lat, lng: row.lng, breakType,
-    saveAs: breakType === "lunch" ? "restaurant" : "rest", confirmLabel: "✓ Usa come tappa",
+    lat: row.lat, lng: row.lng, breakType: row.type,
+    saveAs: lunch ? "restaurant" : "rest", confirmLabel: "✓ Usa come tappa",
     onPick: ({ label, address, lat, lng, weeklyHours }) => {
       const spot = { customer: label || address.split(",")[0], address, lat, lng, weeklyHours, addressId: null }; // non proviene dall'archivio
       // PRANZO: resta posizionato a metà giornata dal planner, cambia SOLO il locale.
-      if (breakType === "lunch") { replanFromResult({ lunchBreak: true, lunchFixedSpot: spot }); return; }
+      if (lunch) { replanFromResult({ lunchBreak: true, lunchFixedSpot: spot }); return; }
       // SOSTA: scelta manuale (userPicked) → fermata fissa persistente, il replan ricalcola
       // tempi, deviazioni e ETA.
       const picked = { ...row, ...spot, location: "", placeAssigned: true, userPicked: true };
@@ -6847,11 +6889,12 @@ function openBreakPicker(rowIdx, breakType) {
 function syncFormOf(el) {
   const form = el.closest?.("form");
   if (form?.id === "address-form") syncAddressForm(form);
-  else if (form?.id === "rv-settings-form") state.resultDraft = _readResultEditForm();
 }
 
 function bindEvents() {
   document.getElementById("menu-btn")?.addEventListener("click", () => openMenu());
+  document.getElementById("route-back").addEventListener("click", () => setActiveTab("saved"));
+  document.getElementById("route-share").addEventListener("click", () => shareRoute(state.result.id));
   document.querySelector(".tabs").addEventListener("click", e => {
     const b = e.target.closest("[data-tab]");
     if (b) {
@@ -6863,10 +6906,6 @@ function bindEvents() {
       setActiveTab(b.dataset.tab);
     }
   });
-
-  // Le tendine dei suggerimenti si popolano dentro gli handler qui sotto: dopo ogni
-  // digitazione ne riadattiamo l'altezza allo spazio disponibile (vedi fitSuggestions).
-  app.addEventListener("input", scheduleFitSuggestions);
 
   // Scatti di 5 minuti su TUTTI i campi orario. Si arrotonda quando il campo si CHIUDE (blur) e
   // di nuovo quando lo si legge: arrotondando a ogni "input" era impossibile scrivere un orario
@@ -6885,16 +6924,6 @@ function bindEvents() {
   app.addEventListener("change", e => syncFormOf(e.target));
 
   app.addEventListener("input", e => {
-    // rv-stop — impostazioni di una tappa nella vista del giro
-    const rvs = e.target.closest("[data-rv-stop]");
-    if (rvs) { editResultStop(rvs); return; }
-    if (e.target.id === "rv-notes-input" && state.result) { state.result.notesDraft = e.target.value; return; }
-    if (e.target.dataset.rvManual) {
-      const m = state.resultManual, key = e.target.dataset.rvManual;
-      m[key] = e.target.value;
-      if (key === "address") m.lat = m.lng = null; // indirizzo riscritto: il punto di prima non vale più
-      return;
-    }
     // google contacts search
     if (e.target.id === "gc-search" && state.googleContactsData) {
       const q = e.target.value;
@@ -6938,24 +6967,6 @@ function bindEvents() {
         });
       }, 400);
     }
-    // rv-start-search / rv-end-search: ricerca archivio + sync campi nascosti
-    if (e.target.id === "rv-start-search" || e.target.id === "rv-end-search") {
-      const isStart = e.target.id === "rv-start-search";
-      const q = e.target.value;
-      const suggEl = document.getElementById(isStart ? "rv-start-sugg" : "rv-end-sugg");
-      setResultEndpoint(isStart ? "start" : "end", { address: q }, q); // testo libero = indirizzo
-      if (suggEl) suggEl.innerHTML = suggestionsHtml(q, "data-addr-id", `data-rv-addr-sugg="${isStart ? "start" : "end"}"`);
-    }
-    // rv result-view stop autocomplete
-    if (e.target.id === "rv-stop-search") {
-      const sug = document.getElementById("rv-stop-suggestions");
-      if (!sug) return;
-      // reset selection when user types again
-      document.getElementById("rv-selected-address-id").value = "";
-      const addRow = document.getElementById("rv-add-saved-row");
-      if (addRow) addRow.style.display = "none";
-      sug.innerHTML = suggestionsHtml(e.target.value, "data-rv-suggest-id");
-    }
   });
 
   app.addEventListener("change", e => {
@@ -6978,364 +6989,18 @@ function bindEvents() {
       })();
       return;
     }
-    const rvs = e.target.closest("[data-rv-stop]");
-    if (rvs) { editResultStop(rvs); return; }
-    // Note del giro: si salvano da sole uscendo dal campo
-    if (e.target.id === "rv-notes-input") saveRouteNotes().catch(err => showToast(err.message));
-  });
-
-  // Campo orario chiuso: si aggiornano in place modalità e durata della tappa.
-  app.addEventListener("blur", e => {
-    const rvs = e.target.closest?.("[data-rv-stop]");
-    if (rvs && /:time(From|To)$/.test(rvs.dataset.rvStop)) refreshResultWindow(rvs.closest(".rv-stop-edit"), rvs.dataset.rvStop.split(":")[0]);
-  }, true);
-
-
-  // Track rv-panel open/close state so render() doesn't collapse them
-  app.addEventListener("toggle", e => {
-    const panel = e.target.closest(".rv-panel[id]");
-    if (panel) {
-      if (e.target.open) state.expandedPanels.add(panel.id);
-      else state.expandedPanels.delete(panel.id);
-    }
-  }, true);
-
-  app.addEventListener("change", e => {
-    // rv-timing-mode select: update extra fields inline with values from current result
-    if (e.target.id === "rv-timing-mode") {
-      const mode = e.target.value;
-      const extra = document.getElementById("rv-timing-extra");
-      if (extra) {
-        const res = state.result ? normalizeSavedRoute(state.result) : {};
-        extra.innerHTML =
-          mode === "first_open_minus" ? `<label class="rp-when-date" style="max-width:160px;"><span class="rp-label">Anticipo</span><input name="arrivalLeadMinutes" type="number" min="0" max="60" step="5" value="${res.arrivalLeadMinutes ?? 10}" /></label>` :
-          mode === "arrive_at" ? `<label class="rp-when-time" style="max-width:160px;"><span class="rp-label">Arrivo target</span><input name="firstArrivalTime" type="time" step="300" value="${res.firstArrivalTime || '08:30'}" /></label>` : "";
-      }
-    }
-    if (e.target.id === "rv-costs-check") {
-      state.showCosts = e.target.checked;
-      if (state.showCosts && !state.resultCostRates) {
-        state.resultCostRates = defaultCostRates();
-      }
-      renderResult();
-    }
-    if (e.target.dataset.rvRate) {
-      const key = e.target.dataset.rvRate;
-      const val = Number(e.target.value);
-      if (!isNaN(val) && val >= 0) {
-        state.resultCostRates = { ...(state.resultCostRates || defaultCostRates()), [key]: val };
-        renderResult();
-      }
-    }
-    if (e.target.dataset.rvOpRate !== undefined) {
-      const idx = Number(e.target.dataset.rvOpIdx);
-      const val = Number(e.target.value);
-      if (!isNaN(val) && val >= 0) {
-        const r = state.resultCostRates || defaultCostRates();
-        const ops = [...(r.operators || [{ workHourRate: r.workHourRate ?? 22 }])];
-        ops[idx] = { ...ops[idx], workHourRate: val };
-        state.resultCostRates = { ...r, operators: ops };
-        renderResult();
-      }
-    }
   });
 
   app.addEventListener("pointerdown", mdPointerDown);
 
   app.addEventListener("click", async e => {
-    // accordion expand/collapse by clicking the head row (not on a link or button)
-    const toggleHours = e.target.closest("[data-toggle-hours]");
-    if (toggleHours) {
-      const uid = toggleHours.dataset.toggleHours;
-      const panel = document.getElementById(uid);
-      const btn = document.querySelector(`.wh-day-btn[data-toggle-hours="${uid}"]`);
-      if (panel) {
-        panel.hidden = !panel.hidden;
-        if (btn) {
-          btn.setAttribute("aria-expanded", String(!panel.hidden));
-          btn.querySelector(".wh-day-expand")?.replaceWith(Object.assign(document.createElement("span"), { className: "wh-day-expand", innerHTML: panel.hidden ? I.arrowDown(12) : I.arrowUp(12) }));
-        }
-      }
-      return;
-    }
-
-    const expandHead = e.target.closest("[data-expand-stop]");
-    if (expandHead && !e.target.closest("a, button")) {
-      const id = expandHead.dataset.expandStop;
-      const details = document.querySelector(`[data-stop-details="${id}"]`);
-      if (details) {
-        details.hidden = !details.hidden;
-        if (details.hidden) state.expandedStops.delete(id);
-        else state.expandedStops.add(id);
-      }
-      return;
-    }
-
     const tabJump = e.target.closest("[data-tab-jump]");
     if (tabJump) { setActiveTab(tabJump.dataset.tabJump); return; }
-
-    // suggestion item selected
-    // rv result-view suggestion selected
-    const rvSugItem = e.target.closest("[data-rv-suggest-id]");
-    if (rvSugItem) {
-      const id = rvSugItem.dataset.rvSuggestId;
-      const addr = state.allAddresses.find(a => String(a.id) === id);
-      if (addr) {
-        document.getElementById("rv-selected-address-id").value = id;
-        const inp = document.getElementById("rv-stop-search");
-        if (inp) inp.value = addressName(addr);
-        document.getElementById("rv-stop-suggestions").innerHTML = "";
-        const preview = document.getElementById("rv-selected-stop-preview");
-        if (preview) preview.textContent = addr.fullAddress || addr.location || "";
-        const addRow = document.getElementById("rv-add-saved-row");
-        if (addRow) addRow.style.display = "";
-      }
-      return;
-    }
-
-    if (e.target.closest("#print-route-btn")) {
-      printRoute();
-      return;
-    }
-
-    if (e.target.closest("#copy-debug-log-btn")) {
-      const log = state.result?.debugLog;
-      if (!log?.length) { showToast("Ricalcola il giro per generare il log"); return; }
-      const text = log.join("\n");
-      navigator.clipboard.writeText(text).then(() => showToast("Log copiato negli appunti")).catch(() => showToast("Errore copia log"));
-      return;
-    }
 
     if (e.target.closest("#copy-md-debug-btn")) {
       const log = state.resultMultiDay?.debug;
       if (!log?.length) { showToast("Nessuna diagnostica disponibile"); return; }
       navigator.clipboard.writeText(log.join("\n")).then(() => showToast("Diagnostica copiata")).catch(() => showToast("Errore copia"));
-      return;
-    }
-
-    if (e.target.closest("#toggle-rest-breaks")) {
-      if (!state.result) return;
-      const restBreaks = state.result.restBreaks === false; // inverte lo stato del giro
-      await replanFromResult({ restBreaks }, {
-        done: next => !restBreaks ? "Soste automatiche disattivate"
-          : next.rows.some(r => r.type === "rest") ? "Soste automatiche riattivate" : "Soste automatiche attive: in questo giro non ne servono"
-      });
-      return;
-    }
-
-    if (e.target.closest("#toggle-lunch-break")) {
-      if (!state.result) return;
-      const lunchBreak = !state.result.rows?.some(r => r.type === "lunch");
-      await replanFromResult({ lunchBreak, lunchBeforeStopUid: "" }, {
-        done: next => {
-          const lunch = next.rows.find(r => r.type === "lunch");
-          if (!lunchBreak) return "Pausa pranzo tolta";
-          return lunch ? `Pausa pranzo alle ${lunch.serviceStartTime}${lunch.placeAssigned ? ` — ${lunch.customer}` : ""}`
-            : "Pranzo non inserito: a quell'ora la giornata è già finita";
-        }
-      });
-      return;
-    }
-
-    // ── result-view: salva note ───────────────────────────────────────────────
-    if (e.target.closest("#rv-notes-save")) {
-      if (!state.result?.id) { showToast("Salva prima il giro per poter aggiungere note"); return; }
-      state.result.notesDraft = document.getElementById("rv-notes-input")?.value ?? "";
-      try { await saveRouteNotes(); } catch (err) { showToast(err.message); }
-      return;
-    }
-
-    // ── result-view: ricalcola ────────────────────────────────────────────────
-    if (e.target.closest("#rv-replan-btn") || e.target.closest("#rv-replan-from-add") || e.target.closest("#rv-replan-stopwindow") || e.target.closest(".rv-stop-replan-btn")
-        || e.target.closest("#recalc-after-archive-change")) {
-      await replanFromResult();
-      return;
-    }
-
-    // Suggerimento partenza/arrivo nel pannello impostazioni giro
-    const addrSuggItem = e.target.closest("[data-rv-addr-sugg]");
-    if (addrSuggItem) {
-      const isStart = addrSuggItem.dataset.rvAddrSugg === "start";
-      const addr = state.allAddresses.find(a => String(a.id) === addrSuggItem.dataset.addrId);
-      if (!addr) return;
-      const suggEl = document.getElementById(isStart ? "rv-start-sugg" : "rv-end-sugg");
-      if (suggEl) suggEl.innerHTML = "";
-      setResultEndpoint(isStart ? "start" : "end", { label: addr.customer || "", address: addr.fullAddress || "", lat: addr.lat, lng: addr.lng }, addressName(addr));
-      return;
-    }
-
-    // Pulsante mappa partenza/arrivo nel pannello impostazioni giro
-    const mapAddrBtn = e.target.closest(".rv-addr-map-btn[data-rv-addr]");
-    if (mapAddrBtn) {
-      const key = mapAddrBtn.dataset.rvAddr;
-      const draft = _readResultEditForm() || {};
-      openMapPicker({ lat: draft[`${key}Lat`], lng: draft[`${key}Lng`], onPick: point => setResultEndpoint(key, point) });
-      return;
-    }
-
-    // end-same-as-start toggle (i campi dell'arrivo seguono già la partenza)
-    if (e.target.id === "rv-end-same") {
-      const wrap = document.getElementById("rv-end-addr-wrap");
-      if (wrap) wrap.style.display = e.target.checked ? "none" : "";
-      return;
-    }
-
-    // rv-lunch-fixed-enabled toggle nel pannello impostazioni giro
-    if (e.target.id === "rv-lunch-fixed-enabled") {
-      const timeInput = document.getElementById("rv-lunch-fixed-time");
-      if (timeInput) {
-        timeInput.style.display = e.target.checked ? "" : "none";
-        timeInput.disabled = !e.target.checked;
-        if (e.target.checked && !timeInput.value) timeInput.value = "12:30";
-      }
-      return;
-    }
-
-    // rv-add-stop: show manual panel
-    if (e.target.closest("#rv-manual-stop-toggle")) {
-      state.resultManual.open = !state.resultManual.open;
-      document.getElementById("rv-manual-stop-panel").style.display = state.resultManual.open ? "" : "none";
-      return;
-    }
-
-    // rv-add-stop: add from archive
-    if (e.target.closest("#rv-add-saved-stop")) {
-      const id = document.getElementById("rv-selected-address-id")?.value;
-      const addr = state.allAddresses.find(a => String(a.id) === String(id));
-      if (!addr) { showToast("Seleziona prima un contatto dalla lista"); return; }
-      state.resultPendingStops.push(addressToStop(addr));
-      state.expandedPanels.add("rv-add-stop-panel");
-      document.getElementById("rv-stop-search").value = "";
-      document.getElementById("rv-selected-address-id").value = "";
-      document.getElementById("rv-stop-suggestions").innerHTML = "";
-      showToast(`${addr.customer} aggiunto — premi Ricalcola`);
-      renderResult();
-      return;
-    }
-
-    // Tappa scritta a mano: usata solo in questo giro o anche salvata in archivio
-    if (e.target.closest("#rv-add-temp-stop, #rv-add-custom-stop")) {
-      const save = Boolean(e.target.closest("#rv-add-custom-stop"));
-      const m = state.resultManual;
-      const stop = await manualStop({ ...m, minutes: hhmmToMins(snapTime5(m.duration)) }, save);
-      if (!stop) return;
-      state.resultManual = {};
-      state.resultPendingStops.push(stop);
-      state.expandedPanels.add("rv-add-stop-panel");
-      renderResult();
-      showToast(save ? `${stop.customer} salvato — premi Ricalcola` : "Tappa aggiunta — premi Ricalcola");
-      return;
-    }
-
-    // Elimina una pausa e ricalcola
-    const breakDelete = e.target.closest("[data-break-delete]");
-    if (breakDelete) {
-      const idx = Number(breakDelete.dataset.breakDelete);
-      const removed = state.result?.rows?.[idx];
-      if (!removed) return;
-      const rows = normalizeSavedRoute(state.result).rows.filter((_, i) => i !== idx);
-      if (removed.type === "lunch") {
-        await replanFromResult({ rows, lunchBreak: false, lunchBeforeStopUid: "" }, { done: "Pausa pranzo tolta" });
-      } else if (removed.userPicked) {
-        await replanFromResult({ rows }, { done: "Sosta tolta" });
-      } else {
-        // Sosta AUTOMATICA: il planner la rimetterebbe, quindi si spengono per questo giro
-        // (le soste scelte a mano restano).
-        await replanFromResult({ rows, restBreaks: false }, { done: "Soste automatiche disattivate per questo giro" });
-      }
-      return;
-    }
-
-    // Cambia la sosta scelta: apre il picker (pulsante matita dedicato)
-    if (e.target.closest("[data-break-edit]")) {
-      const idx = Number(e.target.closest("[data-break-edit]").dataset.breakEdit);
-      const row = state.result?.rows?.[idx];
-      if (row) openBreakPicker(idx, row.type);
-      return;
-    }
-
-    // Break card (sosta/pranzo): tap → se riempita naviga, altrimenti apre il picker
-    if (e.target.closest(".break-card[data-break-pick]")) {
-      const card = e.target.closest(".break-card[data-break-pick]");
-      const rowIdx = Number(card.dataset.breakIdx);
-      const breakType = card.dataset.breakPick;
-      const row = state.result?.rows?.[rowIdx];
-      if (!row) return;
-      // Card riempita: tap = naviga verso il locale scelto
-      if (card.dataset.breakFilled === "1") {
-        window.open(stopNavUrl(row, state.navigatorPref), "_blank", "noopener");
-        return;
-      }
-      // Card neutra: tap = scegli un locale
-      openBreakPicker(rowIdx, breakType);
-      return;
-    }
-
-    // Senza numero: `wa.me/?text=` e `tel:` danno un errore su molti telefoni. Meglio dire cosa manca.
-    if (e.target.closest("[data-no-phone]")) {
-      showToast("Nessun numero per questa tappa: aggiungilo al contatto in Archivio");
-      return;
-    }
-
-    // WhatsApp button on result stop cards
-    if (e.target.closest(".rc-wa-btn") && state.result?.rows) {
-      const uid = e.target.closest(".rc-wa-btn").dataset.waStop;
-      const result = normalizeSavedRoute(state.result);
-      const row = result.rows.find(r => !r.type && stopKeyOf(r) === uid);
-      if (!row) return;
-      const waPhone = formatPhoneForWhatsApp(preferredPhone(row)?.number || "");
-      const msg = buildWhatsAppMessage(result, row);
-      if (!waPhone) return;
-      const url = `https://wa.me/${waPhone}${msg ? "?text=" + encodeURIComponent(msg) : ""}`;
-      window.open(url, "_blank", "noopener");
-      return;
-    }
-
-    // result view: remove stop from current route and replan
-    if (e.target.closest(".rc-remove-stop-btn") && state.result?.rows) {
-      const uid = e.target.closest(".rc-remove-stop-btn").dataset.removeStop;
-      const { rows } = normalizeSavedRoute(state.result);
-      const removed = rows.find(r => !r.type && stopKeyOf(r) === uid);
-      if (!removed) return;
-      // Ricalcolo automatico: orari e rientro si aggiornano subito. La tappa sparisce solo a
-      // ricalcolo riuscito, così senza rete il giro resta intero.
-      await replanFromResult({ rows: rows.filter(r => r.type || stopKeyOf(r) !== uid) }, { spinner: "Tolgo la tappa…", done: `${removed.customer} tolta dal giro` });
-      return;
-    }
-
-    // rv-add-stop: remove pending
-    const rvRemove = e.target.closest("[data-rv-remove-pending]");
-    if (rvRemove) {
-      const idx = Number(rvRemove.dataset.rvRemovePending);
-      state.resultPendingStops.splice(idx, 1);
-      renderResult();
-      return;
-    }
-
-    // Tappa scritta a mano: la mappa compila la scheda, poi si aggiunge con uno dei due pulsanti.
-    if (e.target.closest("#rv-custom-map-btn")) {
-      const m = state.resultManual;
-      openMapPicker({
-        lat: m.lat, lng: m.lng,
-        onPick: ({ label, address, lat, lng, weeklyHours, phone }) => {
-          Object.assign(m, { address, lat, lng, weeklyHours, phone, customer: m.customer || label });
-          renderResult();
-          showToast(weeklyHours ? "Luogo e orari compilati" : "Luogo compilato");
-        }
-      });
-      return;
-    }
-
-    const renameCurrentRoute = e.target.closest("[data-rename-current-route]");
-    if (renameCurrentRoute) {
-      const name = window.prompt("Nuovo nome giro:", state.result?.name || "")?.trim();
-      if (!name) return;
-      try {
-        await api(`/api/routes/${renameCurrentRoute.dataset.renameCurrentRoute}`, { method: "PUT", body: JSON.stringify({ name }) });
-        if (state.result) state.result.name = name;
-        refreshSavedRoutesInBackground();
-        render();
-      } catch (err) { showToast(err.message); }
       return;
     }
 
@@ -7462,21 +7127,13 @@ function bindEvents() {
       return;
     }
 
-    const duplicateRoute = e.target.closest("[data-duplicate-route]");
-    if (duplicateRoute) {
+    const duplicate = e.target.closest("[data-duplicate-route]");
+    if (duplicate) {
       try {
-        const id = duplicateRoute.dataset.duplicateRoute;
-        const raw = await api(`/api/routes/${id}`);
-        const flat = _routeRecordToFlat(raw);
-        const { id: _id, ...rest } = flat;
-        const newName = (raw.name || "Giro") + " (copia)";
-        await api("/api/routes", { method: "POST", body: JSON.stringify({ ...rest, name: newName }) });
-        await refreshSavedRoutes();
+        await duplicateRoute(duplicate.dataset.duplicateRoute);
         renderSaved();
         showToast("Giro duplicato");
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
       return;
     }
 
@@ -7731,13 +7388,6 @@ function bindEvents() {
       return;
     }
 
-    // riordino manuale
-    const moveUp = e.target.closest("[data-move-up]");
-    if (moveUp) { moveOrderItem(Number(moveUp.dataset.moveUp), -1); return; }
-    const moveDown = e.target.closest("[data-move-down]");
-    if (moveDown) { moveOrderItem(Number(moveDown.dataset.moveDown), 1); return; }
-    if (e.target.closest("#replan-order")) { await replanWithOrder(true); return; }
-    if (e.target.closest("#reset-order")) { await replanWithOrder(false); return; }
   });
 
   // Auto-detect phone/email from notes
@@ -7760,12 +7410,6 @@ function bindEvents() {
     if (e.target.id === "vcf-input") {
       const file = e.target.files?.[0];
       if (file) importFromVcf(file).catch(() => showToast("Errore lettura file"));
-    }
-
-    if (e.target.id === "result-date-input") {
-      const input = e.target;
-      onDateSettled(input, () => state.result?.scheduledDate || "", date => replanFromResult({ scheduledDate: date }, { spinner: "Ricalcolo per la nuova data…" }));
-      return;
     }
 
     const reschedule = e.target.closest("[data-reschedule-route]");

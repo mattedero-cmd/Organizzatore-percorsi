@@ -1034,7 +1034,9 @@ async function handleApi(request, response) {
     if (routeMatch && method === "GET") {
       const stored = await getRoute(routeMatch[1], userId);
       if (!stored) return sendJson(response, 404, { error: "Giro non trovato" });
-      let route = { ...stored.payload, id: stored.id };
+      // Le note hanno una colonna loro (si salvano senza ricalcolare): quelle dentro al giro possono
+      // essere vecchie o mancare, e riaprendo il giro il campo risultava vuoto.
+      let route = { ...stored.payload, id: stored.id, notes: stored.notes };
       if (shouldRefreshWeather(route)) {
         route = await attachWeather(route, {
           existingWeather: route.weather || [],
@@ -1045,7 +1047,7 @@ async function handleApi(request, response) {
         const latest = await getRoute(stored.id, userId);
         if (!latest) return sendJson(response, 404, { error: "Giro non trovato" });
         if (latest.payload?.generatedAt !== stored.payload?.generatedAt) {
-          return sendJson(response, 200, { ...latest.payload, id: latest.id });
+          return sendJson(response, 200, { ...latest.payload, id: latest.id, notes: latest.notes });
         }
         await updateRoutePayload(stored.id, route, userId);
       }
