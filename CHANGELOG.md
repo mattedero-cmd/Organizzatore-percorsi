@@ -1,3 +1,13 @@
+## v5.136 — 2026-12-24
+Scritte leggibili in tutta l'app e scheda "Percorso" rinominata "Nuovo" (ultimi due punti della proposta di interfaccia, approvati dall'utente).
+- **Testi più scuri di giorno, più chiari di notte**: schede in basso, accesso, menu, Impostazioni, Statistiche, Account, guida, piano di più giorni, mappa. Prima una scritta su quattro nelle schermate vecchie era sotto 4,5:1 di contrasto, con i nomi delle schede fermi a 1,3–2,1; ora nessuna, nei 14 temi e con i colori aziendali.
+- **Scheda "Nuovo"**, con il segno +, al posto di "Percorso": il contenuto non cambia.
+- **Stampa**: numeri, indirizzi, meteo ed etichette del foglio erano in grigio chiaro; nella finestra delle opzioni si leggono anche le spiegazioni e il pulsante.
+- **Rosso vero** per errori, problemi ed "Elimina" nei temi chiari: scurendolo era diventato marrone, quasi uguale all'ambra degli avvisi.
+- **Bug — Pulsante principale bianco al tocco**: toccandolo prendeva lo sfondo dei pulsanti normali, e nei temi chiari la scritta bianca per un attimo spariva.
+- **Pannello di amministrazione**: stesse correzioni per testi grigi e pulsanti.
+- **Pulizia**: tolte le regole di stile che nessuno usava più.
+
 ## v5.135 — 2026-12-24
 Nuove schermate "Salvati" e "Archivio" (quarta e ultima delle proposte di interfaccia, approvata dall'utente).
 - **Salvati, i giri in ordine di giorno**: oggi, prossimi e passati (chiusi all'inizio, poi 20 per volta). Ogni giro occupa una riga: giorno, nome, tappe, chilometri, orari, cartella, note e chi l'ha condiviso. Prima erano schede alte, tutte in fila.

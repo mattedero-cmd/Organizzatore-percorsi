@@ -60,7 +60,7 @@ Se dimentichi questo passaggio, gli utenti continuano a vedere la versione vecch
 - L'app ha uno stile coerente e minimalista. **Non introdurre** card con titolo in grande, sfondi pesanti o badge decorativi non presenti altrove nell'app.
 - I componenti nuovi devono sembrare nativi all'app: stessi colori CSS var, stesso border-radius, stessa densità visiva.
 - L'utente nota subito quando qualcosa "non è in linea col resto" — prima di aggiungere un nuovo componente, guarda come sono fatti quelli simili già esistenti.
-- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). **Le quattro schermate sono approvate e realizzate**: "Nuovo giro" (v5.132), "Giro calcolato" (v5.133), "Oggi" (v5.134), "Salvati" e "Archivio" (v5.135). I nomi nuovi delle schede in basso e i testi più scuri in tutta l'app NON sono approvati: non realizzarli senza il suo sì.
+- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). **Le quattro schermate sono approvate e realizzate**: "Nuovo giro" (v5.132), "Giro calcolato" (v5.133), "Oggi" (v5.134), "Salvati" e "Archivio" (v5.135). Anche gli ultimi due punti (testi più scuri in tutta l'app, scheda "Percorso" → "Nuovo") sono approvati e realizzati (v5.136): la proposta è completa.
 - Niente emoji nell'UI (se non già presenti) — usare icone SVG inline tramite la funzione `_svg()` e l'oggetto `I` già definiti in `app.js`.
 
 ---
@@ -206,7 +206,11 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - **Una sola ricerca** (`createFinder`): archivio + Google (`googleSuggestions`: 3 lettere, attesa 300 ms, sessione unica per ricerca e dettagli, limite 12 s, messaggi propri se Google tace). La usano le tappe e la scelta di partenza/arrivo.
 - **Archivio solo se lo chiede l'utente**: "Salva e aggiungi" o "Salva anche in archivio". Passano tutti da `manualStop`/`saveContact` (uno alla volta: niente doppioni con due tocchi).
 - `state.archiveLoaded`: "contatti non ancora arrivati" non è "archivio vuoto"; aprendo la ricerca si riprova.
-- **Colori**: solo le variabili `--ui-*`, che derivano da quelle del tema (14 temi, giorno e notte). Contrasto dei testi ≥ 4,5:1. I colori aziendali li calcola `applyBrandColors`: sfondo appena tinto, scritte schiarite o scurite finché si leggono, testo dei pulsanti (`--ui-main-text`) bianco o scuro. Quindi: mai bianco fisso su `--ui-main`, e provare anche con un giallo e un blu scuro, giorno e notte.
+- **Colori**: solo le variabili `--ui-*`, che derivano da quelle del tema (14 temi, giorno e notte). Contrasto dei testi ≥ 4,5:1, in tutta l'app (v5.136):
+  - testo secondario → `--muted` (o `--ui-sub`, che è lo stesso): in ogni tema è 54% testo + 46% del grigio di una volta, almeno 6,8:1 sul fondo. **Mai schiarire una scritta con `opacity`**;
+  - scritte colorate → `--ui-strong`, non `--accent` né `--primary` (nei temi chiari non si leggono);
+  - rosso di errori ed "Elimina" → `--ui-bad`/`--ui-del`; ambra degli avvisi → `--ui-alert`; interruttore spento → `--ui-off`.
+- I colori aziendali li calcola `applyBrandColors`: sfondo appena tinto, scritte schiarite o scurite finché si leggono, testo dei pulsanti (`--ui-main-text`) bianco o scuro. Quindi: mai bianco fisso su `--ui-main`, e provare anche con un giallo e un blu scuro, giorno e notte.
 - `.ui-bar` ("Calcola il giro") è `fixed` sopra la barra delle schede (`--tabs-h`): `sticky` finiva dietro o staccata. Avvisi e pannelli ne tengono conto.
 
 ### Schermata "Giro calcolato" (v5.133)
@@ -218,7 +222,7 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - Testi dei pannelli: il titolo è `sticky` (`.ui-sheet-head`), X e "Ricalcola" sempre visibili.
 
 ### Schede e schermate (v5.134)
-- Schede in basso: `today`, `route`, `saved`, `archive`. **La scheda "Risultato" non esiste più**: `result` (il giro) e `multiday` (il piano di più giorni) sono schermate aperte DENTRO una scheda. `state.giroTab` dice in quale è aperto il giro, `state.planOpen` se il piano è aperto in "Percorso".
+- Schede in basso: `today`, `route` (dalla v5.136 si chiama **"Nuovo"**, prima "Percorso"), `saved`, `archive`. **La scheda "Risultato" non esiste più**: `result` (il giro) e `multiday` (il piano di più giorni) sono schermate aperte DENTRO una scheda. `state.giroTab` dice in quale è aperto il giro, `state.planOpen` se il piano è aperto in "Nuovo".
 - `setActiveTab(x)` mostra una schermata; `openTab(scheda)` è il tocco sulla barra (riprende ciò che era aperto lì, ricerca compresa; un secondo tocco torna all'inizio); `goBack()` è la freccia in alto. Per aprire un giro: `showRouteResult(route, { sameRoute, tab, stop })` o `openSavedRoute(id)`; per il piano: `showMultiDayPlan(res)`.
 - Lo stesso giro con modifiche in attesa si riapre com'era (`reopenGiro`), senza rileggerlo dal server.
 

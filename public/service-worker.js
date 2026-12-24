@@ -1,8 +1,8 @@
-const CACHE_NAME = "percorsi-lavoro-v463";
+const CACHE_NAME = "percorsi-lavoro-v464";
 const STATIC_ASSETS = [
-  "/styles.css?v=20261224-1052",
-  "/app.js?v=20261224-1052",
-  "/manifest.webmanifest?v=20261224-1052",
+  "/styles.css?v=20261224-1053",
+  "/app.js?v=20261224-1053",
+  "/manifest.webmanifest?v=20261224-1053",
   "/icons/icon-180.svg",
   "/icons/icon-192.svg",
   "/icons/icon-512.svg"

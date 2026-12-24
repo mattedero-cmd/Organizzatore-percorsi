@@ -771,7 +771,7 @@ const state = {
   user: null,
   activeTab: "today",     // schermata a video: una scheda in basso, o "result" / "multiday" aperti dentro una scheda
   giroTab: null,          // scheda in cui è aperto il giro (null = chiuso)
-  planOpen: false,        // il piano di più giorni è aperto dentro "Percorso"
+  planOpen: false,        // il piano di più giorni è aperto dentro "Nuovo"
   todayId: null,          // giro mostrato in "Oggi"
   menuOpen: false, menuSection: null,
   theme: "day",
@@ -867,7 +867,7 @@ function applyBrandColors(hex, hex2) {
   const white = { r: 255, g: 255, b: 255 }, black = { r: 0, g: 0, b: 0 }, away = night ? white : black;
   const rgb = _hexToRgb(hex), soft = _mix(rgb, { r: 130, g: 150, b: 148 }, 0.35);
   const bg = night ? _mix(rgb, { r: 5, g: 8, b: 15 }, 0.05) : _mix(rgb, white, 0.08), tabs = night ? bg : _mix(rgb, white, 0.2);
-  const strong = _readable(rgb, away, night ? 6.6 : 6, bg, _mix(white, bg, night ? 0.1 : 0.5)); // scritte da toccare e numeri
+  const strong = _readable(rgb, away, night ? 6.6 : 6.3, bg, _mix(white, bg, night ? 0.1 : 0.5)); // scritte da toccare e numeri
   const accent = night ? strong : _readable(rgb, black, 3, white), tint = night ? strong : rgb;
   // Pulsanti: bianco se sul colore scelto si legge già discretamente, altrimenti scuro; poi si ritoccano le tinte
   const ink = _contrast(white, rgb) >= 2.9 ? white : { r: 16, g: 21, b: 28 };
@@ -876,20 +876,18 @@ function applyBrandColors(hex, hex2) {
 
   set({
     "--bg": _toHex(bg), "--primary": _toHex(accent), "--accent": _toHex(accent), "--primary-dark": _toHex(strong),
-    "--muted": _toHex(_readable(soft, away, night ? 4.2 : 3.4, night ? bg : white)),
+    "--muted": _toHex(_readable(soft, away, night ? 10 : 6.8, bg, tabs)), // come nei temi: si legge anche sulle tinte
     "--ok": _toHex(strong),
     "--accent-bg": _rgba(tint, 0.10), "--accent-border": _rgba(tint, 0.30), "--accent-glow": _rgba(tint, 0.18),
     "--line": _rgba(tint, 0.14), "--line-strong": _rgba(tint, 0.30), "--grid-line": _rgba(tint, 0.06),
     "--top-line-a": _rgba(tint, 0.90), "--card-top-a": _rgba(tint, 0.50), "--card-corner": _rgba(tint, 0.10),
     "--blob1": _rgba(rgb, 0.26), "--blob3": _rgba(rgb, 0.18),
     "--tab-bg": _rgba(tabs, night ? 0.85 : 0.90), "--tab-border": _rgba(tint, night ? 0.06 : 0.14),
-    "--tab-text": _toHex(_readable(soft, away, 3, tabs)),
     "--tab-active-text": _toHex(_readable(strong, away, 4.6, _mix(tint, tabs, 0.14))),
     "--tab-active-bg": _rgba(tint, 0.14), "--tab-active-border": _rgba(tint, 0.32),
     "--btn-primary-bg": gradient(55, _mix(rgb, black, 0.72)), "--btn-primary-text": _toHex(ink),
     "--btn-primary-border": _rgba(tint, 0.45), "--btn-primary-glow": _rgba(rgb, 0.28), "--btn-primary-shine": "rgba(255,255,255,0.28)",
-    "--ui-strong": _toHex(strong), "--ui-main": "var(--btn-primary-bg)", "--ui-main-text": "var(--btn-primary-text)",
-    "--ui-main-line": "var(--btn-primary-border)", "--ui-day": "var(--btn-primary-bg)", "--ui-day-line": "transparent"
+    "--ui-strong": _toHex(strong), "--ui-day": "var(--btn-primary-bg)", "--ui-day-line": "transparent"
   });
 
   if (!valid(hex2) || hex2.toLowerCase() === hex.toLowerCase()) return;
@@ -990,7 +988,7 @@ const getScroll = () => app.scrollTop || window.scrollY || 0;
 function setScroll(y) { app.scrollTop = y; window.scrollTo(0, y); }
 
 // Dentro una scheda si può aprire altro: il giro (da "Oggi", "Salvati" o "Archivio") e il piano di più giorni
-// (da "Percorso"). Cambiando scheda resta aperto dov'era, con le sue modifiche in sospeso; ritoccando la
+// (da "Nuovo"). Cambiando scheda resta aperto dov'era, con le sue modifiche in sospeso; ritoccando la
 // scheda, o con la freccia in alto, si torna alla sua prima schermata.
 const barTab = view => view === "result" ? state.giroTab : view === "multiday" ? "route" : view;
 const viewIn = tab => tab === state.giroTab ? "result" : tab === "route" && state.planOpen ? "multiday" : tab;
@@ -1010,7 +1008,7 @@ function closeInside(tab) {
 
 function setActiveTab(tab) {
   const changed = state.activeTab !== tab;
-  setRouteSearch(false); // anche ritoccando "Percorso" mentre si cerca: si torna al modulo
+  setRouteSearch(false); // anche ritoccando "Nuovo" mentre si cerca: si torna al modulo
   if (changed) {
     closeSheet();
     finishRemoval();
@@ -1677,13 +1675,13 @@ function renderMenuGuide() {
       ${sec('<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
         "Creare un giro", `
         <ol>
-          <li>Vai nella scheda <b>Percorso</b> e tocca il <b>giorno</b>: oggi, domani, uno dei prossimi o <b>Altra</b> per il calendario.</li>
+          <li>Vai nella scheda <b>Nuovo</b> e tocca il <b>giorno</b>: oggi, domani, uno dei prossimi o <b>Altra</b> per il calendario.</li>
           <li>Partenza, arrivo, rientro e pranzo sono già impostati: li leggi nel riquadro in alto e li cambi con <b>Cambia</b>.</li>
           <li>Tocca <b>Aggiungi cliente o indirizzo</b> e scrivi il nome: trovi insieme i clienti dell'archivio e i luoghi di Google Maps. Con <b>+</b> si aggiungono, con <b>Fine</b> torni al giro.</li>
           <li>Se non lo trovi, <b>Inseriscilo a mano</b>. In archivio va solo ciò che scegli tu di salvare.</li>
           <li><b>Tocca una tappa</b> per cambiare durata del lavoro, orario (appuntamento o fascia) e note, per farla per prima, per andarci anche se è chiuso o per toglierla.</li>
           <li>Premi <b>Calcola il giro</b>: l'app trova l'ordine migliore rispettando orari, soste e pranzo, e lo salva.</li>
-          <li>Se le tappe sono troppe per una giornata, premi <b>Dividi su più giorni</b>. Se esci dal piano lo ritrovi in <b>Percorso</b> con <b>Riapri</b>, finché non chiudi l'app; per tenerlo usa <b>Salva giro</b>.</li>
+          <li>Se le tappe sono troppe per una giornata, premi <b>Dividi su più giorni</b>. Se esci dal piano lo ritrovi in <b>Nuovo</b> con <b>Riapri</b>, finché non chiudi l'app; per tenerlo usa <b>Salva giro</b>.</li>
         </ol>
       `)}
 
@@ -1833,7 +1831,7 @@ function renderMenuInfo() {
         <img src="/icons/icon-192.svg" alt="" style="width:44px;height:44px;border-radius:12px;flex-shrink:0;">
         <div>
           <p style="font-weight:700;font-size:1rem;margin:0;">Percorsi lavoro</p>
-          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.135 &mdash; dicembre 2026</p>
+          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.136 &mdash; dicembre 2026</p>
         </div>
       </div>
 
@@ -1842,6 +1840,15 @@ function renderMenuInfo() {
       <p style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Integrazioni</p>
       <ul class="info-list info-list-icons">
         <li>${state.mapApiConfigured ? _svg('<polyline points="20 6 9 17 4 12"/>', 14) + " Google Maps attivo — percorsi reali e ottimizzazione avanzata" : _svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 14) + " Google Maps non configurato — stime distanze locali"}</li>
+      </ul>
+
+      <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.136 — scritte più leggibili e scheda "Nuovo"</p>
+      <ul class="info-list">
+        <li><b>Scritte più leggibili in tutta l'app</b>: i nomi delle schede in basso, le etichette e le spiegazioni erano troppo pallidi. Ora si leggono bene di giorno e di notte, in ogni tema e con i colori aziendali.</li>
+        <li><b>La scheda "Percorso" si chiama "Nuovo"</b> e ha il segno +: è lì che si crea un giro, come prima.</li>
+        <li><b>Foglio stampato</b>: numeri, indirizzi e meteo non sono più in grigio chiaro.</li>
+        <li><b>Errori ed "Elimina"</b> sono in rosso anche nei temi chiari, dove sembravano marroni.</li>
+        <li><b>Il pulsante principale</b> resta del suo colore quando lo tocchi. Prima diventava bianco e per un attimo la scritta spariva.</li>
       </ul>
 
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.135 — le nuove schermate "Salvati" e "Archivio"</p>
@@ -1858,7 +1865,7 @@ function renderMenuInfo() {
       <ul class="info-list">
         <li><b>L'app si apre sulla giornata di oggi</b>: in grande la prossima tappa, con Naviga, Chiama, WhatsApp e Fatto; sotto, quello che viene dopo.</li>
         <li><b>Fatto</b> passa alla tappa successiva, anche quando manca la rete. Se lo tocchi per sbaglio c'è <b>Annulla</b>.</li>
-        <li><b>"Oggi" prende il posto di "Risultato"</b>: un giro si apre dentro la scheda da cui lo tocchi e la freccia in alto torna indietro. Il piano di più giorni si apre dentro Percorso.</li>
+        <li><b>"Oggi" prende il posto di "Risultato"</b>: un giro si apre dentro la scheda da cui lo tocchi e la freccia in alto torna indietro. Il piano di più giorni si apre dentro la scheda dei nuovi giri.</li>
         <li><b>Ricalcolare a giornata iniziata</b>: le tappe già fatte restano al loro posto, si riordinano solo le altre.</li>
         <li><b>Finito il giro</b>, o se oggi non ne hai, vedi i prossimi.</li>
         <li><b>Meteo</b>: durante la giornata si aggiorna da solo.</li>
@@ -5948,7 +5955,7 @@ function _buildPrintDoc(withPhones, withCosts, result, routeName, date, costOver
     ".ib{display:flex;flex-wrap:wrap;gap:0;border:1px solid #e0e0e0;border-radius:4px;overflow:hidden;margin-bottom:18px;font-size:9.5pt}",
     ".ib-item{display:flex;align-items:baseline;gap:8px;padding:7px 14px;border-right:1px solid #e0e0e0;flex:1;min-width:160px}",
     ".ib-item:last-child{border-right:none}",
-    ".ib-lbl{font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#888;white-space:nowrap}",
+    ".ib-lbl{font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#555;white-space:nowrap}",
     ".ib-val{font-size:9.5pt;color:#1a1a2e;font-weight:500}",
     "table{width:100%;border-collapse:collapse;margin-bottom:20px;font-size:10pt}",
     "thead tr{border-bottom:2px solid #1a1a2e}",
@@ -5957,19 +5964,19 @@ function _buildPrintDoc(withPhones, withCosts, result, routeName, date, costOver
     "tbody tr{border-bottom:1px solid #e8e8e8}",
     "tbody tr:last-child{border-bottom:2px solid #1a1a2e}",
     "td{padding:8px 8px;vertical-align:top;font-size:10pt;color:#1a1a2e}",
-    "td:first-child{text-align:center;color:#999;font-size:9pt;padding-top:10px;width:26px}",
-    ".n{font-weight:600;line-height:1.3}.s{font-size:8.5pt;color:#555;margin-top:2px;line-height:1.4}.s2{font-size:8pt;color:#999;margin-top:1px}.ph{font-size:8pt;color:#888}.wx{color:#8899aa;font-size:7.5pt;margin-left:4px}",
+    "td:first-child{text-align:center;color:#555;font-size:9pt;padding-top:10px;width:26px}",
+    ".n{font-weight:600;line-height:1.3}.s{font-size:8.5pt;color:#555;margin-top:2px;line-height:1.4}.s2{font-size:8pt;color:#555;margin-top:1px}.ph{font-size:8pt;color:#555}.wx{color:#4b5b6b;font-size:7.5pt;margin-left:4px}",
     "tr.brk td{background:#fafafa;color:#666;font-size:9.5pt;padding:6px 8px}",
-    "tr.home td{background:#f5f7fa;font-weight:600}tr.home td:first-child{color:#999}",
+    "tr.home td{background:#f5f7fa;font-weight:600}tr.home td:first-child{color:#555}",
     ".num{font-variant-numeric:tabular-nums}",
     ".summary{margin-top:4px;page-break-inside:avoid}",
-    ".ss{margin-bottom:14px}.stitle{font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#888;margin-bottom:8px;padding-bottom:4px;border-bottom:1px solid #e0e0e0}",
+    ".ss{margin-bottom:14px}.stitle{font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#555;margin-bottom:8px;padding-bottom:4px;border-bottom:1px solid #e0e0e0}",
     ".sg{display:grid;grid-template-columns:1fr 1fr;border:1px solid #e0e0e0;border-radius:4px;overflow:hidden}",
     ".sc{padding:9px 12px;border-right:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0}",
     ".sc:nth-child(2n){border-right:none}.sc:nth-last-child(-n+2){border-bottom:none}",
-    ".sl{font-size:8pt;color:#888;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}",
+    ".sl{font-size:8pt;color:#555;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}",
     ".sv{font-size:11pt;font-weight:700}.sv-total{font-size:13pt;color:#1d4ed8}",
-    ".df{margin-top:24px;padding-top:10px;border-top:1px solid #ddd;display:flex;justify-content:space-between;font-size:8pt;color:#aaa}",
+    ".df{margin-top:24px;padding-top:10px;border-top:1px solid #ddd;display:flex;justify-content:space-between;font-size:8pt;color:#666}",
     "@media print{body{padding:0}.df{position:fixed;bottom:0;left:32px;right:32px}}",
   ].join("");
 
@@ -6023,10 +6030,10 @@ function printRoute() {
   const _bg    = _isDk ? "#0d1117" : "#f0f4f8";
   const _bg2   = _isDk ? "#161d27" : "#ffffff";
   const _text  = _isDk ? "#e2e8f0" : "#1a202c";
-  const _muted = _isDk ? "#64748b" : "#64748b";
+  const _muted = _isDk ? "#a8b4c4" : "#4a5568";
   const _line  = _isDk ? "#1e293b" : "#e2e8f0";
   const _acc   = "#14b8a6";
-  const _accDk = "#0d9488";
+  const _btn   = "#0f766e";
 
   const html = `<!DOCTYPE html>
 <html lang="it">
@@ -6051,8 +6058,11 @@ function printRoute() {
   .opt-text { display: flex; flex-direction: column; gap: 3px; }
   .opt-label { font-weight: 600; font-size: .95rem; color: ${_text}; }
   .opt-desc { font-size: .8rem; color: ${_muted}; line-height: 1.4; }
-  button { width: 100%; padding: 14px; border: none; border-radius: 12px; font-size: 1rem; font-weight: 700; cursor: pointer; background: ${_acc}; color: #fff; letter-spacing: .01em; transition: background .15s, transform .1s; }
-  button:hover { background: ${_accDk}; }
+  .off { pointer-events: none; } /* spento, ma la spiegazione resta leggibile */
+  .off .check-wrap { opacity: .45; }
+  .off .opt-label { color: ${_muted}; }
+  button { width: 100%; padding: 14px; border: none; border-radius: 12px; font-size: 1rem; font-weight: 700; cursor: pointer; background: ${_btn}; color: #fff; letter-spacing: .01em; transition: background .15s, transform .1s; }
+  button:hover { background: #115e59; }
   button:active { transform: scale(.98); }
   @media print { body { background: white; } .card { box-shadow: none; border: none; } }
 </style>
@@ -6072,7 +6082,7 @@ function printRoute() {
         <span class="opt-desc">Aggiunge una colonna con i contatti di ogni tappa</span>
       </div>
     </label>
-    <label style="${costsAvailable ? "" : "opacity:.45;pointer-events:none"}">
+    <label${costsAvailable ? "" : ' class="off"'}>
       <div class="check-wrap"><input type="checkbox" id="opt-costs" ${costsAvailable ? "" : "disabled"}></div>
       <div class="opt-text">
         <span class="opt-label">Riepilogo costi</span>
@@ -6557,7 +6567,7 @@ async function openSavedRoute(id) {
   }
 }
 
-// Cambia la data di un giro salvato, senza toccare quello che si sta componendo in "Percorso".
+// Cambia la data di un giro salvato, senza toccare quello che si sta componendo in "Nuovo".
 async function rescheduleSavedRoute(id, scheduledDate) {
   const spinner = "Ricalcolo per la nuova data…";
   if (sameId(state.result?.id, id) && pendingWords().length) return replanFromResult({ scheduledDate }, { spinner }); // è quello aperto: valgono anche le sue modifiche
@@ -6629,7 +6639,7 @@ async function planCurrentRoute() {
 }
 
 // Pianificazione multi-giorno (V5): suddivide le tappe in più giornate (base unica
-// casa, finestra oraria, km minimi, n. giorni auto) e mostra l'elenco dentro la scheda "Percorso".
+// casa, finestra oraria, km minimi, n. giorni auto) e mostra l'elenco dentro la scheda "Nuovo".
 // Non svuota le tappe del form e non salva: il piano è una panoramica ricalcolabile.
 async function planMultiDayAction() {
   if (!routeReady()) return;
@@ -6750,7 +6760,7 @@ async function mdCreateRoutes() {
     await refreshFolders();
     await refreshSavedRoutes();
     Object.assign(state, savedListStart(folder?.id ?? null));
-    state.planOpen = false; // i giri ci sono: "Percorso" torna al modulo, il piano si riapre da lì
+    state.planOpen = false; // i giri ci sono: "Nuovo" torna al modulo, il piano si riapre da lì
     showToast(`${created} giri creati nella cartella "${name}"`);
     setActiveTab("saved");
   } catch (e) {

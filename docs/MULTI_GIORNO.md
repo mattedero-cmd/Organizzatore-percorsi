@@ -409,7 +409,7 @@ come dicevano i verificatori: sul giro reale **non risolve**. Non è stata integ
   `/api/plan-multiday` con data odierna → vista giornate) ed elimina. `refreshMultiDayPlans` al boot.
 - `state.mdStops` = tappe originali del giro corrente (settate in `planMultiDayAction` e `recalcSavedMultiDay`).
 - **Dove si vede il piano (v5.134)**: la scheda "Risultato" non c'è più. Il piano è la schermata `multiday`, aperta
-  DENTRO la scheda "Percorso" (`showMultiDayPlan(res)`, `state.planOpen`). La freccia in alto o ritoccare "Percorso"
+  DENTRO la scheda "Nuovo" (fino alla v5.135 "Percorso"; `showMultiDayPlan(res)`, `state.planOpen`). La freccia in alto o ritoccare "Nuovo"
   tornano al modulo, dove la riga "Piano su N giorni… Riapri" (`openPlanHtml`, `#md-reopen`) lo riapre con gli
   spostamenti fatti a mano. Aprire un giro singolo non lo butta più via. Vive in memoria: chiudendo l'app resta
   solo se si è usato "Salva giro".
