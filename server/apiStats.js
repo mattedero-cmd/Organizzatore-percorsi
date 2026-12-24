@@ -76,9 +76,12 @@ export async function initApiStatsTable() {
       );
     `);
   }
-  // Flush every minute, also flush on SIGTERM
-  setInterval(flush, FLUSH_INTERVAL_MS);
-  process.once("SIGTERM", flush);
+  // Si salva ogni minuto e alla chiusura. Ascoltando SIGTERM Node non esce più da solo: in locale lo si fa qui.
+  setInterval(flush, FLUSH_INTERVAL_MS).unref();
+  process.once("SIGTERM", async () => {
+    await flush();
+    if (!process.env.VERCEL) process.exit(0);
+  });
 }
 
 // ── Admin query ───────────────────────────────────────────────────────────────

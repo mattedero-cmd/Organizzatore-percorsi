@@ -29,8 +29,7 @@ const CITY_COORDS = {
   "bolzano": [46.498, 11.354], "verona": [45.438, 10.992],
   "brescia": [45.541, 10.211], "milano": [45.464, 9.190],
   "padova": [45.407, 11.877], "vicenza": [45.546, 11.535],
-  "venezia": [45.440, 12.315], "mantova": [45.156, 10.791],
-  "altopiano della vigolana": [46.004, 11.196], "vigolana": [46.004, 11.196]
+  "venezia": [45.440, 12.315], "mantova": [45.156, 10.791]
 };
 
 function localGeocode(place) {
@@ -106,7 +105,8 @@ export async function resolvePlace(place) {
   }
   const local = localGeocode(place);
   if (local) return local;
-  return { lat: 46.004, lng: 11.196, source: "local-estimate", notFound };
+  const [lat, lng] = CITY_COORDS.trento;
+  return { lat, lng, source: "local-estimate", notFound };
 }
 
 // true se la posizione si può usare per pianificare (non il segnaposto di un indirizzo ignoto).

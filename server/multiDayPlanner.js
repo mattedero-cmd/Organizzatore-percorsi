@@ -998,7 +998,7 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
     } catch { /* lasciamo null: senza casa il clustering usa la prima tappa come riferimento */ }
   }
   if (!home.lat || !home.lng) {
-    throw new Error("Imposta un punto di partenza (casa/ufficio) con indirizzo valido.");
+    throw Object.assign(new Error("Imposta un punto di partenza (casa/ufficio) con indirizzo valido."), { status: 400 });
   }
 
   const startMin = parseTime(payload.startTime || settings.startTime || "08:00") ?? parseTime("08:00");
@@ -1053,7 +1053,7 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
     }
   } else {
     const rawStops = payload.stops || [];
-    if (!rawStops.length) throw new Error("Aggiungi almeno una tappa.");
+    if (!rawStops.length) throw Object.assign(new Error("Aggiungi almeno una tappa."), { status: 400 });
     const stops = await Promise.all(rawStops.map(ensureCoords));
     noCoords.push(...stops.filter(s => !s.lat || !s.lng));
     const withCoords = stops.filter(s => s.lat && s.lng);
@@ -1092,7 +1092,7 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
     };
     clusters = await buildDayClusters(withCoords, home, budgetMin, opts, dayFeasible);
   }
-  if (!clusters.length) throw new Error("Aggiungi almeno una tappa con indirizzo valido.");
+  if (!clusters.length) throw Object.assign(new Error("Aggiungi almeno una tappa con indirizzo valido."), { status: 400 });
   const totalStopsCount = clusters.reduce((n, d) => n + d.length, 0);
 
   const days = [];
@@ -1165,6 +1165,7 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
       budgetMinutes: budgetMin,
       unassignedNoCoords: noCoords.map(s => s.customer || s.label || s.fullAddress || "tappa senza indirizzo"),
     },
+    unassigned: noCoords, // intere: salvando o ricalcolando il piano non devono sparire
     days,
     debug: debugLog,
   };

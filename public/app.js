@@ -45,7 +45,6 @@ const I = {
   trash:    (s) => _svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>', s),
   edit:     (s) => _svg('<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>', s),
   copy:     (s) => _svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', s),
-  play:     (s) => _svg('<polygon points="5 3 19 12 5 21 5 3"/>', s),
   navigate: (s) => _svg('<polygon points="3 11 22 2 13 21 11 13 3 11"/>', s),
   refresh:  (s) => _svg('<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/>', s),
   map:      (s) => _svg('<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>', s),
@@ -67,17 +66,14 @@ const I = {
   contacts: (s) => _svg('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>', s),
   arrowLeft:(s) => _svg('<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>', s),
   save:     (s) => _svg('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>', s),
-  checkCircle:(s)=>_svg('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>', s),
   fork:     (s) => _svg('<line x1="8" y1="6" x2="8" y2="2"/><line x1="16" y1="6" x2="16" y2="2"/><path d="M8 6a4 4 0 0 0 0 8v8"/><path d="M16 6a4 4 0 0 1 0 8v-4h-4"/>', s),
   coffee:   (s) => _svg('<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/>', s),
   list:     (s) => _svg('<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', s),
   folder:   (s) => _svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>', s),
   car:      (s) => _svg('<path d="M5 17H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v9a2 2 0 0 1-2 2h-3"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>', s),
-  wrench:   (s) => _svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>', s),
   upload:   (s) => _svg('<polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/>', s),
   clock:    (s) => _svg('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>', s),
   lock:     (s) => _svg('<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', s),
-  key:      (s) => _svg('<path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/>', s),
   whatsapp: (s) => _svg('<path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.127.558 4.122 1.532 5.851L0 24l6.318-1.508A11.955 11.955 0 0 0 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.816 9.816 0 0 1-5.034-1.387l-.36-.214-3.742.893.925-3.65-.235-.374A9.773 9.773 0 0 1 2.182 12C2.182 6.57 6.57 2.182 12 2.182c5.43 0 9.818 4.388 9.818 9.818 0 5.43-4.388 9.818-9.818 9.818z"/>', s),
   bookmark: (s) => _svg('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>', s),
   search:   (s) => _svg('<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>', s),
@@ -85,7 +81,6 @@ const I = {
   order:    (s) => _svg('<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>', s),
   euro:     (s) => _svg('<path d="M18 5.5A8 8 0 1 0 18 18.5M3 10h10M3 14h10"/>', s),
   note:     (s) => _svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>', s),
-  mapPin:   (s) => _svg('<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', s),
 };
 
 function phoneIcon(type) {
@@ -112,20 +107,20 @@ function snapTime5(hhmm) {
   return String(h).padStart(2, "0") + ":" + String(mi).padStart(2, "0");
 }
 
+// Numero come lo vuole WhatsApp: prefisso internazionale e niente altro. Il 39 è il prefisso solo se dopo c'è un numero
+// intero: i cellulari 391, 392, 393… cominciano così anche da soli.
 function formatPhoneForWhatsApp(phone) {
-  let n = String(phone || "").replace(/[\s\-().+]/g, ""); // strip anche il '+'
-  if (!n) return null;
-  if (n.startsWith("00")) n = n.slice(2);
-  if (!n.startsWith("39")) n = "39" + n;
-  return n;
+  const text = String(phone || "").trim(), digits = text.replace(/\D/g, "");
+  if (!digits) return null;
+  if (text.startsWith("+")) return digits;
+  if (digits.startsWith("00")) return digits.slice(2);
+  return digits.startsWith("39") && digits.length > 10 ? digits : `39${digits}`;
 }
 
-// Tipo telefono dal numero: cellulare IT inizia per 3 (dopo lo strip del prefisso 39).
+// Tipo di telefono dal numero: i cellulari italiani cominciano per 3
 function detectPhoneType(phone) {
-  const digits = String(phone || "").replace(/\D/g, "");
-  if (!digits) return "";
-  const local = digits.startsWith("39") ? digits.slice(2) : digits;
-  return local.startsWith("3") ? "cell" : "fisso";
+  const full = formatPhoneForWhatsApp(phone);
+  return !full ? "" : full.startsWith("393") ? "cell" : "fisso";
 }
 
 function parseTimeToMinutes(t) {
@@ -227,493 +222,6 @@ function readForm(form) {
   return Object.fromEntries(new FormData(form).entries());
 }
 
-// ── IndexedDB local store ─────────────────────────────────────────────────────
-
-const IDB_NAME = "percorsi-lavoro";
-const IDB_VERSION = 2;
-let _idb = null;
-
-function openIdb() {
-  if (_idb) return Promise.resolve(_idb);
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(IDB_NAME, IDB_VERSION);
-    req.onupgradeneeded = e => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains("addresses"))
-        db.createObjectStore("addresses", { keyPath: "id", autoIncrement: true });
-      if (!db.objectStoreNames.contains("routes"))
-        db.createObjectStore("routes", { keyPath: "id", autoIncrement: true });
-      if (!db.objectStoreNames.contains("settings"))
-        db.createObjectStore("settings", { keyPath: "key" });
-      if (!db.objectStoreNames.contains("folders"))
-        db.createObjectStore("folders", { keyPath: "id", autoIncrement: true });
-      if (!db.objectStoreNames.contains("multiday_plans"))
-        db.createObjectStore("multiday_plans", { keyPath: "id", autoIncrement: true });
-      // v2: coda durabile delle mutazioni da inviare al server (sync offline affidabile)
-      if (!db.objectStoreNames.contains("outbox"))
-        db.createObjectStore("outbox", { keyPath: "seq", autoIncrement: true });
-    };
-    req.onsuccess = e => { _idb = e.target.result; resolve(_idb); };
-    req.onerror = () => reject(req.error);
-  });
-}
-
-function idbGetAll(store) {
-  return openIdb().then(db => new Promise((res, rej) => {
-    const r = db.transaction(store, "readonly").objectStore(store).getAll();
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  }));
-}
-function idbGet(store, key) {
-  return openIdb().then(db => new Promise((res, rej) => {
-    const r = db.transaction(store, "readonly").objectStore(store).get(key);
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  }));
-}
-function idbPut(store, value) {
-  return openIdb().then(db => new Promise((res, rej) => {
-    const r = db.transaction(store, "readwrite").objectStore(store).put(value);
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  }));
-}
-function idbAdd(store, value) {
-  return openIdb().then(db => new Promise((res, rej) => {
-    const r = db.transaction(store, "readwrite").objectStore(store).add(value);
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  }));
-}
-function idbDelete(store, key) {
-  return openIdb().then(db => new Promise((res, rej) => {
-    const r = db.transaction(store, "readwrite").objectStore(store).delete(key);
-    r.onsuccess = () => res();
-    r.onerror = () => rej(r.error);
-  }));
-}
-
-// ONLINE-FIRST (v5.080, richiesta del titolare): il server è tornato la fonte dei
-// dati, come prima della v5.065. NESSUN percorso è più gestito da IndexedDB:
-// tutte le chiamate api() vanno al server. Il codice localApi/outbox/sync resta
-// sotto, dormiente, solo per la BONIFICA una-tantum dell'outbox al primo login
-// (le modifiche fatte offline durante il periodo di guasto non vanno perse).
-const _LOCAL_PREFIXES = [];
-
-function _isLocal() {
-  return false;
-}
-
-function _addrMatches(addr, q) {
-  if (!q) return true;
-  const lo = q.toLowerCase();
-  return ["customer", "activity", "location", "fullAddress", "notes"].some(k => (addr[k] || "").toLowerCase().includes(lo));
-}
-
-// Low-level server fetch (bypasses localApi routing, used for sync)
-async function _serverFetch(path, options = {}) {
-  const res = await fetch(window.location.origin + path, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
-    signal: options.signal || timeoutSignal(options.timeoutMs || 30000)
-  });
-  if (!res.ok) {
-    const err = new Error(`sync error ${res.status}`);
-    err.status = res.status; // il chiamante distingue rifiuto permanente (4xx) da guasto temporaneo
-    throw err;
-  }
-  return res.json().catch(() => ({}));
-}
-
-// Dopo una scrittura locale, accoda la mutazione nell'OUTBOX durabile (sopravvive a
-// reload/offline) e prova a svuotarlo. Non più fire-and-forget: una scrittura/cancellazione
-// fatta offline NON viene persa e verrà inviata al server al prossimo flush (online).
-function _bgSync(path, options, localId) {
-  if (!state._syncEnabled) return;
-  const method = (options.method || "GET").toUpperCase();
-  if (method === "GET") return;
-  const store = _pathToStore(path.split("?")[0]);
-  // recId: per POST è l'id locale appena creato; per PUT/PATCH/DELETE è l'id nel path.
-  let recId = localId ?? null;
-  if (recId == null) {
-    const m = path.match(/\/(\d+)(?:\/[a-z-]+)?$/);
-    if (m) recId = Number(m[1]);
-  }
-  _outboxEnqueue({ store, method, path, body: options.body || null, recId })
-    .then(() => flushOutbox()).catch(() => {});
-}
-
-function _pathToStore(bare) {
-  if (bare === "/api/addresses" || bare.startsWith("/api/addresses/")) return "addresses";
-  if (bare === "/api/routes" || bare.startsWith("/api/routes/")) return "routes";
-  if (bare === "/api/folders" || bare.startsWith("/api/folders/")) return "folders";
-  if (bare === "/api/multiday-plans" || bare.startsWith("/api/multiday-plans/")) return "multiday_plans";
-  return null;
-}
-
-function _outboxEnqueue(entry) {
-  return idbAdd("outbox", entry); // seq autoincrement → ordine FIFO garantito
-}
-
-// Svuota l'outbox in ordine. Riconcilia gli id: quando il server assegna un id diverso
-// a una POST, mappa recId→idServer per quel flush e sposta il record locale, così PUT/DELETE
-// successivi della stessa entità (stesso flush) colpiscono l'id giusto. Si ferma al primo
-// errore di rete e ritenta al flush successivo, preservando l'ordine.
-let _flushing = false;
-async function flushOutbox() {
-  if (!state._syncEnabled || _flushing) return;
-  _flushing = true;
-  try {
-    const entries = (await idbGetAll("outbox")).sort((a, b) => a.seq - b.seq);
-    const idMap = {}; // recId locale → id server (entro questo flush)
-    for (const e of entries) {
-      try {
-        let path = e.path;
-        if (e.recId != null && idMap[e.recId] != null && idMap[e.recId] !== e.recId) {
-          path = path.replace(new RegExp(`/${e.recId}(/|$)`), `/${idMap[e.recId]}$1`);
-        }
-        const resp = await _serverFetch(path, { method: e.method, body: e.body || undefined });
-        if (e.method === "POST" && e.store && resp?.id != null && e.recId != null && resp.id !== e.recId) {
-          idMap[e.recId] = resp.id;
-          // Il remap del record locale è best-effort: se IndexedDB fa i capricci NON deve
-          // bloccare la coda (la scrittura sul server è già riuscita).
-          try {
-            const rec = await idbGet(e.store, e.recId);
-            if (rec) { await idbDelete(e.store, e.recId); await idbPut(e.store, { ...rec, id: resp.id }); }
-          } catch { /* remap locale saltato */ }
-        }
-        await idbDelete("outbox", e.seq);
-      } catch (err) {
-        // Rifiuto PERMANENTE del server (4xx, tranne 408/429): ritentare è inutile e
-        // avvelena la coda per sempre (bug confermato: una entry rifiutata in testa
-        // bloccava tutte le successive e riprovava a ogni avvio → tempesta di richieste).
-        const st = Number(err?.status || 0);
-        if (st >= 400 && st < 500 && st !== 401 && st !== 408 && st !== 429) {
-          console.warn(`Outbox: modifica rifiutata dal server (${st}) — scartata:`, e.method, e.path);
-          await idbDelete("outbox", e.seq).catch(() => {});
-          continue;
-        }
-        break; // guasto temporaneo (rete/5xx/timeout/401): riprova al prossimo flush mantenendo l'ordine
-      }
-    }
-  } finally {
-    _flushing = false;
-  }
-}
-
-// Sync server → IndexedDB (pull). Chiamata all'avvio quando l'auth riesce.
-// Prima svuota l'OUTBOX (così i delete/create/update offline raggiungono il server PRIMA
-// del pull → niente "risurrezioni"), poi tira i dati e fa un MERGE NON DISTRUTTIVO:
-// salta i record con un delete ancora in coda e preserva i record con create/update non
-// ancora sincronizzati.
-async function syncFromServer() {
-  try {
-    await flushOutbox();
-    // op rimaste in coda (ancora offline / server ko): non sovrascriverle col server
-    const pending = await idbGetAll("outbox");
-    const writes = {}, deletes = {};
-    for (const e of pending) {
-      if (!e.store || e.recId == null) continue;
-      (e.method === "DELETE" ? (deletes[e.store] ||= new Set()) : (writes[e.store] ||= new Set())).add(e.recId);
-    }
-    const [addresses, routes, settings, folders, plans] = await Promise.all([
-      _serverFetch("/api/addresses?search=").catch(() => null),
-      _serverFetch("/api/routes?full=1").catch(() => null), // full=1: include rows/weather per l'apertura offline
-      _serverFetch("/api/settings").catch(() => null),
-      _serverFetch("/api/folders").catch(() => null),
-      _serverFetch("/api/multiday-plans").catch(() => null),
-    ]);
-    await Promise.all([
-      addresses && _applyPull("addresses", addresses, writes.addresses, deletes.addresses, false),
-      routes    && _applyPull("routes", routes, writes.routes, deletes.routes, true),
-      folders   && _applyPull("folders", folders, writes.folders, deletes.folders, false),
-      plans     && _applyPull("multiday_plans", plans, writes.multiday_plans, deletes.multiday_plans, false),
-      // settings: non sovrascrivere se c'è un PUT settings ancora in coda (store null → non in writes)
-      (settings && !pending.some(e => e.path === "/api/settings")) && idbPut("settings", { key: "main", value: settings }),
-    ].filter(Boolean));
-    try { localStorage.setItem("_lastSync", new Date().toISOString()); } catch {}
-  } catch { /* offline or server down — silently skip */ }
-}
-
-// Applica i dati del server a uno store con merge non distruttivo:
-// - scarta i record server che hanno un DELETE locale ancora in coda (non risorgono)
-// - mantiene i record locali con CREATE/UPDATE ancora in coda e non presenti sul server
-// - preserveDetail (giri): se il record server è solo un riassunto, tiene il dettaglio locale
-async function _applyPull(store, serverRecords, pendingWrites, pendingDeletes, preserveDetail) {
-  let incoming = pendingDeletes ? serverRecords.filter(r => !pendingDeletes.has(r.id)) : serverRecords.slice();
-  if (preserveDetail) {
-    const existing = {};
-    (await idbGetAll(store)).forEach(r => { existing[r.id] = r; });
-    incoming = incoming.map(r => {
-      const hasDetail = r.payload || (Array.isArray(r.rows) && r.rows.length);
-      if (hasDetail) return r;
-      const ex = existing[r.id];
-      return ex && (ex.payload || ex.rows)
-        ? { ...r, payload: ex.payload, rows: ex.rows, weather: ex.weather, finalLeg: ex.finalLeg }
-        : r;
-    });
-  }
-  if (pendingWrites && pendingWrites.size) {
-    // i record con create/update non ancora sincronizzato vincono sulla versione server
-    const locals = new Map();
-    for (const r of await idbGetAll(store)) if (pendingWrites.has(r.id)) locals.set(r.id, r);
-    incoming = incoming.map(r => locals.has(r.id) ? locals.get(r.id) : r);
-    const present = new Set(incoming.map(r => r.id));
-    for (const [id, r] of locals) if (!present.has(id)) incoming.push(r);
-  }
-  return _idbReplaceAll(store, incoming);
-}
-
-// Replace all records in an IndexedDB store with a new array.
-async function _idbReplaceAll(store, records) {
-  const db = await openIdb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(store, "readwrite");
-    const s = tx.objectStore(store);
-    s.clear();
-    records.forEach(r => s.put(r));
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-// Record giro per IndexedDB: campi riassuntivi in cima (per la lista) + payload completo
-// (rows/weather/finalLeg per l'apertura). Stessa forma che il server restituisce con ?full=1.
-function _routeToLocalRecord(result) {
-  const stops = (result.rows || result.plannedStops || []).filter(s => !s.type);
-  const sum = result.summary || {};
-  return {
-    id: result.id,
-    name: result.name || "Giro salvato",
-    scheduledDate: result.scheduledDate || "",
-    startLabel: result.start?.label || result.startLabel || "",
-    startAddress: result.start?.address || result.startAddress || "",
-    endLabel: result.end?.label || result.endLabel || "",
-    endAddress: result.end?.address || result.endAddress || "",
-    startTime: result.startTime || sum.dayStart || "",
-    totalKm: Number(sum.totalKm ?? result.totalKm ?? 0),
-    totalDriveMinutes: Number(sum.totalDriveMinutes ?? 0),
-    totalWorkMinutes: Number(sum.totalWorkMinutes ?? 0),
-    totalCost: Number(sum.totalCost ?? 0),
-    plannedStops: stops.map(s => ({ customer: s.customer || "", location: s.location || "", addressId: s.addressId, stopUid: s.uid || s.stopUid, stopPart: s.stopPart, addressType: s.addressType })),
-    source: result.source ?? null,
-    sharedBy: result.sharedBy ?? null,
-    folderId: result.folderId ?? null,
-    notes: result.notes ?? "",
-    payload: result
-  };
-}
-
-// Da un record IndexedDB (wrapper {meta..., payload}) al giro "piatto" (rows in cima) che il
-// server (saveRoute), la condivisione e l'import si aspettano. I campi meta del wrapper
-// (name, label/address, scheduledDate, notes) sovrascrivono il payload perché saveRoute li legge piatti.
-function _routeRecordToFlat(rec) {
-  if (!rec || !rec.payload) return rec; // già piatto o legacy summary
-  return {
-    ...rec.payload,
-    id: rec.id,
-    name: rec.name ?? rec.payload.name,
-    scheduledDate: rec.scheduledDate ?? rec.payload.scheduledDate,
-    startLabel: rec.startLabel, startAddress: rec.startAddress,
-    endLabel: rec.endLabel, endAddress: rec.endAddress,
-    source: rec.source ?? rec.payload.source ?? null,
-    folderId: rec.folderId ?? null,
-    notes: rec.notes ?? ""
-  };
-}
-
-// Weekly backup: push all IndexedDB data to server.
-async function _weeklyBackupIfDue() {
-  if (!state._syncEnabled) return;
-  try {
-    const last = localStorage.getItem("_lastBackup");
-    const daysSince = last ? (Date.now() - new Date(last).getTime()) / 86400000 : 999;
-    if (daysSince < 7) return;
-    await _pushBackupToServer();
-    localStorage.setItem("_lastBackup", new Date().toISOString());
-  } catch {}
-}
-
-async function _pushBackupToServer() {
-  const [addresses, routesRaw, settings, folders, plans] = await Promise.all([
-    idbGetAll("addresses"),
-    idbGetAll("routes"),
-    idbGet("settings", "main").then(s => s?.value || {}),
-    idbGetAll("folders"),
-    idbGetAll("multiday_plans"),
-  ]);
-  // I record giro hanno il giro completo dentro .payload: il server vuole il giro "piatto"
-  // (summary + name/label in cima), quindi spacchettiamo preservando i campi meta del wrapper.
-  const routes = routesRaw.map(_routeRecordToFlat);
-  await _serverFetch("/api/backup", {
-    method: "POST",
-    body: JSON.stringify({ addresses, routes, settings, folders, plans })
-  }).catch(() => {}); // silently ignore if server down
-}
-
-async function localApi(path, options = {}) {
-  const method = (options.method || "GET").toUpperCase();
-  const body = options.body ? JSON.parse(options.body) : null;
-  const [bare, qs] = path.split("?");
-  const params = new URLSearchParams(qs || "");
-
-  // Settings
-  if (bare === "/api/settings") {
-    if (method === "GET") { const s = await idbGet("settings", "main"); return s ? s.value : {}; }
-    if (method === "PUT") {
-      await idbPut("settings", { key: "main", value: body });
-      _bgSync(path, options);
-      return body;
-    }
-  }
-
-  // Folders
-  if (bare === "/api/folders") {
-    if (method === "GET") return idbGetAll("folders");
-    if (method === "POST") {
-      const id = await idbAdd("folders", { ...body });
-      _bgSync(path, options, id);
-      return { ...body, id };
-    }
-  }
-  const folderMatch = bare.match(/^\/api\/folders\/(\d+)$/);
-  if (folderMatch) {
-    const id = Number(folderMatch[1]);
-    if (method === "PUT") { await idbPut("folders", { ...body, id }); _bgSync(path, options); return { ...body, id }; }
-    if (method === "DELETE") { await idbDelete("folders", id); _bgSync(path, options); return {}; }
-  }
-
-  // Addresses — opening hours check (local, no sync needed)
-  // Ritorna la STESSA forma del server: { isOpen, openNow, weekdayText, placeId }.
-  const openingMatch = bare.match(/^\/api\/addresses\/(\d+)\/opening$/);
-  if (openingMatch) {
-    const addr = await idbGet("addresses", Number(openingMatch[1]));
-    if (!addr) throw new Error("Indirizzo non trovato");
-    const date = params.get("date") || new Date().toISOString().slice(0, 10);
-    const now = new Date();
-    const dayIdx = new Date(date + "T12:00:00").getDay(); // 0=domenica
-    const targetMin = now.getHours() * 60 + now.getMinutes();
-    const wh = addr.weeklyHours || null; // chiave numerica 0-6 (o stringa dopo round-trip JSON)
-    const toMin = t => { if (!t) return null; const [h, m] = String(t).split(/[:.]/).map(Number); return h * 60 + (m || 0); };
-    const inSlot = (o, c) => { const a = toMin(o), b = toMin(c); return a != null && b != null && targetMin >= a && targetMin < b; };
-    let isOpen = null; // null = sconosciuto, true/false = aperto/chiuso (come il server)
-    if (wh) {
-      const day = wh[dayIdx] || wh[String(dayIdx)];
-      if (day) {
-        if (day.closed) isOpen = false;
-        else if (day.continuous) isOpen = inSlot(day.openMorning, day.closeAfternoon);
-        else if (day.openMorning || day.openAfternoon) isOpen = inSlot(day.openMorning, day.closeMorning) || inSlot(day.openAfternoon, day.closeAfternoon);
-      }
-    }
-    let weekdayText = null;
-    if (wh) {
-      const NAMES = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
-      weekdayText = [1, 2, 3, 4, 5, 6, 0].map(d => { // lunedì-first, come il consumer UI
-        const h = wh[d] || wh[String(d)] || {};
-        let times = "Chiuso";
-        if (!h.closed) {
-          if (h.continuous && h.openMorning && h.closeAfternoon) times = `${h.openMorning}–${h.closeAfternoon}`;
-          else {
-            const parts = [];
-            if (h.openMorning && h.closeMorning) parts.push(`${h.openMorning}–${h.closeMorning}`);
-            if (h.openAfternoon && h.closeAfternoon) parts.push(`${h.openAfternoon}–${h.closeAfternoon}`);
-            times = parts.join(", ") || "Chiuso";
-          }
-        }
-        return `${NAMES[d]}: ${times}`;
-      });
-    }
-    return { isOpen, openNow: isOpen, weekdayText, placeId: null };
-  }
-
-  // Addresses
-  const addrMatch = bare.match(/^\/api\/addresses\/(\d+)$/);
-  if (addrMatch) {
-    const id = Number(addrMatch[1]);
-    if (method === "GET") { const a = await idbGet("addresses", id); if (!a) throw new Error("Non trovato"); return a; }
-    if (method === "PUT") { await idbPut("addresses", { ...body, id }); _bgSync(path, options); return { ...body, id }; }
-    if (method === "DELETE") { await idbDelete("addresses", id); _bgSync(path, options); return {}; }
-  }
-  if (bare === "/api/addresses") {
-    if (method === "GET") {
-      const all = await idbGetAll("addresses");
-      const q = params.get("search") || "";
-      // Stesso ordinamento del server: activity, poi customer (vuoti in fondo), poi location, poi id.
-      const norm = v => (v || "").trim().toLowerCase();
-      const cmpNullsLast = (x, y) => (!x && !y) ? 0 : !x ? 1 : !y ? -1 : x.localeCompare(y);
-      return all.filter(a => _addrMatches(a, q)).sort((a, b) =>
-        cmpNullsLast(norm(a.activity), norm(b.activity)) ||
-        cmpNullsLast(norm(a.customer), norm(b.customer)) ||
-        (a.location || "").toLowerCase().localeCompare((b.location || "").toLowerCase()) ||
-        (Number(a.id) - Number(b.id))
-      );
-    }
-    if (method === "POST") {
-      const id = await idbAdd("addresses", { ...body });
-      _bgSync(path, options, id);
-      return { ...body, id };
-    }
-  }
-
-  // Routes
-  if (bare === "/api/routes") {
-    if (method === "GET") return idbGetAll("routes");
-    if (method === "POST") {
-      // Localmente salviamo il wrapper canonico (summary in cima + payload completo) così
-      // lista e apertura funzionano; al server inviamo il giro "piatto" che saveRoute si aspetta.
-      const flat = body?.payload ? _routeRecordToFlat(body) : body;
-      const rec = _routeToLocalRecord(flat);
-      delete rec.id; // nuovo record: id autoincrement locale
-      const id = await idbAdd("routes", rec);
-      _bgSync(path, { ...options, body: JSON.stringify(flat) }, id);
-      return { ...rec, id };
-    }
-  }
-  const routeMatch = bare.match(/^\/api\/routes\/(\d+)$/);
-  if (routeMatch) {
-    const id = Number(routeMatch[1]);
-    if (method === "GET") { const r = await idbGet("routes", id); if (!r) throw new Error("Giro non trovato"); return r; }
-    if (method === "PUT") {
-      // PUT può arrivare con solo { name } (rinomina): merge per non perdere il payload.
-      const ex = await idbGet("routes", id) || {};
-      const upd = { ...ex, ...body, id }; await idbPut("routes", upd); _bgSync(path, options); return upd;
-    }
-    if (method === "PATCH") {
-      const ex = await idbGet("routes", id); if (!ex) throw new Error("Giro non trovato");
-      const upd = { ...ex, ...body }; await idbPut("routes", upd); _bgSync(path, options); return upd;
-    }
-    if (method === "DELETE") { await idbDelete("routes", id); _bgSync(path, options); return {}; }
-  }
-  const routeFolderMatch = bare.match(/^\/api\/routes\/(\d+)\/folder$/);
-  if (routeFolderMatch) {
-    const id = Number(routeFolderMatch[1]);
-    const ex = await idbGet("routes", id);
-    if (ex) { await idbPut("routes", { ...ex, folderId: body?.folderId ?? null }); _bgSync(path, options); }
-    return {};
-  }
-
-  // Multiday plans
-  if (bare === "/api/multiday-plans") {
-    // Il server deriva stopCount da payload.stops.length: replichiamo per non mostrare "undefined tappe".
-    if (method === "GET") return (await idbGetAll("multiday_plans"))
-      .map(rec => ({ ...rec, stopCount: rec.stopCount ?? (Array.isArray(rec.payload?.stops) ? rec.payload.stops.length : 0) }));
-    if (method === "POST") {
-      const rec = { ...body, stopCount: Array.isArray(body.payload?.stops) ? body.payload.stops.length : 0 };
-      const id = await idbAdd("multiday_plans", rec);
-      _bgSync(path, options, id);
-      return { ...rec, id };
-    }
-  }
-  const mdMatch = bare.match(/^\/api\/multiday-plans\/(\d+)$/);
-  if (mdMatch) {
-    const id = Number(mdMatch[1]);
-    if (method === "DELETE") { await idbDelete("multiday_plans", id); _bgSync(path, options); return {}; }
-  }
-
-  throw new Error(`localApi: path non gestito: ${method} ${path}`);
-}
-
 // Segnale di timeout universale (AbortController + setTimeout; supportato ovunque, a differenza di
 // AbortSignal.timeout che è iOS 16+). Senza timeout, un server lento/bloccato appende l'app allo
 // splash o le chiamate restano appese per sempre.
@@ -735,7 +243,6 @@ function networkError(err) {
 }
 
 async function api(path, options = {}) {
-  if (_isLocal(path)) return localApi(path, options);
   let res;
   try {
     res = await fetch(window.location.origin + path, {
@@ -748,13 +255,8 @@ async function api(path, options = {}) {
   }
   const payload = await res.json().catch(() => ({}));
   if (res.status === 401) {
-    // Online-first: sessione scaduta = si torna al login (com'era prima della v5.065).
-    // Nessuna "modalità locale" silenziosa.
-    state.user = null;
-    state._authVerified = false;
-    state._syncEnabled = false;
-    renderAuthScreen(false);
-    throw new Error("Sessione scaduta. Effettua di nuovo il login.");
+    if (state.user) signedOut("Sessione scaduta: accedi di nuovo");
+    throw new Error("Sessione scaduta: accedi di nuovo");
   }
   if (!res.ok) {
     throw Object.assign(new Error(payload.error || `Il server non ha risposto (errore ${res.status}): riprova tra poco`), { status: res.status });
@@ -780,6 +282,7 @@ const state = {
   googleMapsKey: "",
   googleMapsReady: false,
   googleClientId: "",
+  configLoaded: false,    // chiave delle mappe arrivata: senza, ricerca di Google e mappe restano spente
   navigatorPref: (() => { try { return localStorage.getItem("navigatorPref") || "google"; } catch { return "google"; } })(),
   mapApiConfigured: false,
   allAddresses: [],
@@ -793,7 +296,10 @@ const state = {
   contactDrafts: {},      // contatti modificati e non ancora salvati: id (o "new") → campi del modulo
   importWizard: null,     // contatti importati ancora da rivedere: { contacts, index, saved, skipped }
   statsTab: "summary", // "summary" | "months"
-  settings: { kmRate: 0.65, driveHourRate: 22, workHourRate: 60 },
+  settings: { kmRate: 0.65, driveHourRate: 22, workHourRate: 60, brandColor: _savedTheme.brandColor, brandColor2: _savedTheme.brandColor2 },
+  settingsLoaded: false,  // finché non arrivano quelle vere, queste non vanno né mostrate né salvate
+  preview: null,          // tema e colori provati in Impostazioni e non ancora salvati: { mode, palette, brandColor, brandColor2 }
+  onDevice: null,         // dati rimasti sul telefono da quando l'app funzionava senza rete (vedi checkDevice)
   route: {
     scheduledDate: toISODate(),
     startLabel: "Casa",
@@ -901,8 +407,10 @@ function applyBrandColors(hex, hex2) {
 }
 
 function applyTheme() {
-  const mode = state.themeMode || "auto";
-  const palette = state.themePalette || "default";
+  const { mode, palette, brandColor, brandColor2 } = {
+    mode: state.themeMode || "auto", palette: state.themePalette || "default",
+    brandColor: state.settings.brandColor, brandColor2: state.settings.brandColor2, ...state.preview
+  };
   const isDark = mode === "auto"
     ? window.matchMedia("(prefers-color-scheme: dark)").matches
     : mode === "dark";
@@ -919,10 +427,11 @@ function applyTheme() {
   state.theme = map[palette] || (isDark ? "night" : "day");
   if (palette === "custom") state.theme = isDark ? "night" : "day";
   document.documentElement.dataset.theme = state.theme;
-  if (palette === "custom") applyBrandColors(state.settings?.brandColor, state.settings?.brandColor2);
+  if (palette === "custom") applyBrandColors(brandColor, brandColor2);
   else clearBrandColors();
+  if (state.preview) return; // è solo una prova: alla prossima apertura vale ciò che è salvato
   try {
-    localStorage.setItem("pl_theme", JSON.stringify({ mode, palette }));
+    localStorage.setItem("pl_theme", JSON.stringify({ mode, palette, brandColor, brandColor2 }));
     // cookie per il server-side theme injection (no-JS path e primo caricamento)
     const d = isDark ? "1" : "0";
     document.cookie = `pl_dark=${d};path=/;max-age=31536000;samesite=strict`;
@@ -965,9 +474,11 @@ function updateGreeting() {
 }
 
 const _splashShown = Date.now();
+let _splashOn = true;
 function hideSplash() {
   const el = document.getElementById("splash");
-  if (!el) return;
+  if (!el || !_splashOn) return;
+  _splashOn = false;
   const elapsed = Date.now() - _splashShown;
   const delay = Math.max(0, 150 - elapsed);
   setTimeout(() => {
@@ -1023,7 +534,7 @@ function setActiveTab(tab) {
     b.classList.toggle("active", on);
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  if (tab === "route") refreshFormDay();
+  if (tab === "route") { refreshFormDay(); loadMissing(); }
   updateGreeting();
   render();
   // Negli elenchi e nel giro si torna dove si era; "Oggi" comincia sempre dalla prossima tappa.
@@ -1058,15 +569,16 @@ function openMenu(section = null) {
   renderMenu();
 }
 
-function closeMenu(revertTheme = true) {
-  if (revertTheme && state._previewTheme) {
-    state.themeMode = state._previewTheme.mode;
-    state.themePalette = state._previewTheme.palette;
-    if (state._previewTheme.brandColor !== undefined) state.settings.brandColor = state._previewTheme.brandColor;
-    if (state._previewTheme.brandColor2 !== undefined) state.settings.brandColor2 = state._previewTheme.brandColor2;
-    applyTheme();
-    state._previewTheme = null;
-  }
+// Uscendo dalle Impostazioni senza salvare, tema e colori tornano quelli di prima; se qualcosa era cambiato lo si può
+// ancora salvare, invece di perderlo per un tocco fuori dal riquadro.
+function leaveSettings() {
+  const form = document.getElementById("settings-form"), values = form && readForm(form);
+  if (state.preview) { state.preview = null; applyTheme(); }
+  if (state.user && values && JSON.stringify(values) !== form.dataset.saved) showActionToast("Impostazioni non salvate", "Salva", () => saveSettings(values));
+}
+
+function closeMenu() {
+  leaveSettings();
   state.menuOpen = false;
   state.menuSection = null;
   const existing = document.getElementById("bsheet-overlay");
@@ -1098,11 +610,12 @@ function renderMenu() {
   const bindSheetEvents = () => {
     const ov = document.getElementById("bsheet-overlay");
     if (!ov) return;
+    const settingsForm = ov.querySelector("#settings-form");
+    if (settingsForm) settingsForm.dataset.saved = JSON.stringify(readForm(settingsForm));
     ov.querySelectorAll("[data-menu-go]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        if (btn.dataset.menuGo === "settings" && !state._previewTheme) {
-          state._previewTheme = { mode: state.themeMode, palette: state.themePalette, brandColor: state.settings.brandColor, brandColor2: state.settings.brandColor2 };
-        }
+      btn.addEventListener("click", async () => {
+        if (btn.dataset.menuGo === "settings" && !await settingsReady()) return;
+        hideToast(); // il "Salva" di prima non vale per il modulo che si apre adesso
         state.menuSection = btn.dataset.menuGo;
         refreshSheet();
       });
@@ -1111,14 +624,7 @@ function renderMenu() {
       btn.addEventListener("click", () => { state.statsTab = btn.dataset.statsTab; refreshSheet(); });
     });
     ov.querySelector("#bsheet-back")?.addEventListener("click", () => {
-      if (state.menuSection === "settings" && state._previewTheme) {
-        state.themeMode = state._previewTheme.mode;
-        state.themePalette = state._previewTheme.palette;
-        if (state._previewTheme.brandColor !== undefined) state.settings.brandColor = state._previewTheme.brandColor;
-        if (state._previewTheme.brandColor2 !== undefined) state.settings.brandColor2 = state._previewTheme.brandColor2;
-        applyTheme();
-        state._previewTheme = null;
-      }
+      leaveSettings();
       state.menuSection = null;
       refreshSheet();
     });
@@ -1133,74 +639,17 @@ function renderMenu() {
         if (res.ok) { window.location.reload(); return; } // si riparte da zero: niente dell'account resta in memoria
       } catch { /* senza rete: si esce comunque da questa schermata */ }
       hideSpinner();
-      state.user = null;
-      state._authVerified = false;
-      state._syncEnabled = false;
-      closeMenu();
-      renderAuthScreen(false);
+      signedOut();
     });
-    ov.querySelector("#account-login-btn")?.addEventListener("click", () => {
-      // Sei in modalità locale (non autenticato): vai direttamente all'accesso per riconnettere e
-      // sincronizzare i tuoi dati dal server, senza dover prima "uscire".
-      closeMenu();
-      renderAuthScreen(false);
-    });
-    ov.querySelector("#sync-now-btn")?.addEventListener("click", () => { syncNow(); });
-    ov.querySelector("#recover-device-btn")?.addEventListener("click", () => { closeMenu(); recuperaDatiDispositivo(); });
+    ov.querySelector("#sync-now-btn")?.addEventListener("click", syncNow);
+    ov.querySelector("#device-load")?.addEventListener("click", loadFromDevice);
+    ov.querySelector("#device-drop")?.addEventListener("click", dropFromDevice);
     ov.querySelector("#settings-form")?.addEventListener("submit", async e => {
       e.preventDefault();
-      const v = readForm(e.target);
-      const newSettings = {
-        kmRate: Number(v.kmRate),
-        driveHourRate: Number(v.driveHourRate),
-        workHourRate: Number(v.workHourRate),
-        navigatorPref: v.navigatorPref || "google",
-        themeMode: v.themeMode || state.themeMode || "auto",
-        themePalette: v.themePalette || state.themePalette || "default",
-        lunchBreakMinutes: Number(v.lunchBreakMinutes || 45),
-        lunchBreakEnabled: v.lunchBreakEnabled === "on",
-        defaultStartLabel: v.defaultStartLabel || "",
-        defaultStartAddress: v.defaultStartAddress || "",
-        restIntervalMin: Number(v.restIntervalMin || 120),
-        restMaxDeviationMin: Number(v.restMaxDeviationMin || 40),
-        restDurationMin: Number(v.restDurationMin || 15),
-        earliestBreakTime: v.earliestBreakTime || "08:00",
-        maxDetourMin: Math.round(Number(v.maxDetourMin) || 10),
-        maxReturnTime: v.maxReturnTime || "",
-        driveMarkupMinPerHour: Number(v.driveMarkupMinPerHour || 10),
-        lunchOpenTime: v.lunchOpenTime || "11:30",
-        lunchCloseTime: v.lunchCloseTime || "14:00",
-        noBreakEarlyMin: Number(v.noBreakEarlyMin ?? 120),
-        noBreakBeforeHomeMin: Number(v.noBreakBeforeHomeMin ?? 60),
-        noBreakBeforeLunchMin: Number(v.noBreakBeforeLunchMin ?? 60),
-        noBreakAfterLunchMin: Number(v.noBreakAfterLunchMin ?? 120),
-        brandColor: v.brandColor || state.settings.brandColor || "",
-        brandColor2: v.brandColor2 || state.settings.brandColor2 || "",
-        defaultStopDuration: hhmmToMins(v.defaultStopDuration) || 45
-      };
-      const oldStart = state.settings.defaultStartAddress || "";
-      let saved;
-      try {
-        saved = await api("/api/settings", { method: "PUT", body: JSON.stringify(newSettings) });
-      } catch (err) {
-        showToast(err.message || "Errore nel salvataggio");
-        return;
-      }
-      state._previewTheme = null;
-      state.settings = saved;
-      state.navigatorPref = state.settings.navigatorPref;
-      try { localStorage.setItem("navigatorPref", state.navigatorPref); } catch {}
-      state.themeMode = state.settings.themeMode || "auto";
-      state.themePalette = state.settings.themePalette || "default";
-      state.route.lunchBreak = state.settings.lunchBreakEnabled !== false;
-      state.route.lunchBreakMinutes = state.settings.lunchBreakMinutes || 45;
-      // La partenza del nuovo percorso segue quella predefinita solo se è vuota o ancora quella di
-      // prima: una partenza (o un arrivo) scelti a mano non si toccano MAI.
-      useDefaultStart(oldStart);
-      applyTheme();
-      render(); // aggiorna il form percorso con i nuovi default
-      showToast("Impostazioni salvate");
-      closeMenu(false);
+      const values = readForm(e.target);
+      if (!await saveSettings(values)) return;
+      e.target.dataset.saved = JSON.stringify(values);
+      closeMenu();
     });
     ov.querySelector("#change-pw-form")?.addEventListener("submit", async e => {
       e.preventDefault();
@@ -1223,7 +672,7 @@ function renderMenu() {
         e.target.reset();
         e.target.closest("details").removeAttribute("open");
       } catch (err) {
-        errEl.textContent = "Errore di rete";
+        errEl.textContent = networkError(err).message;
       }
     });
     ov.querySelector("#nickname-form")?.addEventListener("submit", async e => {
@@ -1238,7 +687,7 @@ function renderMenu() {
         try { localStorage.removeItem("pl_nickname_prompt_shown"); } catch {}
         updateGreeting();
         showToast("Nickname salvato");
-      } catch { if (errEl) errEl.textContent = "Errore di rete"; }
+      } catch (err) { if (errEl) errEl.textContent = networkError(err).message; }
     });
     ov.querySelectorAll("[data-stepper]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -1292,14 +741,7 @@ function renderMenu() {
   overlay.addEventListener("click", e => {
     const iconChip = e.target.closest("[data-icon-style]");
     if (iconChip) {
-      const style = iconChip.dataset.iconStyle;
-      overlay.querySelectorAll(".icon-style-chip").forEach(c => c.classList.toggle("active", c.dataset.iconStyle === style));
-      if (state.settings) state.settings.iconStyle = style;
-      // Persist via settings API
-      api("/api/settings", { method: "PUT", body: JSON.stringify({ ...state.settings, iconStyle: style }) })
-        .then(s => { state.settings = s; }).catch(() => {});
-      try { localStorage.setItem("pl_icon_style", style); } catch {}
-      showToast("Icona salvata. Per vederla sulla schermata home rimuovi l'app e aggiungila di nuovo dal browser.", 5000);
+      saveIconStyle(iconChip.dataset.iconStyle);
       return;
     }
     const paletteChip = e.target.closest("[data-palette]");
@@ -1310,34 +752,80 @@ function renderMenu() {
       // Mostra/nascondi color picker aziendali
       const brandRow = document.getElementById("brand-color-row");
       if (brandRow) brandRow.style.display = paletteChip.dataset.palette === "custom" ? "" : "none";
-      // live preview
-      state.themePalette = paletteChip.dataset.palette;
-      applyTheme();
+      state.preview = { ...state.preview, palette: paletteChip.dataset.palette };
+      const { brandColor, brandColor2 } = document.getElementById("settings-form").elements;
+      if (paletteChip.dataset.palette === "custom") pickBrand(brandColor.value || document.getElementById("brandColorInput").value, brandColor2.value);
+      else applyTheme();
       return;
     }
+    if (e.target.closest("#brand-color2-none")) pickBrand(document.getElementById("brandColorInput").value, "");
   });
   overlay.addEventListener("change", e => {
-    if (e.target.name === "themeMode") {
-      state.themeMode = e.target.value;
-      applyTheme();
+    const { id, name, value, type, min, max, step } = e.target;
+    if (type === "number") { // vale ogni numero nei limiti, anche fuori dagli scatti di − e +
+      const n = Math.max(min, Math.min(value, max || Infinity));
+      e.target.value = step < 1 ? n : Math.round(n);
     }
-    // Live preview colori aziendali
-    if (e.target.name === "brandColor" || e.target.name === "brandColor2") {
-      const c1 = document.getElementById("brandColorInput")?.value || "";
-      const c2 = document.getElementById("brandColor2Input")?.value || "";
-      const p1 = document.getElementById("brand-color-preview");
-      if (p1) p1.textContent = c1;
-      const p2 = document.getElementById("brand-color2-preview");
-      if (p2) p2.textContent = c2;
-      const chip = document.getElementById("palette-chip-custom");
-      if (chip) chip.querySelector(".palette-swatch").style.background = `linear-gradient(135deg,${c1} 50%,${c2 || "#1a1a1a"} 50%)`;
-      if (state.themePalette === "custom") {
-        state.settings = { ...state.settings, brandColor: c1, brandColor2: c2 };
-        applyTheme();
-      }
-    }
+    if (name === "themeMode") { state.preview = { ...state.preview, mode: value }; applyTheme(); }
+    if (id === "brandColorInput") pickBrand(value, document.getElementById("settings-form").elements.brandColor2.value);
+    if (id === "brandColor2Input") pickBrand(document.getElementById("brandColorInput").value, value);
   });
   bindSheetEvents();
+}
+
+// Salva ciò che è scritto nel modulo delle Impostazioni. Risponde false, dopo averlo detto, se non ci riesce.
+async function saveSettings(v) {
+  const settings = {
+    kmRate: Number(v.kmRate),
+    driveHourRate: Number(v.driveHourRate),
+    workHourRate: Number(v.workHourRate),
+    navigatorPref: v.navigatorPref || "google",
+    themeMode: v.themeMode || state.themeMode || "auto",
+    themePalette: v.themePalette || state.themePalette || "default",
+    lunchBreakMinutes: Number(v.lunchBreakMinutes || 45),
+    lunchBreakEnabled: v.lunchBreakEnabled === "on",
+    defaultStartLabel: v.defaultStartLabel || "",
+    defaultStartAddress: v.defaultStartAddress || "",
+    restIntervalMin: Number(v.restIntervalMin || 120),
+    restMaxDeviationMin: Number(v.restMaxDeviationMin || 40),
+    restDurationMin: Number(v.restDurationMin || 15),
+    earliestBreakTime: v.earliestBreakTime || "08:00",
+    maxDetourMin: Math.round(Number(v.maxDetourMin) || 10),
+    maxReturnTime: v.maxReturnTime || "",
+    driveMarkupMinPerHour: Number(v.driveMarkupMinPerHour || 10),
+    lunchOpenTime: v.lunchOpenTime || "11:30",
+    lunchCloseTime: v.lunchCloseTime || "14:00",
+    noBreakEarlyMin: Number(v.noBreakEarlyMin ?? 120),
+    noBreakBeforeHomeMin: Number(v.noBreakBeforeHomeMin ?? 60),
+    noBreakBeforeLunchMin: Number(v.noBreakBeforeLunchMin ?? 60),
+    noBreakAfterLunchMin: Number(v.noBreakAfterLunchMin ?? 120),
+    brandColor: v.brandColor, brandColor2: v.brandColor2, // vuoti: mai scelti, o tolti
+    defaultStopDuration: hhmmToMins(v.defaultStopDuration) || 45
+  };
+  try {
+    applySettings(await api("/api/settings", { method: "PUT", body: JSON.stringify(settings) }));
+  } catch (err) {
+    showToast(`Impostazioni non salvate. ${err.message}`, 5000);
+    return false;
+  }
+  render(); // il nuovo giro riprende i valori predefiniti
+  showToast("Impostazioni salvate");
+  return true;
+}
+
+// Colori aziendali scelti nel modulo, con l'anteprima. Il secondario può mancare: il suo riquadro mostra allora il primario.
+const brandSwatch = (one, two) => one ? `linear-gradient(135deg,${one} 50%,${two || "#1a1a1a"} 50%)` : "linear-gradient(135deg,#1a1a1a 50%,#888 50%)";
+function pickBrand(one, two) {
+  const el = id => document.getElementById(id), form = el("settings-form").elements;
+  if (two.toLowerCase() === one.toLowerCase()) two = "";
+  form.brandColor.value = el("brandColorInput").value = el("brand-color-preview").textContent = one;
+  form.brandColor2.value = two;
+  el("brandColor2Input").value = two || one;
+  el("brand-color2-preview").textContent = two || "nessuno";
+  el("brand-color2-none").hidden = !two;
+  el("palette-chip-custom").querySelector(".palette-swatch").style.background = brandSwatch(one, two);
+  state.preview = { ...state.preview, brandColor: one, brandColor2: two };
+  applyTheme();
 }
 
 function menuHeader(title, showBack = false) {
@@ -1398,40 +886,48 @@ const _iconStyles = [
   { id: "outline", label: "Outline",  src: "/icons/icon-192-outline.svg" },
 ];
 
-function _lastSyncLabel() {
-  let iso = null; try { iso = localStorage.getItem("_lastSync"); } catch {}
-  if (!iso) return "mai";
+// L'icona vale per "Aggiungi alla schermata Home": quella già sul telefono non cambia da sola.
+function useIconStyle(style = "color") {
+  try { localStorage.setItem("pl_icon_style", style); } catch {}
+  window.setAppIcon?.(style);
+}
+async function saveIconStyle(style) {
+  const mark = id => document.querySelectorAll(".icon-style-chip").forEach(c => c.classList.toggle("active", c.dataset.iconStyle === id));
+  mark(style);
   try {
-    const d = new Date(iso);
-    const mins = Math.round((Date.now() - d.getTime()) / 60000);
-    if (mins < 1) return "adesso";
-    if (mins < 60) return `${mins} min fa`;
-    return d.toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  } catch { return "sconosciuta"; }
+    const saved = await api("/api/settings", { method: "PUT", body: JSON.stringify({ iconStyle: style }) }); // solo l'icona: il resto non si tocca
+    if (state.settingsLoaded) state.settings = { ...state.settings, iconStyle: saved.iconStyle }; else applySettings(saved);
+    useIconStyle(saved.iconStyle);
+    showToast("Icona salvata. Per vederla sulla schermata Home togli l'app, poi apri il sito dal browser, accedi e aggiungila di nuovo.", 8000);
+  } catch (err) {
+    mark(state.settings.iconStyle || "color");
+    showToast(`Icona non salvata. ${err.message}`, 5000);
+  }
 }
 
-// Sincronizzazione MANUALE con feedback esplicito (l'utente vuole sapere se funziona in background):
-// ricontrolla la connessione, scarica i dati dal server, aggiorna l'UI e mostra l'esito con un toast.
+// Quando sono arrivati gli elenchi dal server
+function lastUpdateLabel() {
+  const at = Math.min(listOf("savedRoutes").at, listOf("allAddresses").at), mins = Math.floor((Date.now() - at) / 60000);
+  return !at ? "non ancora riuscito" : mins < 1 ? "adesso" : mins < 60 ? `${mins} min fa`
+    : new Date(at).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+// Ridisegna il menu se è aperto su Account, dove si legge com'è andata
+const refreshAccount = () => { if (state.menuOpen && state.menuSection === "account") openMenu("account"); };
+
+// "Sincronizza ora": rilegge tutto dal server e dice com'è andata.
 async function syncNow() {
-  // Online-first: i dati vivono sul server; "Sincronizza ora" = ricarica tutto dal server.
-  showToast("Aggiornamento dal server…");
-  try {
-    await loadInitialData();
-    await refreshFolders();
-    try { localStorage.setItem("_lastSync", new Date().toISOString()); } catch {}
-    render();
-    if (state.menuOpen && state.menuSection === "account") openMenu("account");
-    showToast("Aggiornato dal server ✓");
-  } catch {
-    render();
-    if (state.menuOpen && state.menuSection === "account") openMenu("account");
-    showToast("Server non raggiungibile — riprova tra qualche secondo");
-  }
+  showToast("Aggiornamento…", 60000);
+  const ok = await loadInitialData();
+  if (!state.user) return; // sessione scaduta: si vede già l'accesso
+  render();
+  refreshAccount();
+  showToast(ok ? "Dati aggiornati" : "Non è arrivato tutto: controlla la connessione e riprova", ok ? 2800 : 5000);
 }
 
 function renderMenuAccount() {
   const nick = state.user?.nickname || "";
-  const iconStyle = state.settings?.iconStyle || "color";
+  const iconStyle = state.settings?.iconStyle || "color", left = state.onDevice;
   return `
     ${menuHeader("Account", true)}
     <div class="bsheet-section-body" style="padding:16px;">
@@ -1443,21 +939,19 @@ function renderMenuAccount() {
         </div>
       </div>
 
-      ${!state._authVerified ? `
-      <div class="card" style="padding:12px;border-color:var(--primary);margin-top:8px;">
-        <div class="stop-meta" style="margin-bottom:8px;">Sei in <strong>modalità locale</strong> (non collegato al server). Accedi al tuo account per <strong>riscaricare e sincronizzare</strong> i tuoi giri e contatti.</div>
-        <button type="button" class="btn primary" id="account-login-btn" style="width:100%;">${I.arrowR ? I.arrowR(14) : ""} Accedi / Sincronizza</button>
-      </div>` : ""}
-
       <div class="account-section-title">Sincronizzazione</div>
       <div class="card" style="padding:12px;">
-        <div class="row" style="justify-content:space-between;gap:8px;"><span class="stop-meta">Stato</span><span><strong>${state._syncEnabled ? "Collegato al server" : "Solo locale"}</strong></span></div>
-        <div class="row" style="justify-content:space-between;gap:8px;"><span class="stop-meta">Ultima sincronizzazione</span><span class="stop-meta">${_lastSyncLabel()}</span></div>
-        <div class="row" style="justify-content:space-between;gap:8px;"><span class="stop-meta">Distanze</span><span class="stop-meta">${state.mapApiConfigured ? "Google Maps (reali)" : "stima locale"}</span></div>
-        <button type="button" class="btn" id="sync-now-btn" style="width:100%;margin-top:8px;">${I.refresh ? I.refresh(14) : ""} Sincronizza ora</button>
-        <button type="button" class="btn" id="recover-device-btn" style="width:100%;margin-top:8px;">${I.arrowR ? I.arrowR(14) : ""} Carica i dati salvati su questo dispositivo</button>
-        <div class="stop-meta" style="margin-top:6px;">Se sul telefono vedi giri/contatti che qui mancano: questo pulsante li carica sul tuo account (senza creare doppioni).</div>
+        <div class="row" style="justify-content:space-between;gap:8px;"><span class="stop-meta">Ultimo aggiornamento</span><span class="stop-meta">${lastUpdateLabel()}</span></div>
+        <button type="button" class="btn" id="sync-now-btn" style="width:100%;margin-top:8px;">${I.refresh(14)} Sincronizza ora</button>
       </div>
+
+      ${left ? `
+      <div class="account-section-title">Rimasti su questo dispositivo</div>
+      <div class="card" style="padding:12px;">
+        <div class="stop-meta">Sul tuo account mancano ${escapeHtml(left.words)}: ${escapeHtml(left.names)}.</div>
+        <button type="button" class="btn" id="device-load" style="width:100%;margin-top:8px;">${I.upload(14)} Carica sul mio account</button>
+        <button type="button" class="btn" id="device-drop" style="width:100%;margin-top:8px;">${I.trash(14)} Elimina da questo dispositivo</button>
+      </div>` : ""}
 
       <div class="account-section-title">Profilo</div>
       <form id="nickname-form" class="change-pw-form" autocomplete="off">
@@ -1468,7 +962,7 @@ function renderMenuAccount() {
         <button class="btn primary" type="submit" style="width:100%">Salva nickname</button>
       </form>
 
-      <div class="account-section-title" style="margin-top:24px;">Icona app</div>
+      <div class="account-section-title">Icona app</div>
       <div class="icon-style-grid">
         ${_iconStyles.map(s => `
           <button type="button" class="icon-style-chip${s.id === iconStyle ? " active" : ""}" data-icon-style="${s.id}">
@@ -1477,7 +971,7 @@ function renderMenuAccount() {
           </button>`).join("")}
       </div>
 
-      <div class="account-section-title" style="margin-top:24px;">Sicurezza</div>
+      <div class="account-section-title">Sicurezza</div>
       <details class="change-pw-details">
         <summary class="change-pw-summary">${I.lock(14)} Cambia password</summary>
         <form id="change-pw-form" class="change-pw-form" autocomplete="off">
@@ -1489,7 +983,7 @@ function renderMenuAccount() {
         </form>
       </details>
 
-      <div class="account-section-title" style="margin-top:24px;">Sessione</div>
+      <div class="account-section-title">Sessione</div>
       <button class="btn danger" id="logout-btn" style="width:100%;margin-top:4px;">${I.arrowLeft(14)} Esci dall'account</button>
     </div>`;
 }
@@ -1532,7 +1026,7 @@ function renderMenuSettings() {
   return `
     ${menuHeader("Impostazioni", true)}
     <div class="bsheet-section-body">
-      <form id="settings-form">
+      <form id="settings-form" novalidate>
 
         ${secTitle('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>', "Partenza e rientro")}
         <div class="sg-card">
@@ -1622,21 +1116,23 @@ function renderMenuSettings() {
               <button type="button" class="palette-chip${(s.themePalette||"default")==="pietra"?" active":""}" data-palette="pietra"><span class="palette-swatch" style="background:linear-gradient(135deg,#0e0d0c 50%,#ede0d0 50%)"></span>Pietra</button>
               <button type="button" class="palette-chip${(s.themePalette||"default")==="foresta"?" active":""}" data-palette="foresta"><span class="palette-swatch" style="background:linear-gradient(135deg,#060d06 50%,#c8e8b0 50%)"></span>Foresta</button>
               <button type="button" class="palette-chip${(s.themePalette||"default")==="legno"?" active":""}" data-palette="legno"><span class="palette-swatch" style="background:linear-gradient(135deg,#0c0800 50%,#f0dcc0 50%)"></span>Legno</button>
-              <button type="button" class="palette-chip${(s.themePalette||"default")==="custom"?" active":""}" data-palette="custom" id="palette-chip-custom"><span class="palette-swatch" style="background:${s.brandColor ? `linear-gradient(135deg,${s.brandColor} 50%,${s.brandColor2 || "#1a1a1a"} 50%)` : "linear-gradient(135deg,#1a1a1a 50%,#888 50%)"}"></span>Aziendali</button>
+              <button type="button" class="palette-chip${(s.themePalette||"default")==="custom"?" active":""}" data-palette="custom" id="palette-chip-custom"><span class="palette-swatch" style="background:${brandSwatch(s.brandColor, s.brandColor2)}"></span>Aziendali</button>
             </div>
           </div>
           <div class="sg-approw" id="brand-color-row" style="${(s.themePalette||"default")==="custom" ? "" : "display:none"}">
             <span class="sg-label">Colori aziendali</span>
             <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
               <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;">Primario
-                <input type="color" name="brandColor" id="brandColorInput" value="${escapeHtml(s.brandColor||"#00a896")}" style="width:44px;height:32px;border:none;padding:0;border-radius:6px;cursor:pointer;background:transparent;" />
-                <span class="stop-meta" id="brand-color-preview" style="font-size:0.8rem;">${s.brandColor||"#00a896"}</span>
+                <input type="color" id="brandColorInput" value="${s.brandColor || "#00a896"}" style="width:44px;height:44px;border:none;padding:6px 0;cursor:pointer;background:transparent;" />
+                <span class="stop-meta" id="brand-color-preview" style="font-size:0.8rem;">${s.brandColor || "#00a896"}</span>
               </label>
               <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;">Secondario
-                <input type="color" name="brandColor2" id="brandColor2Input" value="${escapeHtml(s.brandColor2||s.brandColor||"#a855f7")}" style="width:44px;height:32px;border:none;padding:0;border-radius:6px;cursor:pointer;background:transparent;" />
-                <span class="stop-meta" id="brand-color2-preview" style="font-size:0.8rem;">${s.brandColor2||"—"}</span>
+                <input type="color" id="brandColor2Input" value="${s.brandColor2 || s.brandColor || "#00a896"}" style="width:44px;height:44px;border:none;padding:6px 0;cursor:pointer;background:transparent;" />
+                <span class="stop-meta" id="brand-color2-preview" style="font-size:0.8rem;">${s.brandColor2 || "nessuno"}</span>
               </label>
+              <button type="button" class="btn" id="brand-color2-none" ${s.brandColor2 ? "" : "hidden"}>Togli il secondario</button>
             </div>
+            <input type="hidden" name="brandColor" value="${s.brandColor || ""}" /><input type="hidden" name="brandColor2" value="${s.brandColor2 || ""}" />
           </div>
           <input type="hidden" name="themePalette" id="themePaletteInput" value="${s.themePalette||"default"}" />
         </div>
@@ -1681,7 +1177,8 @@ function renderMenuGuide() {
           <li>Se non lo trovi, <b>Inseriscilo a mano</b>. In archivio va solo ciò che scegli tu di salvare.</li>
           <li><b>Tocca una tappa</b> per cambiare durata del lavoro, orario (appuntamento o fascia) e note, per farla per prima, per andarci anche se è chiuso o per toglierla.</li>
           <li>Premi <b>Calcola il giro</b>: l'app trova l'ordine migliore rispettando orari, soste e pranzo, e lo salva.</li>
-          <li>Se le tappe sono troppe per una giornata, premi <b>Dividi su più giorni</b>. Se esci dal piano lo ritrovi in <b>Nuovo</b> con <b>Riapri</b>, finché non chiudi l'app; per tenerlo usa <b>Salva giro</b>.</li>
+          <li>Se le tappe sono troppe per una giornata, premi <b>Dividi su più giorni</b>. Se esci dal piano lo ritrovi in <b>Nuovo</b> con <b>Riapri</b>, finché non chiudi l'app; per tenerlo usa <b>Salva giro</b>, che conserva anche le giornate divise da te.</li>
+          <li>Con <b>Crea i giri</b> ogni giornata del piano diventa un giro vero, in una cartella di <b>Salvati</b>.</li>
         </ol>
       `)}
 
@@ -1793,7 +1290,7 @@ function renderMenuGuide() {
         "Stampa PDF", `
         <ul>
           <li>Nel giro tocca <b>Modifica giro → Stampa o PDF</b>.</li>
-          <li>Scegli se includere i numeri di telefono e/o il riepilogo dei costi.</li>
+          <li>Scegli se includere i numeri di telefono e/o il riepilogo dei costi. Le note del giro e delle tappe ci sono sempre.</li>
           <li>Premi <b>Stampa</b> per aprire la finestra di stampa del browser — salva come PDF o invia direttamente alla stampante.</li>
         </ul>
       `)}
@@ -1816,7 +1313,8 @@ function renderMenuGuide() {
           <li><b>Pausa pranzo</b>: abilitazione, durata, fascia oraria, finestre di esclusione soste prima e dopo il pranzo.</li>
           <li><b>Guida e tariffe</b>: maggiorazione traffico, costo al km, costo orario guida, costo orario lavoro.</li>
           <li><b>Navigatore</b>: Google Maps, Apple Maps o Waze.</li>
-          <li><b>Tema</b>: chiaro, scuro o automatico con sette palette colori.</li>
+          <li><b>Tema</b>: chiaro, scuro o automatico, con sette palette colori o con i colori della tua azienda.</li>
+          <li>Le modifiche valgono quando tocchi <b>Salva impostazioni</b>; se esci prima, l'avviso in basso ti permette ancora di salvarle.</li>
         </ul>
       `)}
 
@@ -1831,7 +1329,7 @@ function renderMenuInfo() {
         <img src="/icons/icon-192.svg" alt="" style="width:44px;height:44px;border-radius:12px;flex-shrink:0;">
         <div>
           <p style="font-weight:700;font-size:1rem;margin:0;">Percorsi lavoro</p>
-          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.136 &mdash; dicembre 2026</p>
+          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.137 &mdash; dicembre 2026</p>
         </div>
       </div>
 
@@ -1840,6 +1338,17 @@ function renderMenuInfo() {
       <p style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Integrazioni</p>
       <ul class="info-list info-list-icons">
         <li>${state.mapApiConfigured ? _svg('<polyline points="20 6 9 17 4 12"/>', 14) + " Google Maps attivo — percorsi reali e ottimizzazione avanzata" : _svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 14) + " Google Maps non configurato — stime distanze locali"}</li>
+      </ul>
+
+      <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.137 — correzioni in tutta l'app</p>
+      <ul class="info-list">
+        <li><b>Impostazioni</b>: salvandole, il pranzo e la durata del giro che stai scrivendo non cambiano più da soli. Se esci senza salvare, un avviso ti permette ancora di farlo.</li>
+        <li><b>Colori aziendali</b>: puoi sceglierne anche uno solo. Prima il secondo diventava viola da sé.</li>
+        <li><b>Icona dell'app</b>: quella scelta in Account si usa davvero. Se l'app è già sulla schermata Home, toglila e aggiungila di nuovo.</li>
+        <li><b>WhatsApp</b>: i cellulari che iniziano per 391, 392, 393… e i numeri esteri aprono la chat giusta.</li>
+        <li><b>Più giorni</b>: "Salva giro" conserva le giornate divise da te, "Ricalcola" tiene la data del piano, e "Crea i giri" interrotto a metà riprende senza doppioni.</li>
+        <li><b>Stampa</b>: ora ci sono la sede, le note delle tappe e le note del giro.</li>
+        <li><b>Senza rete o con il server in difficoltà</b>: l'app lo dice chiaramente, in italiano, e riprende da sola quando può. Prima a volte sembrava che fossi uscito dall'account.</li>
       </ul>
 
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.136 — scritte più leggibili e scheda "Nuovo"</p>
@@ -2519,62 +2028,64 @@ function renderMultiDayPlansList() {
     <details class="ui-card ui-details" open>
       <summary><b>Giri su più giorni salvati</b><small>${plans.length}</small>${I.chevron(16)}</summary>
       ${plans.map(p => `<div class="ui-row">
-        <span class="ui-row-text"><b>${escapeHtml(p.name || "Giro")}</b><small>${tappe(p.stopCount)}</small></span>
+        <span class="ui-row-text"><b>${escapeHtml(p.name || "Giro")}</b><small>${tappe(p.stopCount)}${p.payload.days ? `, ${giorni(p.payload.days.length)} divisi a mano` : ""}</small></span>
         <button type="button" class="ui-btn" data-md-recalc-saved="${p.id}">${I.refresh(15)} Ricalcola</button>
         <button type="button" class="ui-ico" data-md-del-saved="${p.id}" aria-label="Elimina">${I.trash(16)}</button>
       </div>`).join("")}
     </details>`;
 }
 
-// Salva le tappe del giro multi-giorno corrente (solo input) per ricalcolarle in futuro.
+const giorni = n => `${n} ${n === 1 ? "giorno" : "giorni"}`;
+const planDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" });
+// Nome proposto per salvare il piano e per la cartella dei suoi giri: quello che ha già, altrimenti il primo giorno
+function planName() {
+  const first = state.resultMultiDay.days[0]?.scheduledDate;
+  return state.multiDayPlans.find(p => p.id === state.mdSavedPlanId)?.name || (first ? `Più giorni da ${planDate(first)}` : "Più giorni");
+}
+
+// Le giornate come sono a schermo, da mandare al server. Le tappe che non si riescono a localizzare restano nell'ultima:
+// il server le lascia fuori e le elenca, invece di farle sparire.
+function handMadeDays() {
+  const days = state.mdEdit.map(day => day.map(({ _time, ...stop }) => stop));
+  days.at(-1)?.push(...(state.resultMultiDay.unassigned || []));
+  return days;
+}
+
+// Si salvano le tappe, non il risultato: riaprendo il piano si ricalcola tutto. Se le giornate le ha divise l'utente si
+// salva anche la divisione (`days`: quante tappe per giornata, nell'ordine di `stops`), altrimenti si rifà in automatico.
 async function mdSavePlan() {
-  if (!state.mdStops || !state.mdStops.length) { showToast("Nessuna tappa da salvare"); return; }
-  const name = (prompt("Nome del giro da salvare:", state.mdBaseReq?.scheduledDate ? `Giro ${state.mdBaseReq.scheduledDate}` : "Giro multi-giorno") || "").trim();
+  const name = (prompt("Nome del giro da salvare:", planName()) || "").trim();
   if (!name) return;
+  const days = (state.mdManual || state.mdDirty) && handMadeDays();
+  const payload = { baseReq: state.mdBaseReq, stops: days ? days.flat() : state.mdStops, ...(days && { days: days.map(d => d.length) }) };
+  const id = state.mdSavedPlanId; // già salvato: si aggiorna quello, senza farne un doppione
   try {
-    const body = JSON.stringify({ name, payload: { baseReq: state.mdBaseReq || {}, stops: state.mdStops } });
-    if (state.mdSavedPlanId) {
-      // Giro già salvato/caricato: aggiorna in place, non creare un doppione
-      await api(`/api/multiday-plans/${state.mdSavedPlanId}`, { method: "PUT", body });
-    } else {
-      const saved = await api("/api/multiday-plans", { method: "POST", body });
-      state.mdSavedPlanId = saved?.id ?? null; // salvataggi successivi aggiornano questo giro
-    }
+    const saved = await api(`/api/multiday-plans${id != null ? `/${id}` : ""}`, { method: id != null ? "PUT" : "POST", body: JSON.stringify({ name, payload }) });
+    state.mdSavedPlanId = saved.id;
     await refreshMultiDayPlans();
     showToast("Giro salvato");
     if (state.activeTab === "route") render();
-  } catch (e) { showToast(e.message); }
+  } catch (e) {
+    if (e.status === 404) state.mdSavedPlanId = null; // eliminato da un altro telefono: la prossima volta se ne crea uno nuovo
+    showToast(e.message, 5000);
+  }
 }
 
-// Ricalcola un giro salvato: ricostruisce la suddivisione in giornate dalle tappe salvate,
-// senza re-inserirle. Usa la data odierna come base (le giornate sono comunque solo feriali).
+// Ricalcola un giro salvato senza reinserirne le tappe. La data resta la sua, se non è passata.
 async function recalcSavedMultiDay(id) {
-  const plan = (state.multiDayPlans || []).find(p => String(p.id) === String(id));
-  if (!plan || !plan.payload) { showToast("Giro non trovato"); return; }
-  if (state.planning) return;
-  const baseReq = { ...(plan.payload.baseReq || {}), scheduledDate: toISODate() };
+  const plan = state.multiDayPlans.find(p => String(p.id) === String(id));
+  if (!plan || state.planning) return;
+  const { baseReq = {}, stops: saved = [], days } = plan.payload, today = toISODate();
   // Stessa regola dei giri singoli: il giro salvato conserva una fotografia delle tappe, ma
   // l'ARCHIVIO e' la fonte di verita'. Si riallineano ai contatti prima di ripianificare, altrimenti
   // il ricalcolo userebbe indirizzi/orari/coordinate vecchi.
-  const stops = (plan.payload.stops || []).map(hydrateRowFromArchive);
+  const stops = saved.map(hydrateRowFromArchive);
   if (!stops.length) { showToast("Il giro salvato non ha tappe"); return; }
-  state.planning = true;
-  showSpinner("Ricalcolo giro salvato…");
-  render();
-  try {
-    const res = await api("/api/plan-multiday", { method: "POST", body: JSON.stringify({ ...baseReq, stops }) });
-    state.mdBaseReq = baseReq;
-    state.mdStops = stops.map(s => ({ ...s }));
-    state.mdSavedPlanId = plan.id; // ri-salvare aggiorna QUESTO giro, non ne crea un altro
-    showMultiDayPlan(res);
-    showToast(`Pianificate ${res.summary?.totalDays || res.days?.length || 0} giornate`);
-  } catch (e) {
-    showToast(e.message);
-  } finally {
-    hideSpinner();
-    state.planning = false;
-    if (state.activeTab === "route") render();
-  }
+  let from = 0;
+  await calcMultiDay({
+    baseReq: { ...baseReq, scheduledDate: baseReq.scheduledDate > today ? baseReq.scheduledDate : today },
+    stops, manualDays: days?.map(n => stops.slice(from, from += n)), planId: plan.id // ri-salvare aggiorna QUESTO giro
+  });
 }
 
 async function deleteSavedMultiDay(id) {
@@ -2583,33 +2094,11 @@ async function deleteSavedMultiDay(id) {
   if (!confirm(`Eliminare il giro salvato "${plan.name}"?`)) return;
   try {
     await api(`/api/multiday-plans/${id}`, { method: "DELETE" });
+    if (String(state.mdSavedPlanId) === String(id)) state.mdSavedPlanId = null; // il piano ancora aperto si potrà salvare come nuovo
     await refreshMultiDayPlans();
     showToast("Giro eliminato");
     if (state.activeTab === "route") render();
   } catch (e) { showToast(e.message); }
-}
-
-async function migrateContactNotes() {
-  const MIGRATION_KEY = "contactNotesMigrated_v1";
-  let done = false;
-  try { done = localStorage.getItem(MIGRATION_KEY) === "1"; } catch {}
-  if (done) return;
-
-  const all = await api("/api/addresses?search=");
-  const emailRe = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/;
-  const phoneRe = /(?:\+39[\s.\-]?)?(?:0\d{1,4}[\s.\-]?\d{4,8}|3\d{2}[\s.\-]?\d{6,7})/;
-  for (const addr of all) {
-    const notes = addr.notes || "";
-    if (!notes) continue;
-    const needsEmail = !addr.email && emailRe.test(notes);
-    const needsPhone = !addr.phone && phoneRe.test(notes);
-    if (!needsEmail && !needsPhone) continue;
-    const patch = { ...addr };
-    if (needsEmail) patch.email = notes.match(emailRe)[0];
-    if (needsPhone) patch.phone = notes.match(phoneRe)[0].trim();
-    await api(`/api/addresses/${addr.id}`, { method: "PUT", body: JSON.stringify(patch) }).catch(() => {});
-  }
-  try { localStorage.setItem(MIGRATION_KEY, "1"); } catch {}
 }
 
 // Mette nel nuovo percorso la partenza predefinita, se il campo è vuoto o contiene ancora quella
@@ -2623,31 +2112,66 @@ function useDefaultStart(previous = "") {
   if (r.endSameAsStart) point("end");
 }
 
-async function loadInitialData() {
-  const [health, config, loadedSettings] = await Promise.all([
-    api("/api/health", { timeoutMs: 6000 }).catch(() => ({})),
-    api("/api/config", { timeoutMs: 6000 }).catch(() => ({})),
-    api("/api/settings", { timeoutMs: 15000 }).catch(() => null)
-  ]);
-  const settings = loadedSettings || state.settings;
-  state.mapApiConfigured = health.mapApiConfigured || false;
-  state.googleMapsKey = config.googleMapsKey || "";
-  state.googleClientId = config.googleClientId || "";
+// Impostazioni appena lette o salvate: valgono subito in tutta l'app. Il giro che si sta componendo segue la partenza
+// e il pranzo predefiniti solo dove sono ancora quelli di prima: ciò che è stato scelto a mano non si tocca MAI.
+function applySettings(settings) {
+  const lunch = s => ({ lunchBreak: s.lunchBreakEnabled !== false, lunchBreakMinutes: s.lunchBreakMinutes || 45 });
+  const before = state.settings, was = lunch(before), now = lunch(settings), r = state.route;
   state.settings = settings;
-  state.navigatorPref = settings.navigatorPref || localStorage.getItem("navigatorPref") || "google";
-  state.themeMode = settings.themeMode || (settings.themePref === "light" ? "light" : settings.themePref === "dark" ? "dark" : "auto");
+  state.settingsLoaded = true;
+  try { localStorage.setItem("navigatorPref", settings.navigatorPref || "google"); } catch {}
+  state.navigatorPref = settings.navigatorPref || "google";
+  state.themeMode = settings.themeMode || "auto";
   state.themePalette = settings.themePalette || "default";
-  if (settings.brandColor) state.settings = { ...state.settings, brandColor: settings.brandColor };
-  state.route.lunchBreak = settings.lunchBreakEnabled !== false;
-  state.route.lunchBreakMinutes = settings.lunchBreakMinutes || 45;
-  useDefaultStart();
+  for (const key of Object.keys(now)) if (r[key] === was[key]) r[key] = now[key];
+  useDefaultStart(before.defaultStartAddress);
+  useIconStyle(settings.iconStyle);
   applyTheme();
-  document.querySelector("#map-status").textContent = state.mapApiConfigured ? "Google Maps" : "Stima locale";
-  const loaded = await Promise.all([refreshContacts(), refreshSavedRoutes(), refreshMultiDayPlans(), refreshFolders()]);
-  if (state.user && (loaded.includes(false) || !loadedSettings)) {
-    showToast("Alcuni dati non sono arrivati: controlla la connessione e riapri l'app", 6000);
+}
+
+// Legge le impostazioni, se non sono ancora arrivate. Senza quelle vere il modulo mostrerebbe i valori di fabbrica e
+// "Salva" li metterebbe al loro posto. Risponde false, dopo averlo detto, se non ci riesce.
+async function settingsReady() {
+  if (state.settingsLoaded) return true;
+  try {
+    applySettings(await api("/api/settings", { timeoutMs: 15000 }));
+    return true;
+  } catch (err) {
+    showToast(`Impostazioni non arrivate. ${err.message}`, 5000);
+    return false;
   }
-  if (loaded[0]) migrateContactNotes().catch(() => {});
+}
+
+// Chiave delle mappe e dell'importazione da Google. Se all'avvio non arriva la si richiede da soli: altrimenti ricerca di
+// Google e mappe restavano spente fino alla riapertura dell'app.
+let _configTimer = 0;
+async function loadConfig() {
+  clearTimeout(_configTimer);
+  const [health, config] = await Promise.all(["/api/health", "/api/config"].map(path => api(path, { timeoutMs: 6000 }).catch(() => null)));
+  if (health) state.mapApiConfigured = Boolean(health.mapApiConfigured);
+  if (config) {
+    state.googleMapsKey = config.googleMapsKey || "";
+    state.googleClientId = config.googleClientId || "";
+    state.configLoaded = true;
+  } else _configTimer = setTimeout(loadConfig, 20000);
+  document.querySelector("#map-status").textContent = state.mapApiConfigured ? "Google Maps" : "Stima locale";
+}
+
+// Ciò che all'avvio non era arrivato si richiede al ritorno della rete, riaprendo l'app o aprendo "Nuovo"
+function loadMissing() {
+  if (!state.configLoaded) loadConfig();
+  if (!state.settingsLoaded) api("/api/settings", { timeoutMs: 15000 }).then(settings => { applySettings(settings); refreshRouteOptions(); }).catch(() => {});
+}
+
+// Tutto ciò che serve dal server. Risponde false se qualcosa non è arrivato.
+async function loadInitialData() {
+  const [settings] = await Promise.all([
+    api("/api/settings", { timeoutMs: 15000 }).catch(() => null),
+    loadConfig()
+  ]);
+  if (settings) applySettings(settings);
+  const lists = await Promise.all([refreshContacts(), refreshSavedRoutes(), refreshMultiDayPlans(), refreshFolders()]);
+  return Boolean(settings) && !lists.includes(false);
 }
 
 // ── normalize saved route ─────────────────────────────────────────────────────
@@ -2886,7 +2410,7 @@ function mountRouteMap(result) {
 
 async function renderGoogleMap(el, result) {
   const ready = await loadGoogleMapsScript();
-  if (!ready || !window.google?.maps) { el.style.display = "none"; _routeMap = null; return; }
+  if (!ready || !window.google?.maps) { el.outerHTML = NO_MAP; _routeMap = null; return; }
 
   // Geocode an address string using Google Geocoder
   const geocodeStr = (addressStr) => new Promise(resolve => {
@@ -4798,7 +4322,19 @@ function setStopDone(route, key, on) {
 // quello che viene dopo. Il giro arriva intero insieme all'elenco (`?day=`), quindi si vede subito; il meteo
 // si aggiorna dietro le quinte. "Fatto" passa alla tappa successiva.
 
-const flatRoute = entry => normalizeSavedRoute(_routeRecordToFlat(entry));
+// Una voce dell'elenco che porta con sé il giro intero (`payload`): il nome, la data, le note e la cartella valgono
+// quelli dell'elenco.
+function wholeRoute(entry) {
+  if (!entry?.payload) return entry;
+  const { payload, ...brief } = entry;
+  return {
+    ...payload,
+    id: brief.id, name: brief.name ?? payload.name, scheduledDate: brief.scheduledDate ?? payload.scheduledDate,
+    startLabel: brief.startLabel, startAddress: brief.startAddress, endLabel: brief.endLabel, endAddress: brief.endAddress,
+    source: brief.source ?? payload.source ?? null, folderId: brief.folderId ?? null, notes: brief.notes ?? ""
+  };
+}
+const flatRoute = entry => normalizeSavedRoute(wholeRoute(entry));
 const stopKeys = result => [...new Set(result.rows.filter(r => !r.type).map(stopKeyOf))];
 const todayRoutes = () => state.savedRoutes.filter(r => r.scheduledDate === toISODate());
 function routeFinished(entry) {
@@ -5669,7 +5205,7 @@ async function copyRoute(id) {
   showToast("Duplico il giro…", 10000);
   try {
     const raw = await api(`/api/routes/${id}`), folderId = savedRoute(id)?.folderId ?? null;
-    const { id: _id, ...rest } = _routeRecordToFlat(raw);
+    const { id: _id, ...rest } = raw;
     const copy = await api("/api/routes", { method: "POST", body: JSON.stringify({ ...rest, name: `${raw.name || "Giro"} (copia)` }) });
     if (folderId != null) await api(`/api/routes/${copy.id}/folder`, { method: "PUT", body: JSON.stringify({ folderId }) });
     refreshSavedRoutesInBackground();
@@ -5781,9 +5317,7 @@ function renderResultMultiDay() {
   const edit = state.mdEdit;
   const dirty = !!state.mdDirty;
   const s = res.summary || {};
-  const baseDate = res.baseDate || res.days[0]?.scheduledDate || "";
   const totalStops = edit.reduce((n, d) => n + d.length, 0);
-  const fmtDate = (iso) => { try { return new Date(iso + "T12:00:00").toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" }); } catch { return iso || ""; } };
   const grip = _svg('<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>', 16);
 
   const daysHtml = edit.map((dayStops, i) => {
@@ -5795,7 +5329,7 @@ function renderResultMultiDay() {
     // abbassata è peggio di una giornata in più — e dipende dal GIORNO DELLA SETTIMANA, che cambia
     // quando il piano guadagna o perde una giornata.
     const lateStops = (!dirty && res.days[i]?.lateStops) || [];
-    const date = fmtDate((!dirty && res.days[i]?.scheduledDate) || mdAddDaysISO(baseDate, i));
+    const date = planDate(workday(res.baseDate, i)); // anche dopo aver aggiunto o tolto una giornata
     const rowsHtml = dayStops.map((st, j) => `
         <div class="row md-stop-row" data-md-row="${i}:${j}" style="gap:6px;align-items:center;padding:5px 0;border-top:1px solid var(--line);">
           <span class="md-grip" data-md-handle="${i}:${j}" style="touch-action:none;cursor:grab;color:var(--muted);flex-shrink:0;display:flex;">${grip}</span>
@@ -5813,7 +5347,7 @@ function renderResultMultiDay() {
           </div>
           <span class="stop-meta">${planned ? `${escapeHtml(planned.dayStart || "")}–${escapeHtml(planned.dayEnd || "")}` : "da ricalcolare"}</span>
         </div>
-        <div class="stop-meta" style="margin:6px 0 2px;">${dayStops.length} tappe${planned ? ` · ${Number(planned.totalKm || 0).toFixed(1)} km · ${minutesLabel(planned.totalDriveMinutes)} guida` : ""}${overBudget ? ` · <span class="badge badge-warn">oltre l'orario</span>` : ""}</div>
+        <div class="stop-meta" style="margin:6px 0 2px;">${tappe(dayStops.length)}${planned ? ` · ${Number(planned.totalKm || 0).toFixed(1)} km · ${minutesLabel(planned.totalDriveMinutes)} guida` : ""}${overBudget ? ` · <span class="badge badge-warn">oltre l'orario</span>` : ""}</div>
         ${lateStops.length ? `<div class="stop-meta" style="margin:2px 0 4px;"><span class="badge badge-error">chiuso</span> ${escapeHtml(lateStops.join(", "))} — in questa data la sede risulta chiusa: sposta la tappa in un'altra giornata</div>` : ""}
         <div style="margin-top:2px;">${rowsHtml}</div>
       </article>`;
@@ -5824,17 +5358,17 @@ function renderResultMultiDay() {
     <section>
       <div class="section-head" style="margin-bottom:10px;justify-content:space-between;align-items:flex-start;gap:8px;">
         <div>
-          <h2 style="margin:0;">Pianificazione su ${edit.length} giorni</h2>
-          <div class="stop-meta" style="margin-top:4px;">${totalStops} tappe · finestra ${escapeHtml(s.window || "")} · rientro a casa ogni sera</div>
+          <h2 style="margin:0;">Pianificazione su ${giorni(edit.length)}</h2>
+          <div class="stop-meta" style="margin-top:4px;">${tappe(totalStops)} · finestra ${escapeHtml(s.window || "")} · rientro a casa ogni sera</div>
         </div>
         <div class="row" style="gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
-          ${state.mdStops && state.mdStops.length ? `<button type="button" class="btn" id="md-save" title="Salva queste tappe per ricalcolarle in futuro">${I.save ? I.save(14) : ""} Salva giro</button>` : ""}
+          <button type="button" class="btn" id="md-save" title="Salva queste tappe per ricalcolarle in futuro">${I.save(14)} Salva giro</button>
           ${!dirty && res.days.some(d => d.plan) ? `<button type="button" class="btn primary" id="md-create-routes" title="Crea un giro navigabile per ogni giornata, in una cartella dedicata">${I.navigate(14)} Crea i giri</button>` : ""}
         </div>
       </div>
       ${dirty
         ? `<div class="card" style="padding:10px;border-color:var(--primary);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-             <span class="stop-meta">Hai riorganizzato le tappe. Premi Ricalcola per aggiornare orari, km e ordine.</span>
+             <span class="stop-meta">Hai spostato delle tappe: ricalcola per aggiornare orari e km.</span>
              <button type="button" class="btn primary" id="md-recalc">${I.refresh(14)} Ricalcola giornate</button>
            </div>`
         : `<div class="summary-grid">
@@ -5842,8 +5376,12 @@ function renderResultMultiDay() {
              <div class="metric"><div class="metric-label">Km totali</div><div class="metric-value">${Number(s.totalKm || 0).toFixed(1)}</div></div>
              <div class="metric"><div class="metric-label">Ore guida</div><div class="metric-value">${minutesLabel(s.totalDriveMinutes)}</div></div>
              <div class="metric"><div class="metric-label">Ore lavoro</div><div class="metric-value">${minutesLabel(s.totalWorkMinutes)}</div></div>
-           </div>`}
-      ${unassigned.length ? `<div class="badge badge-warn" style="display:block;margin:10px 0;padding:8px;">${unassigned.length} tappe senza indirizzo valido, non pianificate: ${escapeHtml(unassigned.join(", "))}</div>` : ""}
+           </div>
+           ${state.mdManual ? `<div class="row" style="justify-content:space-between;align-items:center;gap:10px;margin-top:10px;">
+             <span class="stop-meta">Giornate divise da te.</span>
+             <button type="button" class="btn" id="md-auto">${I.refresh(14)} Dividi in automatico</button>
+           </div>` : ""}`}
+      ${unassigned.length ? `<div class="badge badge-warn" style="display:block;margin:10px 0;padding:8px;">${tappe(unassigned.length)} senza indirizzo valido, fuori dal piano: ${escapeHtml(unassigned.join(", "))}</div>` : ""}
       <p class="stop-meta" style="margin:10px 0 6px;">Tieni premuta una tappa (o trascina subito dalla maniglia) per spostarla tra le giornate; le frecce fanno le regolazioni fini. Oltre l'ultima giornata si crea un nuovo giorno.</p>
       <div style="display:flex;flex-direction:column;gap:12px;">
         ${daysHtml}
@@ -5893,25 +5431,25 @@ function _buildPrintDoc(withPhones, withCosts, result, routeName, date, costOver
   const _mins = v => { const n=Number(v||0),h=Math.floor(n/60),m=n%60; return !h?m+" min":!m?h+" h":h+" h "+m+" min"; };
   const _eur = v => new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"}).format(Number(v||0));
 
+  const _note = row => `<td class="nt">${_esc(row.notes)}</td>`; // vuota: resta lo spazio per scrivere a penna
   const stopRows = rows.map(row => {
     if (row.type === "lunch") {
       const name = row.customer && row.customer !== "Pausa pranzo" ? row.customer : "Pausa pranzo";
       const extra = withPhones ? "<td></td>" : "";
-      return `<tr class="brk"><td>🍽</td><td colspan="2"><span class="n">${_esc(name)}${row.location ? " — " + _esc(row.location) : ""}</span></td>${extra}<td class="num">${_esc(row.serviceStartTime)}–${_esc(row.serviceEndTime)}</td><td>${_mins(row.durationMinutes)}</td><td></td><td></td></tr>`;
+      return `<tr class="brk"><td>🍽</td><td colspan="2"><span class="n">${_esc(name)}${row.location ? " — " + _esc(row.location) : ""}</span></td>${extra}<td class="num">${_esc(row.serviceStartTime)}–${_esc(row.serviceEndTime)}</td><td class="nw">${_mins(row.durationMinutes)}</td><td></td>${_note(row)}</tr>`;
     }
     if (row.type === "rest") {
       const extra = withPhones ? "<td></td>" : "";
-      return `<tr class="brk"><td>☕</td><td colspan="2"><span class="n">${_esc(row.customer || "Sosta")}${row.location ? " — " + _esc(row.location) : ""}</span></td>${extra}<td class="num">${_esc(row.serviceStartTime)}–${_esc(row.serviceEndTime)}</td><td>${_mins(row.durationMinutes)}</td><td></td><td></td></tr>`;
+      return `<tr class="brk"><td>☕</td><td colspan="2"><span class="n">${_esc(row.customer || "Sosta")}${row.location ? " — " + _esc(row.location) : ""}</span></td>${extra}<td class="num">${_esc(row.serviceStartTime)}–${_esc(row.serviceEndTime)}</td><td class="nw">${_mins(row.durationMinutes)}</td><td></td>${_note(row)}</tr>`;
     }
     const phoneLines = [];
     if (row.phone) phoneLines.push(_esc(row.phone) + (row.phoneName ? '<br><span class="ph">'+_esc(row.phoneName)+"</span>" : ""));
     if (row.phone2) phoneLines.push(_esc(row.phone2) + (row.phone2Name ? '<br><span class="ph">'+_esc(row.phone2Name)+"</span>" : ""));
-    const phoneCell = withPhones ? "<td>" + (phoneLines.join("<br>") || "—") + "</td>" : "";
-    const sub = [row.activity, !row.activity && row.location ? row.location : null].filter(Boolean).map(_esc).join(" · ");
+    const phoneCell = withPhones ? '<td class="nw">' + (phoneLines.join("<br>") || "—") + "</td>" : "";
     const wx = (result.weather || []).find(x => Number(x.stopNumber) === Number(row.stopNumber));
     const wxStr = wx && wx.temperatureC != null ? `${Math.round(wx.temperatureC)}°C${wx.description ? " · " + _esc(wx.description) : ""}` : "";
-    const nameCell = `<td colspan="2"><div class="n">${_esc(row.customer||"")}</div>${sub?`<div class="s">${sub}</div>`:""}<div class="s2">${_esc(row.address||"")}${wxStr?` <span class="wx">${wxStr}</span>`:""}</div></td>`;
-    return `<tr><td>${_esc(row.stopNumber)}</td>${nameCell}${phoneCell}<td class="num">${_esc(row.arrivalTime)}–${_esc(row.serviceEndTime)}</td><td>${_mins(row.durationMinutes)}</td><td class="num">${row.km?Number(row.km).toFixed(1):""}</td><td></td></tr>`;
+    const nameCell = `<td colspan="2"><div class="n">${_esc(row.customer)}${row.location ? " — " + _esc(row.location) : ""}</div>${row.activity ? `<div class="s">${_esc(row.activity)}</div>` : ""}<div class="s2">${_esc(row.address||"")}${wxStr?` <span class="wx">${wxStr}</span>`:""}</div></td>`;
+    return `<tr><td>${_esc(row.stopNumber)}</td>${nameCell}${phoneCell}<td class="num">${_esc(row.arrivalTime)}–${_esc(row.serviceEndTime)}</td><td class="nw">${_mins(row.durationMinutes)}</td><td class="num">${row.km?Number(row.km).toFixed(1):""}</td>${_note(row)}</tr>`;
   }).join("");
 
   const homeRow = `<tr class="home"><td>↩</td><td colspan="2"><span class="n">${_esc(result.end?.label||"Casa")}</span><div class="s2">${_esc(result.end?.address||result.end?.fullAddress||"")}</div></td>${withPhones?"<td></td>":""}<td class="num">${_esc(finalLeg.arrivalTime)}</td><td></td><td class="num">${Number(finalLeg.km).toFixed(1)}</td><td></td></tr>`;
@@ -5942,7 +5480,8 @@ function _buildPrintDoc(withPhones, withCosts, result, routeName, date, costOver
     `<div class="ib">` +
     (startLabel || startAddr ? `<div class="ib-item"><span class="ib-lbl">Partenza</span><span class="ib-val">${startLabel}${startAddr && startLabel ? " — " : ""}${startAddr}</span></div>` : "") +
     (depTime ? `<div class="ib-item"><span class="ib-lbl">Orario</span><span class="ib-val">${depTime}</span></div>` : "") +
-    `</div>`;
+    `</div>` +
+    (result.notes ? `<div class="ib"><div class="ib-item"><span class="ib-lbl">Note del giro</span><span class="ib-val nt">${_esc(result.notes)}</span></div></div>` : "");
 
   const now = new Date().toLocaleDateString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
 
@@ -5966,9 +5505,10 @@ function _buildPrintDoc(withPhones, withCosts, result, routeName, date, costOver
     "td{padding:8px 8px;vertical-align:top;font-size:10pt;color:#1a1a2e}",
     "td:first-child{text-align:center;color:#555;font-size:9pt;padding-top:10px;width:26px}",
     ".n{font-weight:600;line-height:1.3}.s{font-size:8.5pt;color:#555;margin-top:2px;line-height:1.4}.s2{font-size:8pt;color:#555;margin-top:1px}.ph{font-size:8pt;color:#555}.wx{color:#4b5b6b;font-size:7.5pt;margin-left:4px}",
+    ".nt{white-space:pre-line}td.nt{font-size:9pt}th:last-child{width:20%}",
     "tr.brk td{background:#fafafa;color:#666;font-size:9.5pt;padding:6px 8px}",
     "tr.home td{background:#f5f7fa;font-weight:600}tr.home td:first-child{color:#555}",
-    ".num{font-variant-numeric:tabular-nums}",
+    ".num{font-variant-numeric:tabular-nums}td.num,td.nw{white-space:nowrap}",
     ".summary{margin-top:4px;page-break-inside:avoid}",
     ".ss{margin-bottom:14px}.stitle{font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#555;margin-bottom:8px;padding-bottom:4px;border-bottom:1px solid #e0e0e0}",
     ".sg{display:grid;grid-template-columns:1fr 1fr;border:1px solid #e0e0e0;border-radius:4px;overflow:hidden}",
@@ -6013,7 +5553,7 @@ function printRoute() {
     };
   });
 
-  const _r = { ...result, rows: enrichedRows };
+  const _r = { ...result, rows: enrichedRows, notes: state.result.notesDraft ?? result.notes };
   const _costData = state.showCosts ? calcResultCosts(result.summary) : null;
   const variants = {
     "":   _buildPrintDoc(false, false, _r, routeName, date),
@@ -6285,7 +5825,7 @@ async function shareRoute(routeId) {
   try {
     // Fotografia completa, con i recapiti di oggi: chi la riceve non ha il nostro archivio, e senza
     // questo i pulsanti per chiamare restavano spenti.
-    route = normalizeSavedRoute(_routeRecordToFlat(await api(`/api/routes/${routeId}`)));
+    route = normalizeSavedRoute(await api(`/api/routes/${routeId}`));
     ({ url, expiresInDays: days = 5 } = await api(`/api/routes/${routeId}/share`, { method: "POST", body: JSON.stringify({ routeData: route }) }));
   } catch (err) {
     showToast(err.message);
@@ -6315,9 +5855,11 @@ async function handleShareImport(token) {
   }
   try {
     showSpinner("Caricamento giro…");
-    const res = await fetch(window.location.origin + `/api/share/${token}`, { signal: timeoutSignal(20000) });
-    if (!res.ok) throw new Error(res.status === 404 ? "Link scaduto o non valido" : `Errore ${res.status}`);
-    const route = await res.json();
+    const route = await api(`/api/share/${token}`, { timeoutMs: 20000 }).catch(err => {
+      if (err.status !== 404) throw err; // rete o server: il link vale ancora, si riprova alla prossima apertura
+      try { sessionStorage.removeItem("pendingShareImport"); } catch {}
+      throw new Error("Il link è scaduto o non è valido: chiedi di mandartelo di nuovo");
+    });
     hideSpinner();
 
     // Mostra preview e chiede conferma
@@ -6326,8 +5868,8 @@ async function handleShareImport(token) {
     const stopNames = stops.slice(0, 5).map(s => `• ${s.customer || s.location || "Tappa"}`).join("\n");
     const more = stops.length > 5 ? `\n… e altri ${stops.length - 5}` : "";
     const ok = window.confirm(`Importare il giro "${name}"?\n\n${stopNames}${more}\n\nVerrà aggiunto ai tuoi giri salvati.`);
-    try { sessionStorage.removeItem("pendingShareImport"); } catch {}
-    if (!ok) { history.replaceState(null, "", "/"); return; }
+    const forget = () => { try { sessionStorage.removeItem("pendingShareImport"); } catch {} };
+    if (!ok) { forget(); return; }
 
     showSpinner("Importazione…");
     // Copia INDIPENDENTE salvata sul server tra i giri del destinatario. Tappe
@@ -6340,16 +5882,15 @@ async function handleShareImport(token) {
     flat.stops = strip(flat.stops);
     delete flat.id;
     const saved = await api("/api/routes", { method: "POST", body: JSON.stringify(flat) });
+    forget(); // senza rete il link resta: si riprova alla prossima apertura
     hideSpinner();
     showRouteResult(normalizeSavedRoute({ ...flat, id: saved.id }), { tab: "saved" });
     if (flat.scheduledDate === toISODate()) pickToday(saved.id);
     showToast(`Giro "${name}" importato`);
     refreshSavedRoutesInBackground();
-    // Pulisci l'URL dal token
-    history.replaceState(null, "", "/");
   } catch (e) {
     hideSpinner();
-    showToast(e.message);
+    showToast(e.message, 5000);
   }
 }
 
@@ -6560,7 +6101,7 @@ async function openSavedRoute(id) {
   try {
     const route = await api(`/api/routes/${id}`);
     if (isGone("savedRoutes", id)) return; // eliminato mentre si caricava
-    showRouteResult(normalizeSavedRoute(_routeRecordToFlat(route)));
+    showRouteResult(normalizeSavedRoute(route));
     hideToast(); // a giro aperto "Carico giro…" copriva ancora i pulsanti in basso
   } catch (err) {
     showToast(err.message);
@@ -6572,7 +6113,7 @@ async function rescheduleSavedRoute(id, scheduledDate) {
   const spinner = "Ricalcolo per la nuova data…";
   if (sameId(state.result?.id, id) && pendingWords().length) return replanFromResult({ scheduledDate }, { spinner }); // è quello aperto: valgono anche le sue modifiche
   try {
-    const route = _routeRecordToFlat(await api(`/api/routes/${id}`));
+    const route = await api(`/api/routes/${id}`);
     return await runReplan(buildReplanPayload(route, { scheduledDate }), { spinner });
   } catch (err) {
     showToast(err.message);
@@ -6642,26 +6183,29 @@ async function planCurrentRoute() {
 // casa, finestra oraria, km minimi, n. giorni auto) e mostra l'elenco dentro la scheda "Nuovo".
 // Non svuota le tappe del form e non salva: il piano è una panoramica ricalcolabile.
 async function planMultiDayAction() {
-  if (!routeReady()) return;
+  if (routeReady()) await calcMultiDay({ baseReq: routeFormRequest(), stops: state.route.stops.map(s => ({ ...s })) });
+}
+// L'unico punto che chiede il piano al server: nuovo, salvato o dopo aver spostato le tappe. Con `manualDays` le giornate
+// restano quelle decise dall'utente; senza, le divide il server.
+async function calcMultiDay({ baseReq, stops, manualDays = null, planId = null }) {
+  if (state.planning) return;
   state.planning = true;
   showSpinner("Calcolo su più giorni…");
   try {
-    const baseReq = routeFormRequest(); // riusato anche dal ricalcolo dopo la riorganizzazione manuale
-    const stops = state.route.stops.map(s => ({ ...s }));
-    const res = await api("/api/plan-multiday", { method: "POST", body: JSON.stringify({ ...baseReq, stops }) });
+    const res = await api("/api/plan-multiday", { method: "POST", body: JSON.stringify({ ...baseReq, stops, manualDays }) });
     // Solo a calcolo riuscito: altrimenti il piano ancora a schermo si ricalcolerebbe coi dati nuovi.
-    state.mdBaseReq = baseReq;
-    state.mdStops = stops;      // tappe originali (per Salva giro / ricalcolo)
-    state.mdSavedPlanId = null; // giro NUOVO: il primo salvataggio crea, non aggiorna
+    Object.assign(state, { mdBaseReq: baseReq, mdStops: stops, mdManual: Boolean(manualDays), mdSavedPlanId: planId });
     showMultiDayPlan(res);
-    showToast(`Pianificate ${res.summary?.totalDays || res.days?.length || 0} giornate`);
+    showToast(res.days.length === 1 ? "Ci sta tutto in un giorno" : `Calcolati ${res.days.length} giorni`);
   } catch (e) {
-    showToast(e.message);
+    showToast(e.message, 5000);
   } finally {
     hideSpinner();
     state.planning = false;
   }
 }
+// Dopo aver spostato le tappe: stesse giornate, orari e km nuovi. Oppure si torna alla divisione automatica.
+const recalcPlan = manualDays => calcMultiDay({ baseReq: state.mdBaseReq, stops: state.mdStops, manualDays, planId: state.mdSavedPlanId });
 
 function showMultiDayPlan(res) {
   state.resultMultiDay = res;
@@ -6675,18 +6219,20 @@ function showMultiDayPlan(res) {
 function openPlanHtml() {
   const days = state.resultMultiDay && state.mdEdit;
   return days ? `<div class="ui-card"><button type="button" class="ui-row" id="md-reopen">
-    <span class="ui-row-text"><b>Piano su ${days.length} ${days.length === 1 ? "giorno" : "giorni"}</b><small>${tappe(days.flat().length)}, l'ultimo calcolato</small></span>
+    <span class="ui-row-text"><b>Piano su ${giorni(days.length)}</b><small>${tappe(days.flat().length)}, l'ultimo calcolato</small></span>
     <span class="ui-more-word">Riapri</span></button></div>` : "";
 }
 
 // ── multi-giorno: riorganizzazione manuale ────────────────────────────────────
 // state.mdEdit: array (per giornata) di array di tappe modificabili (con _time cache).
 // state.mdDirty: true quando l'assegnazione è cambiata e va ricalcolata.
+// state.mdManual: true quando le giornate del piano a schermo le ha decise l'utente.
 
-function mdAddDaysISO(iso, n) {
-  try { const [y, m, d] = iso.split("-").map(Number); const dt = new Date(y, m - 1, d); dt.setDate(dt.getDate() + n);
-    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`; }
-  catch { return iso || ""; }
+// L'ennesimo giorno lavorativo da una data in poi: la stessa regola con cui il server dà le date alle giornate
+function workday(iso, n) {
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  for (;; d.setDate(d.getDate() + 1)) if (d.getDay() % 6 && !n--) return toISODate(d);
 }
 
 function initMdEdit(res) {
@@ -6732,66 +6278,38 @@ function mdMove(key, dir) {
 
 // "Crea i giri": ogni giornata del piano multi-giorno diventa un VERO giro salvato
 // (navigabile, modificabile, ricalcolabile come qualsiasi giro), tutti in una cartella dedicata.
+// Se la rete cade a metà, premendo di nuovo si riprende: la cartella resta scritta nel piano e i giri già creati non si ripetono.
 async function mdCreateRoutes() {
-  const res = state.resultMultiDay;
-  if (!res?.days?.length) return;
+  const res = state.resultMultiDay, days = res.days.filter(d => d.plan);
+  if (state.planning) return;
   if (state.mdDirty) { showToast("Prima ricalcola le giornate"); return; }
-  const defName = `Più giorni ${res.baseDate || ""}`.trim();
-  const name = window.prompt("Nome della cartella per i giri:", defName);
+  const name = res.folder?.name || (window.prompt("Nome della cartella per i giri:", planName()) || "").trim();
   if (!name) return;
+  let made = 0, there = [];
   state.planning = true;
   showSpinner("Creo i giri…");
-  render();
   try {
-    const folder = await api("/api/folders", { method: "POST", body: JSON.stringify({ name }) });
-    const fmtD = (iso) => { try { return new Date(iso + "T12:00:00").toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" }); } catch { return iso || ""; } };
-    let created = 0;
-    for (const d of res.days) {
-      if (!d.plan) continue;
-      const routeName = `Giorno ${d.dayNumber} — ${fmtD(d.scheduledDate)}`;
-      const saved = await api("/api/routes", { method: "POST", body: JSON.stringify({
-        ...d.plan, id: undefined, name: routeName, scheduledDate: d.scheduledDate
-      }) });
-      if (saved?.id != null && folder?.id != null) {
-        await api(`/api/routes/${saved.id}/folder`, { method: "PUT", body: JSON.stringify({ folderId: folder.id }) });
-      }
-      created++;
+    if (res.folder && !(await api("/api/folders")).some(f => f.id === res.folder.id)) res.folder = null; // eliminata nel frattempo
+    if (res.folder) there = (await api("/api/routes")).filter(r => r.folderId === res.folder.id).map(r => r.name);
+    else res.folder = await api("/api/folders", { method: "POST", body: JSON.stringify({ name }) });
+    const { id: folderId } = res.folder;
+    for (const d of days) {
+      const routeName = `Giorno ${d.dayNumber} — ${planDate(d.scheduledDate)}`;
+      if (!there.includes(routeName)) await api("/api/routes", { method: "POST", body: JSON.stringify({ ...d.plan, id: undefined, name: routeName, scheduledDate: d.scheduledDate, folderId }) });
+      made++;
     }
-    await refreshFolders();
-    await refreshSavedRoutes();
-    Object.assign(state, savedListStart(folder?.id ?? null));
+    res.folder = null; // finito: premendo ancora si ricomincia con una cartella nuova
+    await Promise.all([refreshFolders(), refreshSavedRoutes()]);
+    Object.assign(state, savedListStart(folderId));
     state.planOpen = false; // i giri ci sono: "Nuovo" torna al modulo, il piano si riapre da lì
-    showToast(`${created} giri creati nella cartella "${name}"`);
+    showToast(`${made === 1 ? "1 giro creato" : `${made} giri creati`} nella cartella "${name}"`);
     setActiveTab("saved");
   } catch (e) {
-    showToast(e.message || "Errore nella creazione dei giri");
+    showToast(`Giri creati: ${made} di ${days.length}. Premi di nuovo "Crea i giri" per completare. ${e.message}`, 8000);
+    refreshFolders(); refreshSavedRoutesInBackground(); // in "Salvati" si vede ciò che c'è
   } finally {
     hideSpinner();
     state.planning = false;
-    render();
-  }
-}
-
-async function planMultiDayRecalc() {
-  if (state.planning || !state.mdEdit) return;
-  const manualDays = state.mdEdit.map(day => day.map(s => { const c = { ...s }; delete c._time; return c; }));
-  state.planning = true;
-  showSpinner("Ricalcolo giornate…");
-  render();
-  try {
-    const res = await api("/api/plan-multiday", {
-      method: "POST",
-      body: JSON.stringify({ ...(state.mdBaseReq || {}), manualDays })
-    });
-    state.resultMultiDay = res;
-    initMdEdit(res);
-    showToast(`Ricalcolate ${res.summary?.totalDays || res.days?.length || 0} giornate`);
-  } catch (e) {
-    showToast(e.message);
-  } finally {
-    hideSpinner();
-    state.planning = false;
-    render();
   }
 }
 
@@ -7434,7 +6952,8 @@ function bindEvents() {
     if (mdUpBtn) { mdMove(mdUpBtn.getAttribute("data-md-up"), "up"); return; }
     const mdDownBtn = e.target.closest("[data-md-down]");
     if (mdDownBtn) { mdMove(mdDownBtn.getAttribute("data-md-down"), "down"); return; }
-    if (e.target.closest("#md-recalc")) { await planMultiDayRecalc(); return; }
+    if (e.target.closest("#md-recalc")) { await recalcPlan(handMadeDays()); return; }
+    if (e.target.closest("#md-auto")) { await recalcPlan(); return; }
   });
 
   app.addEventListener("submit", e => e.preventDefault());
@@ -7472,7 +6991,18 @@ function renderSetupForm() {
   </form>`;
 }
 
-function renderAuthScreen(isSetup = false) {
+// La sessione è finita (scaduta, o uscita senza rete): si chiude ciò che copre lo schermo e si torna all'accesso. Ciò che
+// si stava scrivendo resta, se rientra la stessa persona.
+function signedOut(why = "") {
+  state.user = null;
+  hideToast(); // "Aggiornamento…" non deve restare sopra l'accesso
+  closeMenu();
+  closeSheet();
+  document.getElementById("map-picker-cancel")?.click();
+  renderAuthScreen(false, why);
+}
+
+function renderAuthScreen(isSetup = false, why = "") {
   document.body.classList.add("auth-only"); // nasconde header/tab dell'UI operativa
   let activeTab = isSetup ? "setup" : "login";
 
@@ -7483,7 +7013,7 @@ function renderAuthScreen(isSetup = false) {
           <div class="auth-logo">${_svg('<polygon points="3 11 22 2 13 21 11 13 3 11"/>',24)} Percorsi Lavoro</div>
           ${isSetup
             ? `<p class="auth-subtitle">Prima configurazione — crea il tuo account</p>`
-            : `<div class="auth-tabs">
+            : `${why ? `<p class="auth-subtitle">${escapeHtml(why)}</p>` : ""}<div class="auth-tabs">
                 <button class="auth-tab ${activeTab === 'login' ? 'active' : ''}" data-tab="login">Accedi</button>
                 <button class="auth-tab ${activeTab === 'register' ? 'active' : ''}" data-tab="register">Registrati</button>
               </div>`
@@ -7520,21 +7050,17 @@ function renderAuthScreen(isSetup = false) {
         try {
           const path = isSetup ? "/api/auth/setup" : activeTab === "login" ? "/api/auth/login" : "/api/auth/register";
           // Use absolute URL to avoid Safari PWA relative-URL bug ("The string did not match the expected pattern.")
-          const endpoint = window.location.origin + path;
-          const res = await fetch(endpoint, {
+          const res = await fetch(window.location.origin + path, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username, password, remember }),
             signal: timeoutSignal(30000)   // ampio: un DB Postgres "in pausa" può metterci 20-30s a svegliarsi
-          });
+          }).catch(err => { throw networkError(err); });
           const result = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(result.error || `Errore server (${res.status})`);
+          if (!res.ok) throw new Error(result.error || `Il server non ha risposto (errore ${res.status}): riprova tra poco`);
           await onLoginOk(result);
         } catch (err) {
-          const aborted = err?.name === "AbortError" || /abort/i.test(err?.message || "");
-          if (errEl) errEl.textContent = aborted
-            ? "Server non raggiungibile — si sta avviando, riprova tra qualche secondo"
-            : (err.message === "The string did not match the expected pattern." ? "Errore di rete — riprova" : err.message);
+          if (errEl) errEl.textContent = err.message;
         } finally {
           btn.disabled = false;
         }
@@ -7547,165 +7073,146 @@ function renderAuthScreen(isSetup = false) {
 
 // ── init ──────────────────────────────────────────────────────────────────────
 
-async function initApp() {
-  await loadInitialData();
-  updateGreeting();
-  render();
-}
-
-// Bonifica UNA-TANTUM: le modifiche fatte offline nelle settimane di guasto sono
-// rimaste nell'outbox durabile (IndexedDB) — al primo login utile le spediamo al
-// server, così non si perde nulla. Dopo, l'outbox non viene più alimentato.
-async function _bonificaOutbox() {
-  try {
-    const pending = await idbGetAll("outbox");
-    if (!pending.length) return false;
-    showToast(`Invio di ${pending.length} modifiche fatte offline…`);
-    state._syncEnabled = true; // sblocca la guardia legacy di flushOutbox
-    await flushOutbox();
-    const left = await idbGetAll("outbox");
-    showToast(left.length
-      ? `${left.length} modifiche non ancora inviate — riproverò al prossimo avvio`
-      : "Modifiche offline inviate al server ✓");
-    return left.length < pending.length;
-  } catch { return false; }
-}
-
-// Login riuscito (o sessione valida all'avvio): entra in modalità operativa.
+// Accesso riuscito, o sessione ancora valida all'avvio
 async function onLoginOk(user) {
   // È entrato un altro account senza ricaricare l'app: giro aperto e modulo sono dell'utente di prima.
   if (state._lastUserId != null && state._lastUserId !== user.id) { window.location.reload(); return; }
   state._lastUserId = user.id;
   state.user = user;
-  state._authVerified = true;
-  state._syncEnabled = true;
   document.body.classList.remove("auth-only");
-  await initApp();
+  const loaded = await loadInitialData();
+  if (!state.user) return; // sessione finita nel frattempo: si vede l'accesso
+  render();
+  updateGreeting();
   hideSplash();
+  if (!loaded) showToast("Alcuni dati non sono arrivati: controlla la connessione", 6000);
   sendMarks(); // tappe segnate senza rete e rimaste sul telefono
-  try { localStorage.setItem("_lastSync", new Date().toISOString()); } catch {}
-  _bonificaOutbox().then((sent) => {
-    if (!sent) return;
-    // dopo l'invio delle modifiche offline, ricarica le liste (gli id possono cambiare)
-    Promise.all([refreshContacts(), refreshSavedRoutes(), refreshMultiDayPlans(), refreshFolders()])
-      .then(() => render()).catch(() => {});
-  }).catch(() => {});
-  // RECUPERO era local-first: se l'account sul server è VUOTO ma questo dispositivo
-  // ha ancora giri/contatti in IndexedDB (mai riusciti a salire durante il guasto),
-  // proponi di caricarli ora. Il rifiuto viene ricordato (resta il pulsante in Account).
-  try {
-    const serverVuoto = (state.savedRoutes || []).length === 0 && (state.allAddresses || []).length === 0;
-    let rifiutato = false; try { rifiutato = localStorage.getItem("_recuperoRifiutato") === "1"; } catch {}
-    if (serverVuoto && !rifiutato) {
-      const counts = await _localDataCounts();
-      if (counts.routes > 0 || counts.addresses > 0) {
-        const ok = window.confirm(`Su questo dispositivo ci sono ${counts.routes} giri e ${counts.addresses} contatti che non sono ancora sul tuo account.\n\nVuoi caricarli adesso sul server?`);
-        if (ok) await recuperaDatiDispositivo();
-        else { try { localStorage.setItem("_recuperoRifiutato", "1"); } catch {} showToast("Puoi recuperarli quando vuoi da Menu → Account"); }
-      }
-    }
-  } catch { /* il pulsante manuale in Account resta disponibile */ }
-  let tok = null; try { tok = sessionStorage.getItem("pendingShareImport"); } catch {}
-  if (tok) handleShareImport(tok);
+  let token = null; try { token = sessionStorage.getItem("pendingShareImport"); } catch {}
+  if (token) await handleShareImport(token);
+  offerDevice();
 }
 
-// Conta i dati locali (IndexedDB) rimasti su questo dispositivo dall'era local-first.
-async function _localDataCounts() {
-  try {
-    const [a, r] = await Promise.all([idbGetAll("addresses"), idbGetAll("routes")]);
-    return { addresses: a.length, routes: r.length };
-  } catch { return { addresses: 0, routes: 0 }; }
+// ── dati rimasti sul dispositivo ──
+// A luglio 2026 l'app teneva i dati nel telefono (IndexedDB "percorsi-lavoro"). Ciò che manca sull'account si legge in
+// Menu → Account, dove si può caricare o eliminare. Niente parte da solo: dopo mesi farebbe tornare contatti e giri che nel
+// frattempo sono stati eliminati, o i loro dati vecchi. Quando non manca niente il vecchio archivio si cancella.
+const OLD_DB = "percorsi-lavoro";
+const OLD_PARTS = { addresses: a => [a.fullAddress, a.customer], routes: r => [r.name, r.scheduledDate], folders: f => [f.name], multiday_plans: p => [p.name] };
+const OLD_LISTS = { addresses: "allAddresses", routes: "savedRoutes", folders: "folders", multiday_plans: "multiDayPlans" };
+const oldParts = (kind, x) => OLD_PARTS[kind](x).map(v => String(v || "").trim().toLowerCase());
+const oldKey = (kind, x) => oldParts(kind, x).join("|");
+
+// Il vecchio archivio, o null se non c'è (aprirlo non deve crearlo)
+const openOldDb = () => new Promise(done => {
+  const req = indexedDB.open(OLD_DB);
+  req.onupgradeneeded = e => { if (!e.oldVersion) req.transaction.abort(); };
+  req.onsuccess = () => done(req.result);
+  req.onerror = e => { e.preventDefault(); done(null); };
+});
+async function readOldDb() {
+  const db = await openOldDb();
+  if (!db) return null;
+  const data = { addresses: [], routes: [], folders: [], multiday_plans: [], settings: [], outbox: [] }, names = [...db.objectStoreNames];
+  const read = name => new Promise((done, fail) => {
+    const req = db.transaction(name).objectStore(name).getAll();
+    req.onsuccess = () => { data[name] = req.result; done(); };
+    req.onerror = () => fail(req.error);
+  });
+  try { await Promise.all(names.map(read)); } finally { db.close(); }
+  return data;
 }
-
-// RECUPERO: carica sull'account corrente i dati rimasti in IndexedDB. IDEMPOTENTE:
-// salta ciò che sul server c'è già (contatti per indirizzo+cliente, giri per nome+data,
-// cartelle/piani per nome) — si può rilanciare senza creare doppioni. Gli `addressId`
-// delle tappe vengono RIMAPPATI sui nuovi id d'archivio del server (senza questo si
-// romperebbe lo storico visite dei clienti).
-async function recuperaDatiDispositivo() {
-  showSpinner("Recupero dei dati dal dispositivo…");
+// Cerca sull'account la stessa voce: uguale in tutto ciò che la distingue, oppure con lo stesso numero (id) e corretta dopo.
+function onAccount(kind) {
+  const list = state[OLD_LISTS[kind]], byKey = new Map(list.map(x => [oldKey(kind, x), x])), byId = new Map(list.map(x => [String(x.id), x]));
+  return old => {
+    const parts = oldParts(kind, old), same = byId.get(String(old.id));
+    return byKey.get(parts.join("|")) || (same && oldParts(kind, same).some((v, i) => v && v === parts[i]) ? same : null);
+  };
+}
+// Che cosa manca, in parole e con i primi nomi. Se gli elenchi non sono arrivati non si può dire.
+async function checkDevice() {
+  if (!listOf("allAddresses").at || !listOf("savedRoutes").at || !listOf("multiDayPlans").at) return;
+  const data = await readOldDb();
+  state.onDevice = null;
+  if (!data) return;
+  const missing = kind => {
+    const there = onAccount(kind), seen = new Map(data[kind].filter(x => !there(x)).map(x => [oldKey(kind, x), x]));
+    return [...seen.values()]; // due copie uguali contano una volta
+  };
+  const routes = missing("routes"), contacts = missing("addresses"), plans = missing("multiday_plans");
+  const count = [[routes, "giro", "giri"], [contacts, "contatto", "contatti"], [plans, "piano di più giorni", "piani di più giorni"]].filter(([list]) => list.length);
+  if (!count.length) { indexedDB.deleteDatabase(OLD_DB); return; }
+  const names = [...routes.map(r => r.name || "Giro"), ...contacts.map(c => [c.customer || c.fullAddress, c.location].filter(Boolean).join(" ")), ...plans.map(p => p.name || "Piano")];
+  state.onDevice = {
+    data, words: count.map(([list, one, many]) => `${list.length} ${list.length === 1 ? one : many}`).join(", ").replace(/, ([^,]*)$/, " e $1"),
+    names: names.slice(0, 5).join(", ") + (names.length > 5 ? ` e altri ${names.length - 5}` : "")
+  };
+}
+// Chi rientra dopo mesi, con l'account vuoto o con modifiche mai spedite, lo sa subito; per gli altri c'è la voce in Account
+async function offerDevice() {
+  await checkDevice().catch(() => {});
+  const left = state.onDevice;
+  refreshAccount();
+  if (!left || (!left.data.outbox.length && (state.savedRoutes.length || state.allAddresses.length))) return;
+  try { if (localStorage.getItem("_recuperoRifiutato") === "1") return; } catch {}
+  if (window.confirm(`Su questo dispositivo ci sono ${left.words} che non sono sul tuo account:\n\n${left.names}\n\nVuoi caricarli adesso?`)) { await loadFromDevice(); return; }
+  try { localStorage.setItem("_recuperoRifiutato", "1"); } catch {}
+  showToast("Puoi caricarli quando vuoi da Menu → Account", 5000);
+}
+function dropFromDevice() {
+  if (!window.confirm(`Eliminare da questo dispositivo ${state.onDevice.words}?\n\n${state.onDevice.names}\n\nSul tuo account non ci sono: non si potranno più recuperare.`)) return;
+  indexedDB.deleteDatabase(OLD_DB);
+  state.onDevice = null;
+  refreshAccount();
+  showToast("Eliminati da questo dispositivo");
+}
+// Carica sull'account ciò che manca. Interrotto e ripreso non fa doppioni: riparte da ciò che ancora manca.
+async function loadFromDevice() {
+  const { data, words } = state.onDevice;
+  const send = (path, body, method = "POST") => api(path, { method, body: JSON.stringify(body) });
+  // Voce dell'account che corrisponde a quella del dispositivo, creandola se manca
+  const pairing = (kind, create) => {
+    const there = onAccount(kind), made = new Map();
+    return async old => {
+      const key = oldKey(kind, old), found = there(old) || made.get(key);
+      if (found) return found;
+      const { id: _id, ...body } = old, saved = await create(body);
+      made.set(key, saved);
+      return saved;
+    };
+  };
+  const inList = (kind, saved) => { setInList(OLD_LISTS[kind], saved.id, saved); return saved; };
+  showSpinner("Carico i dati sul tuo account…");
+  let failed = null;
   try {
-    const [locAddr, locRoutes, locFolders, locPlans, locSettings] = await Promise.all([
-      idbGetAll("addresses").catch(() => []),
-      idbGetAll("routes").catch(() => []),
-      idbGetAll("folders").catch(() => []),
-      idbGetAll("multiday_plans").catch(() => []),
-      idbGet("settings", "main").then(s => s?.value || null).catch(() => null)
-    ]);
-    const [srvAddr, srvRoutes, srvFolders, srvPlans] = await Promise.all([
-      api("/api/addresses"), api("/api/routes"), api("/api/folders"), api("/api/multiday-plans").catch(() => [])
-    ]);
-
-    // 1) Contatti (con mappa vecchioId → nuovoId per il remap delle tappe)
-    const akey = a => `${(a.fullAddress || "").trim().toLowerCase()}|${(a.customer || "").trim().toLowerCase()}`;
-    const srvByKey = new Map(srvAddr.map(a => [akey(a), a.id]));
-    const idRemap = new Map();
-    let nA = 0;
-    for (const a of locAddr) {
-      const k = akey(a);
-      if (srvByKey.has(k)) { if (a.id != null) idRemap.set(a.id, srvByKey.get(k)); continue; }
-      const { id: _oldId, ...body } = a;
-      const created = await api("/api/addresses", { method: "POST", body: JSON.stringify(body) });
-      if (a.id != null && created?.id != null) idRemap.set(a.id, created.id);
-      srvByKey.set(k, created?.id);
-      nA++;
-    }
-
-    // 2) Cartelle
-    const fRemap = new Map();
-    const srvFolderByName = new Map(srvFolders.map(f => [(f.name || "").trim().toLowerCase(), f.id]));
-    for (const f of locFolders) {
-      const k = (f.name || "").trim().toLowerCase();
-      if (srvFolderByName.has(k)) { fRemap.set(f.id, srvFolderByName.get(k)); continue; }
-      const created = await api("/api/folders", { method: "POST", body: JSON.stringify({ name: f.name }) }).catch(() => null);
-      if (created?.id != null) { fRemap.set(f.id, created.id); srvFolderByName.set(k, created.id); }
-    }
-
-    // 3) Giri (tappe rimappate sui nuovi id d'archivio)
-    const rkey = r => `${(r.name || "").trim().toLowerCase()}|${r.scheduledDate || ""}`;
-    const srvRouteKeys = new Set(srvRoutes.map(rkey));
-    const remapStops = arr => Array.isArray(arr)
-      ? arr.map(s => (s && s.addressId != null && idRemap.has(s.addressId)) ? { ...s, addressId: idRemap.get(s.addressId) } : s)
-      : arr;
-    let nR = 0;
-    for (const rec of locRoutes) {
-      const flat = _routeRecordToFlat(rec);
-      if (srvRouteKeys.has(rkey(flat))) continue;
-      const { id: _oldId, ...body } = flat;
-      body.rows = remapStops(body.rows);
-      body.plannedStops = remapStops(body.plannedStops);
-      body.stops = remapStops(body.stops);
-      const created = await api("/api/routes", { method: "POST", body: JSON.stringify(body) });
-      const fid = rec.folderId != null ? (fRemap.get(rec.folderId) ?? null) : null;
-      if (created?.id != null && fid != null) {
-        await api(`/api/routes/${created.id}/folder`, { method: "PUT", body: JSON.stringify({ folderId: fid }) }).catch(() => {});
-      }
-      srvRouteKeys.add(rkey(flat));
-      nR++;
-    }
-
-    // 4) Piani multi-giorno
-    const pkey = p => (p.name || "").trim().toLowerCase();
-    const srvPlanKeys = new Set(srvPlans.map(pkey));
-    for (const p of locPlans) {
-      if (srvPlanKeys.has(pkey(p))) continue;
-      srvPlanKeys.add(pkey(p)); // evita doppioni tra due piani locali con lo stesso nome
-      const payload = { ...(p.payload || {}) };
-      payload.stops = remapStops(payload.stops);
-      await api("/api/multiday-plans", { method: "POST", body: JSON.stringify({ name: p.name, payload }) }).catch(() => {});
-    }
-
-    // 5) Impostazioni personali
-    if (locSettings) await api("/api/settings", { method: "PUT", body: JSON.stringify(locSettings) }).catch(() => {});
-
-    await loadInitialData();
-    hideSpinner();
-    render();
-    showToast(`Recupero completato: ${nR} giri e ${nA} contatti caricati sul tuo account ✓`);
-  } catch (e) {
-    hideSpinner();
-    showToast("Recupero non completato (" + e.message + ") — riprova da Menu → Account");
-  }
+    // Gli id del dispositivo non sono quelli dell'account: le tappe si ricollegano ai contatti giusti, o restano da sole
+    const contactIds = new Map(), contact = pairing("addresses", async body => inList("addresses", await send("/api/addresses", body)));
+    for (const a of data.addresses) contactIds.set(a.id, (await contact(a)).id);
+    const relink = stops => Array.isArray(stops) ? stops.map(s => s?.addressId == null ? s : { ...s, addressId: contactIds.get(s.addressId) ?? null }) : stops;
+    const folder = pairing("folders", async ({ name }) => inList("folders", await send("/api/folders", { name })));
+    const route = pairing("routes", async old => {
+      const { id: _id, folderId, ...body } = wholeRoute(old), from = data.folders.find(f => f.id === folderId);
+      for (const key of ["rows", "plannedStops", "stops"]) body[key] = relink(body[key]);
+      const { id } = await send("/api/routes", body), into = from && await folder(from);
+      if (into) await send(`/api/routes/${id}/folder`, { folderId: into.id }, "PUT");
+      keepInList({ ...body, id });
+      return { id };
+    });
+    for (const r of data.routes) await route(r);
+    const plan = pairing("multiday_plans", async ({ name, payload = {} }) => inList("multiday_plans", await send("/api/multiday-plans", { name, payload: { ...payload, stops: relink(payload.stops) } })));
+    for (const p of data.multiday_plans) await plan(p);
+    // Le impostazioni solo se sull'account non sono mai state scelte
+    const settings = data.settings.find(x => x.key === "main")?.value;
+    if (state.settingsLoaded && settings?.defaultStartAddress && !state.settings.defaultStartAddress) applySettings(await send("/api/settings", settings, "PUT"));
+  } catch (err) { failed = err; }
+  await Promise.all([refreshContacts(), refreshSavedRoutes(), refreshFolders(), refreshMultiDayPlans()]);
+  await checkDevice().catch(() => {});
+  hideSpinner();
+  if (!state.user) return;
+  render();
+  updateGreeting();
+  refreshAccount();
+  showToast(failed ? `Non caricato tutto: ${failed.message}. Riprova da Menu → Account` : `Caricati sul tuo account: ${words}`, 5000);
 }
 
 // Server irraggiungibile all'avvio: schermata chiara con Riprova — MAI silenzio.
@@ -7720,9 +7227,10 @@ function renderServerDown(detail) {
         <button class="btn primary" id="retry-boot" style="width:100%">Riprova</button>
       </div>
     </div>`;
-  app.querySelector("#retry-boot")?.addEventListener("click", () => {
-    showToast("Riprovo…");
-    init().catch(() => renderServerDown());
+  app.querySelector("#retry-boot").addEventListener("click", e => {
+    e.target.disabled = true;
+    e.target.textContent = "Riprovo…";
+    start();
   });
 }
 
@@ -7735,33 +7243,34 @@ async function init() {
 
   // ONLINE-FIRST (v5.080): il login è la porta d'ingresso, il server è la fonte dei
   // dati — come prima della v5.065. Niente utente fittizio, niente modalità locale.
+  let res, body;
   try {
-    const meRes = await fetch(window.location.origin + "/api/auth/me", { signal: timeoutSignal(15000) });
-    if (meRes.ok) {
-      const me = await meRes.json().catch(() => ({}));
-      await onLoginOk(me);
-      return;
-    }
-    // 401: nessuna sessione → login (o setup se non esistono ancora utenti)
-    const body = await meRes.json().catch(() => ({}));
-    hideSplash();
-    renderAuthScreen(body.setup === true);
+    res = await fetch(window.location.origin + "/api/auth/me", { signal: timeoutSignal(15000) });
+    body = await res.json().catch(() => ({}));
   } catch (err) {
     hideSplash();
-    renderServerDown(err?.name === "AbortError" ? "timeout" : "");
+    renderServerDown(err?.name === "AbortError" ? "sta impiegando troppo tempo" : "");
+    return;
   }
+  if (res.ok && body.id != null) { await onLoginOk(body); return; }
+  hideSplash();
+  // 401: nessuna sessione → login (o setup se non esistono ancora utenti). Ogni altro errore è del server: chiedere di
+  // nuovo la password non servirebbe.
+  if (res.status === 401) renderAuthScreen(body.setup === true);
+  else renderServerDown(`errore ${res.status}`);
 }
 
 applyTheme();
 // Follow OS dark/light preference in real time when set to "auto"
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-  if ((state.themeMode || "auto") === "auto") applyTheme();
-});
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 bindEvents();
 
-// Tornata la connessione: se restano modifiche offline in coda (periodo di guasto),
-// riprova a inviarle. Online-first: nessun'altra logica di sync in background.
-window.addEventListener("online", () => { if (state.user) { sendMarks(); _bonificaOutbox().catch(() => {}); } });
+// Tornata la connessione: si spediscono le tappe segnate senza rete e si chiede ciò che all'avvio non era arrivato.
+window.addEventListener("online", () => {
+  if (!state.user) return;
+  sendMarks();
+  loadMissing();
+});
 
 // Sul telefono l'app installata resta in memoria per giorni: tornandoci si riallineano la data
 // proposta e i dati, e si controlla se è uscita una versione nuova.
@@ -7776,6 +7285,7 @@ function onAppResume() {
     if (state.activeTab === "result") goBack(); else closeInside("today");
   }
   sendMarks();
+  loadMissing();
   if (newDay || (_hiddenSince && Date.now() - _hiddenSince >= 5 * 60000)) {
     _swRegistration?.update().catch(() => {});
     refreshSavedRoutesInBackground();
@@ -7811,10 +7321,13 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-// SAFETY NET: qualunque cosa succeda nel boot, lo splash non deve restare per sempre.
-setTimeout(() => { try { hideSplash(); } catch {} }, 9000);
+// Avvio lento (il database che si sveglia, poca rete): dopo 9 secondi, se l'accesso c'è, si mostra l'app anche se gli elenchi
+// non sono ancora arrivati. In ogni caso lo schermo iniziale non resta per sempre.
+setTimeout(() => { if (_splashOn && state.user) { render(); updateGreeting(); hideSplash(); } }, 9000);
+setTimeout(hideSplash, 20000);
 
-init().catch(err => {
-  try { hideSplash(); } catch {}
+const start = () => init().catch(err => {
+  hideSplash();
   app.innerHTML = `<section class="panel"><h2>Errore avvio</h2><div class="empty">${escapeHtml(err.message)}</div></section>`;
 });
+start();

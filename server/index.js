@@ -161,21 +161,24 @@ function clientIp(request) {
 // ── Limite tentativi (in memoria) ─────────────────────────────────────────────
 // Per l'accesso contano solo i tentativi FALLITI, per coppia indirizzo+utente, più un tetto
 // largo per indirizzo (più persone dietro la stessa rete non devono bloccarsi a vicenda).
+// Il pannello di amministrazione ha una chiave sola: tre errori e l'indirizzo aspetta mezz'ora.
 const loginAttempts = new Map(); // chiave → { count, resetAt }
 const LOGIN_MAX_ATTEMPTS = 10;
 const LOGIN_MAX_PER_IP = 60;
 const REGISTER_MAX_PER_IP = 20;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 min
+const ADMIN_MAX_ATTEMPTS = 3;
+const ADMIN_LOCK_MS = 30 * 60 * 1000;
 
 function attemptsBlocked(key, max) {
   const entry = loginAttempts.get(key);
   return Boolean(entry && Date.now() <= entry.resetAt && entry.count >= max);
 }
 
-function countAttempt(key) {
+function countAttempt(key, windowMs = LOGIN_WINDOW_MS) {
   const now = Date.now();
   const entry = loginAttempts.get(key);
-  if (!entry || now > entry.resetAt) loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  if (!entry || now > entry.resetAt) loginAttempts.set(key, { count: 1, resetAt: now + windowMs });
   else entry.count++;
 }
 
@@ -188,46 +191,28 @@ setInterval(() => {
 }, 30 * 60 * 1000).unref();
 
 // ── Admin authentication (stateless HMAC token — serverless-safe) ────────────
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-const adminAttempts = new Map();
-const ADMIN_MAX_ATTEMPTS = 3;
-const ADMIN_LOCK_MS = 30 * 60 * 1000;
 const ADMIN_SESSION_MS = 2 * 60 * 60 * 1000; // 2 ore
 
-function checkAdminRateLimit(ip) {
-  const now = Date.now();
-  const entry = adminAttempts.get(ip);
-  if (!entry || now > entry.resetAt) {
-    adminAttempts.set(ip, { count: 1, resetAt: now + ADMIN_LOCK_MS });
-    return true;
-  }
-  entry.count++;
-  return entry.count <= ADMIN_MAX_ATTEMPTS;
-}
+// Senza chiave configurata il pannello è chiuso: con una chiave vuota chiunque potrebbe firmarsi un token.
+const adminSecret = () => (process.env.ADMIN_SECRET || "").trim();
+const sameText = (a, b) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+const adminSignature = (payload) => createHmac("sha256", adminSecret()).update(payload).digest("hex");
 
 function generateAdminToken() {
-  const secret = process.env.ADMIN_SECRET || "";
-  const expiresAt = Date.now() + ADMIN_SESSION_MS;
-  const payload = String(expiresAt);
-  const sig = createHmac("sha256", secret).update(payload).digest("hex");
-  return `${payload}.${sig}`;
+  const payload = String(Date.now() + ADMIN_SESSION_MS);
+  return `${payload}.${adminSignature(payload)}`;
 }
 
 function authenticateAdmin(request) {
-  const token = request.headers["x-admin-token"] || "";
-  if (!token) return false;
-  const secret = process.env.ADMIN_SECRET || "";
-  const dot = token.lastIndexOf(".");
-  if (dot < 0) return false;
+  const token = String(request.headers["x-admin-token"] || ""), dot = token.lastIndexOf(".");
+  if (!adminSecret() || dot < 0) return false;
   const payload = token.slice(0, dot);
-  const sig = token.slice(dot + 1);
-  const expected = createHmac("sha256", secret).update(payload).digest("hex");
-  try {
-    if (!timingSafeEqual(Buffer.from(sig, "hex"), Buffer.from(expected, "hex"))) return false;
-  } catch { return false; }
-  return Date.now() < Number(payload);
+  return sameText(token.slice(dot + 1), adminSignature(payload)) && Date.now() < Number(payload);
 }
+
+const statsDays = (url) => Math.min(366, Math.max(1, Math.round(Number(url.searchParams.get("days"))) || 30));
 
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
@@ -266,26 +251,27 @@ function sendJson(response, status, payload) {
   }
 }
 
+// Errore da mostrare così com'è a chi usa l'app. Gli altri (database, programma) hanno testi tecnici, spesso in
+// inglese: si registrano e all'utente arriva una frase comprensibile.
+function userError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
 function parseBody(request) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     request.on("data", (chunk) => {
       size += chunk.length;
-      if (size > 2_000_000) {
-        request.destroy();
-        reject(new Error("Payload troppo grande"));
-        return;
-      }
-      chunks.push(chunk);
+      if (size <= 2_000_000) chunks.push(chunk);
+      else reject(userError(413, "Troppi dati in una volta sola.")); // il resto si legge senza tenerlo: troncando, chi manda non vedrebbe la risposta
     });
     request.on("end", () => {
       if (!chunks.length) return resolve({});
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      } catch {
-        reject(new Error("JSON non valido"));
-      }
+      let body;
+      try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { /* body resta vuoto */ }
+      if (body && typeof body === "object") resolve(body);
+      else reject(userError(400, "Richiesta non valida."));
     });
     request.on("error", reject);
   });
@@ -293,11 +279,12 @@ function parseBody(request) {
 
 function parseCookies(header) {
   if (!header) return {};
+  const decode = (text) => { try { return decodeURIComponent(text); } catch { return text; } }; // un cookie altrui scritto male non deve fermare tutto
   return Object.fromEntries(
     header.split(';')
       .map(c => c.trim().split('='))
       .filter(p => p.length >= 2)
-      .map(([k, ...v]) => [k.trim(), decodeURIComponent(v.join('=').trim())])
+      .map(([k, ...v]) => [k.trim(), decode(v.join('=').trim())])
   );
 }
 
@@ -384,7 +371,7 @@ function serveStatic(request, response) {
     return;
   }
   const safePath = path.normalize(pathname).replace(/^(\.\.[/\\])+/, "");
-  const filePath = path.join(publicDir, safePath);
+  const filePath = path.join(publicDir, safePath, safePath.endsWith("/") ? "index.html" : "");
 
   if (!filePath.startsWith(publicDir)) {
     response.writeHead(403, SECURITY_HEADERS);
@@ -399,8 +386,9 @@ function serveStatic(request, response) {
 
   fs.readFile(filePath, (error, content) => {
     if (error) {
-      response.writeHead(404, SECURITY_HEADERS);
-      response.end("Not found");
+      const folder = error.code === "EISDIR"; // "/admin" → "/admin/", altrimenti i suoi file si cercherebbero nel posto sbagliato
+      response.writeHead(folder ? 308 : 404, { "Content-Type": "text/plain; charset=utf-8", ...(folder && { Location: `${url.pathname}/` }), ...SECURITY_HEADERS });
+      response.end(folder ? "" : "Not found");
       return;
     }
     const isSW = filePath.endsWith("service-worker.js");
@@ -531,10 +519,10 @@ async function handleApi(request, response) {
       if (method === "POST" && url.pathname === "/api/auth/setup") {
         if (await hasAnyUser()) return sendJson(response, 403, { error: "Setup già completato" });
         const body = await parseBody(request);
-        const { username, password } = body;
-        if (!username || !password || password.length < 6) return sendJson(response, 400, { error: "Username e password (min 6 caratteri) obbligatori" });
+        const username = String(body.username || "").trim(), password = String(body.password || "");
+        if (!username || password.length < 6) return sendJson(response, 400, { error: "Username e password (min 6 caratteri) obbligatori" });
         const hash = await hashPassword(password);
-        const user = await createUser(username.trim(), hash);
+        const user = await createUser(username, hash);
         if (!user) return sendJson(response, 500, { error: "Errore creazione utente" });
         await assignOrphanedData(user.id);
         const token = generateToken();
@@ -553,10 +541,10 @@ async function handleApi(request, response) {
         const username = String(body.username || "").trim(), password = String(body.password || "");
         if (!username || password.length < 6) return sendJson(response, 400, { error: "Username e password (min 6 caratteri) obbligatori" });
         countAttempt(regKey);
-        const existing = await findUserByUsername(username.trim());
+        const existing = await findUserByUsername(username);
         if (existing) return sendJson(response, 409, { error: "Username già in uso" });
         const hash = await hashPassword(password);
-        const user = await createUser(username.trim(), hash);
+        const user = await createUser(username, hash);
         if (!user) return sendJson(response, 500, { error: "Errore creazione utente" });
         const token = generateToken();
         await createSession(token, user.id);
@@ -593,8 +581,8 @@ async function handleApi(request, response) {
         const userId = await getSession(cookies.session || "");
         if (!userId) return sendJson(response, 401, { error: "Non autenticato" });
         const body = await parseBody(request);
-        const { currentPassword, newPassword } = body;
-        if (!currentPassword || !newPassword || newPassword.length < 6) {
+        const currentPassword = String(body.currentPassword || ""), newPassword = String(body.newPassword || "");
+        if (!currentPassword || newPassword.length < 6) {
           return sendJson(response, 400, { error: "Password attuale e nuova password (min 6 caratteri) obbligatorie" });
         }
         const fullUser = await findUserByUsername((await findUserById(userId))?.username || "");
@@ -620,18 +608,18 @@ async function handleApi(request, response) {
     if (url.pathname.startsWith("/api/admin")) {
       // Login admin — non richiede token
       if (method === "POST" && url.pathname === "/api/admin/login") {
-        const ip = clientIp(request);
-        if (!checkAdminRateLimit(ip)) {
-          return sendJson(response, 429, { error: "Troppi tentativi. Riprova tra 30 minuti." });
+        if (!adminSecret()) return sendJson(response, 503, { error: "Admin non configurato" });
+        const adminKey = `admin|${clientIp(request)}`;
+        if (attemptsBlocked(adminKey, ADMIN_MAX_ATTEMPTS)) {
+          return sendJson(response, 429, { error: "Troppi tentativi sbagliati. Riprova tra 30 minuti." });
         }
-        const secret = (process.env.ADMIN_SECRET || "").trim();
-        if (!secret) return sendJson(response, 503, { error: "Admin non configurato" });
         const body = await parseBody(request);
-        if ((body.secret || "").trim() !== secret) {
+        if (!sameText(String(body.secret ?? "").trim(), adminSecret())) {
+          countAttempt(adminKey, ADMIN_LOCK_MS);
           return sendJson(response, 401, { error: "Credenziali non valide" });
         }
-        const token = generateAdminToken();
-        return sendJson(response, 200, { token });
+        loginAttempts.delete(adminKey);
+        return sendJson(response, 200, { token: generateAdminToken() });
       }
 
       // Tutte le altre rotte admin richiedono il token
@@ -702,14 +690,12 @@ async function handleApi(request, response) {
       }
 
       if (method === "GET" && url.pathname === "/api/admin/api-stats") {
-        const days = Number(url.searchParams.get("days") || 30);
-        return sendJson(response, 200, await getApiStats(days));
+        return sendJson(response, 200, await getApiStats(statsDays(url)));
       }
 
       if (method === "GET" && url.pathname === "/api/admin/api-stats/detail") {
         const service = url.searchParams.get("service") || "google_maps";
-        const days = Number(url.searchParams.get("days") || 30);
-        return sendJson(response, 200, await getApiStatsDetail(service, days));
+        return sendJson(response, 200, await getApiStatsDetail(service, statsDays(url)));
       }
 
       return sendJson(response, 404, { error: "Rotta non trovata" });
@@ -873,11 +859,9 @@ async function handleApi(request, response) {
       if (notLocated.length) {
         // Prima si usava in silenzio un punto fisso: chilometri e orari erano inventati.
         const list = notLocated.slice(0, 3).join(", ") + (notLocated.length > 3 ? ` e altre ${notLocated.length - 3}` : "");
-        const err = new Error(mapsDown
-          ? `Google Maps non risponde: non riesco a trovare la posizione di ${list}. Riprova tra poco.`
-          : `Indirizzo non trovato: ${list}. Correggilo o scegli il punto sulla mappa.`);
-        err.status = mapsDown ? 503 : 422;
-        throw err;
+        throw mapsDown
+          ? userError(503, `Google Maps non risponde: non riesco a trovare la posizione di ${list}. Riprova tra poco.`)
+          : userError(422, `Indirizzo non trovato: ${list}. Correggilo o scegli il punto sulla mappa.`);
       }
       let route = await planRoute(body, settings, allAddresses);
       route = await attachWeather(route, { rowTimeoutMs: 3000 });
@@ -954,7 +938,6 @@ async function handleApi(request, response) {
         return sendJson(response, 200, planned);
       } catch (err) {
         recentPlanRequests.delete(dedupKey);
-        if (err.status) return sendJson(response, err.status, { error: err.message });
         throw err;
       }
     }
@@ -988,7 +971,7 @@ async function handleApi(request, response) {
         return sendJson(response, 400, { error: "Nessuna tappa da salvare" });
       }
       const saved = await updateMultiDayPlan(mdPlanMatch[1], body.name, body.payload, userId);
-      return sendJson(response, 200, saved);
+      return sendJson(response, saved ? 200 : 404, saved || { error: "Questo giro salvato non c'è più: premi di nuovo Salva giro per crearlo" });
     }
     if (mdPlanMatch && method === "DELETE") {
       await deleteMultiDayPlan(mdPlanMatch[1], userId);
@@ -1001,11 +984,9 @@ async function handleApi(request, response) {
     }
 
     if (method === "GET" && url.pathname === "/api/routes") {
-      // ?full=1 → include il payload completo (rows/weather/finalLeg) per la cache offline;
-      // ?day=2026-12-28 → solo per i giri di quel giorno, che la schermata "Oggi" mostra subito
+      // ?day=2026-12-28 → i giri di quel giorno arrivano interi: la schermata "Oggi" li mostra subito
       const day = url.searchParams.get("day") || "";
-      const full = url.searchParams.get("full") === "1" || (/^\d{4}-\d\d-\d\d$/.test(day) && day);
-      return sendJson(response, 200, await listRoutes(userId, full));
+      return sendJson(response, 200, await listRoutes(userId, /^\d{4}-\d\d-\d\d$/.test(day) ? day : ""));
     }
 
     if (method === "POST" && url.pathname === "/api/routes") {
@@ -1019,6 +1000,7 @@ async function handleApi(request, response) {
         endLabel: body.end?.label || body.endLabel || "",
         endAddress: body.end?.address || body.endAddress || ""
       }, userId, body.source || null);
+      if (body.folderId != null) await setRouteFolder(saved.id, body.folderId, userId);
       return sendJson(response, 201, saved);
     }
 
@@ -1089,8 +1071,8 @@ async function handleApi(request, response) {
 
     if (routeMatch && method === "PATCH") {
       const body = await parseBody(request);
-      await updateRouteNotes(routeMatch[1], body.notes ?? "", userId);
-      return sendJson(response, 200, { ok: true });
+      const saved = await updateRouteNotes(routeMatch[1], body.notes ?? "", userId);
+      return saved ? sendJson(response, 200, { ok: true }) : sendJson(response, 404, { error: "Giro non trovato" });
     }
 
     // ── cartelle (sincronizzate lato server) ──────────────────────────────────
@@ -1138,46 +1120,11 @@ async function handleApi(request, response) {
       return sendJson(response, 200, { token, url: shareUrl, expiresInDays: 5 });
     }
 
-    // POST /api/backup — riceve dump completo da IndexedDB, sostituisce tutti i dati del server
-    if (method === "POST" && url.pathname === "/api/backup") {
-      const body = await parseBody(request);
-      // Ripristina settings
-      if (body.settings && typeof body.settings === "object") {
-        await updateSettings(userId, body.settings).catch(() => {});
-      }
-      // Ripristina indirizzi (upsert: usa id dal client come riferimento)
-      for (const addr of (body.addresses || [])) {
-        const existing = await getAddress(addr.id, userId).catch(() => null);
-        if (existing) await updateAddress(addr.id, addr, userId).catch(() => {});
-        else await createAddress(addr, userId).catch(() => {});
-      }
-      // Ripristina cartelle (lista letta UNA volta, non a ogni giro del ciclo)
-      const allFolders = await listFolders(userId).catch(() => []);
-      for (const folder of (body.folders || [])) {
-        const exists = allFolders.find(f => f.id === folder.id);
-        if (!exists) await createFolder(folder.name, userId).catch(() => {});
-        else await renameFolder(folder.id, folder.name, userId).catch(() => {});
-      }
-      // Ripristina giri
-      for (const route of (body.routes || [])) {
-        const existing = await getRoute(route.id, userId).catch(() => null);
-        if (existing) await updateRoutePayload(route.id, route, userId).catch(() => {});
-        else await saveRoute(route, userId, route.source || null).catch(() => {});
-      }
-      // Ripristina piani multi-giorno
-      for (const plan of (body.plans || [])) {
-        const all = await listMultiDayPlans(userId).catch(() => []);
-        if (!all.find(p => p.id === plan.id)) {
-          await saveMultiDayPlan(plan.name, plan.payload, userId).catch(() => {});
-        }
-      }
-      return sendJson(response, 200, { ok: true });
-    }
-
     return sendJson(response, 404, { error: "Endpoint non trovato" });
   } catch (error) {
+    if (error.status) return sendJson(response, error.status, { error: error.message });
     console.error(error);
-    return sendJson(response, 500, { error: error.message || "Errore server" });
+    return sendJson(response, 500, { error: "Il server non è riuscito a completare l'operazione. Riprova tra poco.", detail: error.message });
   }
 }
 
@@ -1190,7 +1137,7 @@ export function requestHandler(request, response) {
   // budget. Qualunque bug/attesa futura viene tagliata con un 503 leggibile
   // invece di appendere l'invocazione (su Vercel: fino a ~300s l'una).
   const reqPath = String(request.url || "");
-  const isSlow = /^\/api\/(plan|plan-multiday|backup|admin\/(old-dbs|import-old-db))/.test(reqPath);
+  const isSlow = /^\/api\/(plan|plan-multiday|admin\/(old-dbs|import-old-db))/.test(reqPath);
   const budgetMs = Number(process.env.WATCHDOG_MS) || (isSlow ? 60000 : 25000);
   const watchdog = setTimeout(() => {
     console.error(`WATCHDOG: risposta forzata dopo ${budgetMs}ms su ${request.method} ${reqPath}`);

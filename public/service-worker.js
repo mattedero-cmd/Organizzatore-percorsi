@@ -1,11 +1,9 @@
-const CACHE_NAME = "percorsi-lavoro-v464";
+const CACHE_NAME = "percorsi-lavoro-v465";
 const STATIC_ASSETS = [
-  "/styles.css?v=20261224-1053",
-  "/app.js?v=20261224-1053",
-  "/manifest.webmanifest?v=20261224-1053",
-  "/icons/icon-180.svg",
-  "/icons/icon-192.svg",
-  "/icons/icon-512.svg"
+  "/styles.css?v=20261224-1054",
+  "/app.js?v=20261224-1054",
+  "/manifest.webmanifest?v=20261224-1054",
+  "/icons/icon-192.svg"
 ];
 
 self.addEventListener("install", (event) => {

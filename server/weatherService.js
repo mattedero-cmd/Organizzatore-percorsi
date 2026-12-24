@@ -78,6 +78,12 @@ function nearestIndex(times, scheduledDate, time) {
   return bestIndex;
 }
 
+// La previsione dell'ora più vicina, solo fra quelle del giorno chiesto: null se la fonte non ci arriva.
+function atTime(entries, timeOf, scheduledDate, time) {
+  const day = (entries || []).filter((entry) => String(timeOf(entry)).startsWith(scheduledDate));
+  return day[nearestIndex(day.map(timeOf), scheduledDate, time)] || null;
+}
+
 function to3bSlug(name) {
   return (name || "").toLowerCase().replace(/\s+/g, "+");
 }
@@ -190,9 +196,8 @@ async function openWeatherForecast(coords, row, scheduledDate) {
   const response = await fetch(url, { signal: AbortSignal.timeout(WEATHER_FETCH_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`Meteo OpenWeather non riuscito (${response.status})`);
   const payload = await response.json();
-  if (!payload.list?.length) return null;
-  const index = nearestIndex(payload.list.map((item) => item.dt_txt.replace(" ", "T")), scheduledDate, row.arrivalTime);
-  const item = payload.list[index];
+  const item = atTime(payload.list, (entry) => entry.dt_txt.replace(" ", "T"), scheduledDate, row.arrivalTime);
+  if (!item) return null;
   const weather = {
     stopNumber: row.stopNumber,
     customer: row.customer,
@@ -225,9 +230,8 @@ async function weatherbitForecast(coords, row, scheduledDate) {
   const response = await fetch(url, { signal: AbortSignal.timeout(WEATHER_FETCH_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`Meteo Weatherbit non riuscito (${response.status})`);
   const payload = await response.json();
-  if (!payload.data?.length) return null;
-  const index = nearestIndex(payload.data.map((item) => item.timestamp_local), scheduledDate, row.arrivalTime);
-  const item = payload.data[index];
+  const item = atTime(payload.data, (entry) => entry.timestamp_local, scheduledDate, row.arrivalTime);
+  if (!item) return null;
   const weather = {
     stopNumber: row.stopNumber,
     customer: row.customer,

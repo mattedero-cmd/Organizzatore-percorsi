@@ -8,10 +8,10 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Percorsi lavoro" />
     <title>Percorsi lavoro</title>
-    <link rel="manifest" href="/manifest.webmanifest?v=20261224-1053" />
-    <link rel="apple-touch-icon" href="/icons/icon-180.svg" />
+    <link rel="manifest" href="/manifest.webmanifest?v=20261224-1054" />
+    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
     <link rel="icon" href="/icons/icon-192.svg" />
-    <link rel="stylesheet" href="/styles.css?v=20261224-1053" />
+    <link rel="stylesheet" href="/styles.css?v=20261224-1054" />
     <!-- Applica il tema salvato PRIMA del render per evitare il flash -->
     <script>
     (function(){try{
@@ -27,6 +27,15 @@
         document.documentElement.dataset.theme=m[palette]||'day';
       }
     }catch(e){}}());
+    // Icona scelta in Account: è quella che il telefono usa per "Aggiungi alla schermata Home"
+    function setAppIcon(style){
+      var end=/^(light|bw|outline)$/.test(style||'')?'-'+style:'';
+      document.querySelectorAll('link[rel=manifest],link[rel=apple-touch-icon],link[rel=icon]').forEach(function(l){
+        var to=l.getAttribute('href').replace(/(manifest|icon-\d+)(-[a-z]+)?\./,'$1'+end+'.');
+        if(to!==l.getAttribute('href'))l.setAttribute('href',to);
+      });
+    }
+    try{setAppIcon(localStorage.getItem('pl_icon_style'));}catch(e){}
     </script>
   </head>
   <body>
@@ -94,6 +103,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/app.js?v=20261224-1053"></script>
+    <script type="module" src="/app.js?v=20261224-1054"></script>
   </body>
 </html>

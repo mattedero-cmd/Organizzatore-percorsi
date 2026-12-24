@@ -1556,7 +1556,7 @@ textarea:focus {
   height: 36px;
   border-radius: 50%;
   display: block;
-  border: 2px solid rgba(255,255,255,0.12);
+  box-shadow: inset 0 0 0 1px rgba(128,128,128,0.4); /* non un bordo: sotto un bordo la sfumatura si ripete al contrario */
   flex-shrink: 0;
 }
 
@@ -1761,7 +1761,7 @@ html[data-theme$="giorno"] {
 }
 .ui { min-height: 100%; max-width: 720px; margin: 0 auto; }
 .ui p, .ui h2, .ui-sheet p, .ui-sheet h2 { margin: 0; }
-.ui [hidden], .ui-sheet [hidden] { display: none; }
+.ui [hidden], .ui-sheet [hidden], .bsheet [hidden] { display: none; }
 .ui button, .ui-sheet button { color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .ui button:focus-visible, .ui-sheet button:focus-visible,
 .ui label:focus-within, .ui-step-val:focus-within { outline: 2px solid var(--ui-strong); outline-offset: 2px; }
@@ -2657,13 +2657,13 @@ details[open] .bsheet-guide-arrow { transform: rotate(180deg); }
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100dvh;
+  min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   padding: 20px;
-  background: var(--bg);
 }
 /* Schermata di accesso (online-first): nasconde l'UI operativa finché non c'è sessione */
 body.auth-only .topbar,
 body.auth-only .tabs { display: none; }
+body.auth-only .app { padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); } /* senza lo spazio delle barre */
 .auth-card {
   background: var(--bg2);
   border: 1px solid var(--line);
@@ -2695,6 +2695,7 @@ body.auth-only .tabs { display: none; }
   color: var(--ui-strong);
 }
 .auth-logo svg { flex-shrink: 0; }
+.auth-logo + .auth-tabs { margin-top: 16px; }
 .auth-subtitle {
   font-size: 0.85rem;
   color: var(--muted);
@@ -2813,8 +2814,9 @@ body.auth-only .tabs { display: none; }
   text-transform: uppercase;
   letter-spacing: .06em;
   color: var(--muted);
-  margin-bottom: 8px;
+  margin: 24px 0 8px;
 }
+.account-profile-card + .account-section-title { margin-top: 0; }
 
 /* ── Icon style picker ────────────────────────────────────────────────────── */
 .icon-style-grid {

@@ -764,8 +764,8 @@ export async function updateMultiDayPlan(id, name, payload, userId = null) {
   const userFilter = userId != null ? ` AND user_id = ${sqlValue(Number(userId))}` : "";
   const nameVal = sqlValue(String(name || "").trim() || "Giro");
   const json = sqlValue(JSON.stringify(payload || {}));
-  await runSql(`UPDATE multiday_plans SET name = ${nameVal}, payload_json = ${json} WHERE id = ${sqlValue(Number(id))}${userFilter};`);
-  return { id: Number(id) };
+  const [row] = await runSql(`UPDATE multiday_plans SET name = ${nameVal}, payload_json = ${json} WHERE id = ${sqlValue(Number(id))}${userFilter} RETURNING id;`, true);
+  return row || null; // eliminato da un altro telefono
 }
 
 export async function deleteMultiDayPlan(id, userId = null) {
@@ -964,9 +964,11 @@ export async function saveRoute(route, userId = null, source = null) {
   return { id: rows[0]?.id };
 }
 
+// Risponde false se il giro non c'è più (eliminato da un altro telefono): chi scrive deve saperlo.
 export async function updateRouteNotes(id, notes, userId = null) {
   const userFilter = userId != null ? ` AND user_id = ${sqlValue(Number(userId))}` : "";
-  await runSql(`UPDATE planned_routes SET notes = ${sqlValue(notes || "")} WHERE id = ${sqlValue(Number(id))}${userFilter};`);
+  const rows = await runSql(`UPDATE planned_routes SET notes = ${sqlValue(notes || "")} WHERE id = ${sqlValue(Number(id))}${userFilter} RETURNING id;`, true);
+  return rows.length > 0;
 }
 
 // `changes`: chiave della tappa → ora in cui è stata fatta, "" per rimetterla da fare. Si uniscono a quelle
@@ -981,17 +983,10 @@ export async function markStopsDone(id, changes, userId = null) {
   return stops;
 }
 
-export async function countRoutesByDate(date, userId = null) {
-  const userFilter = userId != null ? ` AND user_id = ${sqlValue(Number(userId))}` : "";
-  const rows = await runSql(`SELECT COUNT(*) as n FROM planned_routes WHERE scheduled_date = ${sqlValue(date)}${userFilter};`, true);
-  return Number(rows[0]?.n ?? rows[0]?.count ?? 0);
-}
-
-// `full`: true → ogni giro col payload completo; una data → solo i giri di quel giorno (la schermata "Oggi").
-// Sempre dalla STESSA query, niente N+1.
-export async function listRoutes(userId = null, full = false) {
+// I giri in breve; quelli di `day` interi, per la schermata "Oggi". Tutto dalla STESSA query, niente N+1.
+export async function listRoutes(userId = null, day = "") {
   const userFilter = userId != null ? `WHERE user_id = ${sqlValue(Number(userId))}` : "";
-  const map = row => (full === true || (full && row.scheduled_date === full) ? rowToRoute : rowToRouteSummary)(row);
+  const map = row => (day && row.scheduled_date === day ? rowToRoute : rowToRouteSummary)(row);
   if (dbMode === "postgres") {
     const rows = await runSql(`SELECT * FROM planned_routes ${userFilter} ORDER BY COALESCE(NULLIF(scheduled_date, ''), created_at::date::text) DESC, id DESC;`, true);
     return rows.map(map);
@@ -1232,11 +1227,11 @@ export async function adminDeleteUserSessions(userId) {
   await runSql(`DELETE FROM sessions WHERE user_id = ${sqlValue(Number(userId))};`);
 }
 
+// Tutto ciò che è dell'utente, compresi i link di condivisione ancora validi: i giri restavano leggibili a chi li aveva.
 export async function adminDeleteUser(userId) {
-  await runSql(`DELETE FROM sessions WHERE user_id = ${sqlValue(Number(userId))};`);
-  await runSql(`DELETE FROM planned_routes WHERE user_id = ${sqlValue(Number(userId))};`);
-  await runSql(`DELETE FROM addresses WHERE user_id = ${sqlValue(Number(userId))};`);
-  await runSql(`DELETE FROM user_settings WHERE user_id = ${sqlValue(Number(userId))};`);
+  for (const table of ["sessions", "shared_routes", "planned_routes", "multiday_plans", "folders", "addresses", "user_settings"]) {
+    await runSql(`DELETE FROM ${table} WHERE user_id = ${sqlValue(Number(userId))};`);
+  }
   await runSql(`DELETE FROM users WHERE id = ${sqlValue(Number(userId))};`);
 }
 

@@ -1,19 +1,19 @@
-const BASE = "";
 let adminToken = sessionStorage.getItem("adminToken") || "";
 
 // ── API helper ────────────────────────────────────────────────────────────────
 async function adminApi(path, options = {}) {
-  const res = await fetch(BASE + path, {
+  const res = await fetch(window.location.origin + path, {
     ...options,
     headers: {
       "x-admin-token": adminToken,
       "Content-Type": "application/json",
       ...(options.headers || {})
     }
-  });
+  }).catch(() => { throw new Error("Connessione non riuscita: controlla la rete e riprova."); });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || res.statusText);
+    const text = data.error || `Il server non ha risposto (errore ${res.status}).`;
+    throw Object.assign(new Error(data.detail ? `${text} [${data.detail}]` : text), { status: res.status });
   }
   return res.json();
 }
@@ -22,7 +22,9 @@ async function adminApi(path, options = {}) {
 function fmtDate(iso) {
   if (!iso) return "—";
   try {
-    return new Date(iso).toLocaleString("it-IT", {
+    // SQLite (in locale) scrive "2026-12-24 08:30:00" in UTC, senza dirlo
+    const utc = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(iso) ? `${iso.replace(" ", "T")}Z` : iso;
+    return new Date(utc).toLocaleString("it-IT", {
       day: "2-digit", month: "2-digit", year: "numeric",
       hour: "2-digit", minute: "2-digit"
     });
@@ -36,7 +38,8 @@ function esc(str) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 // ── DOM refs ──────────────────────────────────────────────────────────────────
@@ -48,6 +51,7 @@ const loginError   = document.getElementById("login-error");
 const logoutBtn    = document.getElementById("logout-btn");
 const purgeBtn     = document.getElementById("purge-btn");
 const dbInfo       = document.getElementById("db-info");
+const refreshState = document.getElementById("refresh-indicator");
 
 const kpiUsers     = document.getElementById("kpi-users");
 const kpiRoutes    = document.getElementById("kpi-routes");
@@ -85,8 +89,8 @@ async function doLogin() {
     sessionStorage.setItem("adminToken", adminToken);
     secretInput.value = "";
     showDashboard();
-    await refreshAll();
     startAutoRefresh();
+    await refreshAll();
   } catch (err) {
     loginError.textContent = err.message || "Errore di accesso.";
   } finally {
@@ -136,8 +140,8 @@ async function loadUsers() {
       <td>${u.addressCount}</td>
       <td>
         <div class="action-cell">
-          <button class="btn btn-warning" onclick="kickUser(${u.id}, '${esc(u.username)}')">Kick sessioni</button>
-          <button class="btn btn-danger" onclick="deleteUser(${u.id}, '${esc(u.username)}')">Elimina utente</button>
+          <button class="btn btn-warning" data-kick="${u.id}" data-name="${esc(u.username)}">Kick sessioni</button>
+          <button class="btn btn-danger" data-delete="${u.id}" data-name="${esc(u.username)}">Elimina utente</button>
         </div>
       </td>
     </tr>
@@ -181,7 +185,7 @@ async function loadApiStats() {
   try {
     const rows = await adminApi(`/api/admin/api-stats?days=${days}`);
     if (!rows.length) {
-      tbody.innerHTML = '<tr class="empty-row"><td colspan="4">Nessuna chiamata registrata.</td></tr>';
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Nessuna chiamata registrata.</td></tr>';
       if (summary) summary.innerHTML = "";
       return;
     }
@@ -233,16 +237,18 @@ async function loadApiStats() {
   }
 }
 
+// Il pallino verde dice che i numeri sono freschi: se il server non risponde al suo posto c'è l'errore.
 async function refreshAll() {
   try {
     await Promise.all([loadStats(), loadUsers(), loadSessions(), loadApiStats()]);
+    refreshState.innerHTML = '<span class="refresh-dot"></span>';
   } catch (err) {
-    if (err.message.includes("Non autenticato") || err.message.includes("401")) {
+    if (err.status === 401) {
       stopAutoRefresh();
       showLogin();
       loginError.textContent = "Sessione scaduta. Effettua di nuovo l'accesso.";
     } else {
-      console.error("Admin refresh error:", err.message);
+      refreshState.innerHTML = `<span style="color:#f87171;">Dati non aggiornati: ${esc(err.message)}</span>`;
     }
   }
 }
@@ -264,10 +270,10 @@ oldDbsBtn?.addEventListener("click", async () => {
       if (!c.ok) return `<div style="margin:0.6rem 0;padding:0.6rem;border:1px solid #334155;border-radius:8px;">Database <strong>${esc(c.host)}</strong> — non raggiungibile (${esc(c.error || "errore")})</div>`;
       const n = c.counts || {};
       return `<div style="margin:0.6rem 0;padding:0.6rem;border:1px solid #334155;border-radius:8px;">
-        <div><strong>${esc(c.host)}</strong> <span style="color:#64748b;">(${esc((c.envKeys || []).join(", "))})</span></div>
+        <div><strong>${esc(c.host)}</strong> <span style="color:#94a3b8;">(${esc((c.envKeys || []).join(", "))})</span></div>
         <div style="margin:0.35rem 0;">Utenti: <strong>${n.users ?? 0}</strong> · Giri: <strong>${n.planned_routes ?? 0}</strong> · Contatti: <strong>${n.addresses ?? 0}</strong> · Cartelle: ${n.folders ?? 0} · Piani: ${n.multiday_plans ?? 0}</div>
         ${c.usernames?.length ? `<div style="color:#94a3b8;">Account trovati: ${c.usernames.map(esc).join(", ")}</div>` : ""}
-        ${(n.planned_routes || n.addresses || n.users) ? `<button onclick="importOldDb(${c.index}, '${esc(c.host)}')" style="margin-top:0.5rem;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:0.4rem 0.9rem;font-size:0.82rem;cursor:pointer;">Importa questi dati nel database attuale</button>` : `<div style="color:#64748b;">(vuoto — niente da importare)</div>`}
+        ${(n.planned_routes || n.addresses || n.users) ? `<button data-import="${c.index}" data-name="${esc(c.host)}" style="margin-top:0.5rem;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:0.4rem 0.9rem;font-size:0.82rem;cursor:pointer;">Importa questi dati nel database attuale</button>` : `<div style="color:#94a3b8;">(vuoto — niente da importare)</div>`}
       </div>`;
     }).join("");
   } catch (err) {
@@ -277,8 +283,8 @@ oldDbsBtn?.addEventListener("click", async () => {
   }
 });
 
-window.importOldDb = async function(index, host) {
-  if (!confirm(`Importare TUTTI i dati (utenti, giri, contatti, cartelle, piani) da "${host}" nel database attuale?\n\nNiente doppioni: ciò che esiste già viene saltato. Il database di origine NON viene modificato.`)) return;
+async function importOldDb(index, host) {
+  if (!confirm(`Importare TUTTI i dati (utenti, giri, contatti, cartelle, piani) da "${host}" nel database attuale?\n\nOgni cosa va all'account con lo stesso nome utente; se non c'è, l'account viene creato. Ciò che esiste già viene saltato. Attenzione: torna anche ciò che nel frattempo è stato eliminato.\n\nIl database di origine NON viene modificato.`)) return;
   oldDbsBox.innerHTML = "Importazione in corso — non chiudere la pagina (fino a un minuto)…";
   try {
     const r = await adminApi("/api/admin/import-old-db", { method: "POST", body: JSON.stringify({ index }) });
@@ -293,10 +299,14 @@ window.importOldDb = async function(index, host) {
   } catch (err) {
     oldDbsBox.innerHTML = `<span style="color:#f87171;">Importazione fallita: ${esc(err.message)} — riprova.</span>`;
   }
-};
+}
+oldDbsBox.addEventListener("click", e => {
+  const btn = e.target.closest("[data-import]");
+  if (btn) importOldDb(Number(btn.dataset.import), btn.dataset.name);
+});
 
 // ── Actions ───────────────────────────────────────────────────────────────────
-window.kickUser = async function(id, username) {
+async function kickUser(id, username) {
   if (!confirm(`Terminare tutte le sessioni di "${username}"?`)) return;
   try {
     await adminApi(`/api/admin/users/${id}/kick`, { method: "POST" });
@@ -304,17 +314,25 @@ window.kickUser = async function(id, username) {
   } catch (err) {
     alert("Errore: " + err.message);
   }
-};
+}
 
-window.deleteUser = async function(id, username) {
-  if (!confirm(`Eliminare definitivamente l'utente "${username}" e tutti i suoi dati (percorsi, indirizzi, impostazioni, sessioni)?\n\nQuesta operazione è irreversibile.`)) return;
+async function deleteUser(id, username) {
+  if (!confirm(`Eliminare definitivamente l'utente "${username}" e tutti i suoi dati (percorsi, indirizzi, cartelle, piani, link condivisi, impostazioni, sessioni)?\n\nQuesta operazione è irreversibile.`)) return;
   try {
     await adminApi(`/api/admin/users/${id}`, { method: "DELETE" });
     await refreshAll();
   } catch (err) {
     alert("Errore: " + err.message);
   }
-};
+}
+
+// Il nome utente è testo scelto da chi si registra: si legge dall'attributo, non si scrive mai dentro a del codice.
+usersTbody.addEventListener("click", e => {
+  const btn = e.target.closest("[data-kick], [data-delete]");
+  if (!btn) return;
+  const { kick, delete: remove, name } = btn.dataset;
+  if (kick) kickUser(kick, name); else deleteUser(remove, name);
+});
 
 purgeBtn.addEventListener("click", async () => {
   try {
@@ -341,13 +359,14 @@ function stopAutoRefresh() {
 }
 
 document.getElementById("api-stats-days")?.addEventListener("change", loadApiStats);
-window.loadApiStats = loadApiStats;
+document.getElementById("api-stats-refresh")?.addEventListener("click", loadApiStats);
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 if (adminToken) {
   // Try to use existing token from sessionStorage
   showDashboard();
-  refreshAll().then(() => startAutoRefresh()).catch(() => showLogin());
+  startAutoRefresh(); // refreshAll lo ferma se il token è scaduto
+  refreshAll();
 } else {
   showLogin();
 }

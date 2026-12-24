@@ -401,13 +401,21 @@ come dicevano i verificatori: sul giro reale **non risolve**. Non è stata integ
   collegate da un passo** (CSV H/G/F dell'utente) per accorpare estremi vicini che NON sono sullo stesso
   raggio da casa. Da introdurre PRIMA di ritentare un criterio direzionale, e solo con dati reali.
 
-## Salva e ricalcola un giro (v5.028)
+## Salva e ricalcola un giro (v5.028, rivisto in v5.137)
 - Si salva solo l'INPUT (tappe + `baseReq`), non il risultato: tabella `multiday_plans` (`db.js`),
-  endpoint `GET/POST /api/multiday-plans` + `DELETE /api/multiday-plans/:id` (`index.js`).
-- UI (`app.js`): "Salva giro" in `renderResultMultiDay` (salva `state.mdStops`); elenco "Giri salvati
-  (più giorni)" nel form (`renderMultiDayPlansList`) con **Ricalcola** (`recalcSavedMultiDay`: POST
-  `/api/plan-multiday` con data odierna → vista giornate) ed elimina. `refreshMultiDayPlans` al boot.
-- `state.mdStops` = tappe originali del giro corrente (settate in `planMultiDayAction` e `recalcSavedMultiDay`).
+  endpoint `GET/POST /api/multiday-plans`, `PUT` e `DELETE /api/multiday-plans/:id` (`index.js`). `PUT` su un piano
+  eliminato altrove → 404, e il client lo salva come nuovo invece di dire "salvato" a vuoto.
+- **Divisione fatta a mano**: se le giornate le ha divise l'utente (`state.mdManual` o `state.mdDirty`) nel payload c'è
+  anche `days` = quante tappe per giornata, e `stops` è in quell'ordine. Riaprendo il piano (`recalcSavedMultiDay`) le
+  giornate tornano com'erano, con `manualDays`. Prima "Salva giro" la perdeva in silenzio.
+- **Data**: ricalcolando un piano salvato resta la sua, se è ancora nel futuro; altrimenti si parte da oggi.
+- **`calcMultiDay({ baseReq, stops, manualDays, planId })` è l'UNICO punto che chiama `/api/plan-multiday`.** Imposta
+  insieme `mdBaseReq`, `mdStops`, `mdManual` e `mdSavedPlanId`: mai a mano, o il piano a schermo e quello salvato si
+  scambiano.
+- **"Dividi in automatico"** (`#md-auto` → `recalcPlan()` senza `manualDays`): torna alla divisione dell'app.
+- Le tappe senza posizione arrivano intere in `unassigned` (oltre ai nomi in `summary.unassignedNoCoords`): ricalcolando
+  a mano si rimettono nell'ultima giornata, invece di sparire dal piano.
+- `state.mdStops` = tappe originali del giro corrente.
 - **Dove si vede il piano (v5.134)**: la scheda "Risultato" non c'è più. Il piano è la schermata `multiday`, aperta
   DENTRO la scheda "Nuovo" (fino alla v5.135 "Percorso"; `showMultiDayPlan(res)`, `state.planOpen`). La freccia in alto o ritoccare "Nuovo"
   tornano al modulo, dove la riga "Piano su N giorni… Riapri" (`openPlanHtml`, `#md-reopen`) lo riapre con gli
@@ -446,10 +454,13 @@ Correzioni nate sul giro singolo; `planRoute` e le finestre orarie sono in comun
   non-passivo con preventDefault solo a drag armato). `user-select:none` sulle righe (la selezione
   del testo vinceva sul drag), maniglia con hit-area ~44px per il drag touch immediato.
 - **"Crea i giri"** (`mdCreateRoutes`, pulsante nel piano quando le giornate sono
-  calcolate): per ogni giornata POST `/api/routes` col piano reale (nome "Giorno N — data",
-  scheduledDate della giornata) + `PUT /api/routes/:id/folder` verso una cartella creata al volo
-  (`POST /api/folders`, nome scelto dall'utente, default "Più giorni <data>"). Alla fine si apre
-  la cartella nei salvati. I giri creati sono giri VERI (navigabili/modificabili/ricalcolabili).
+  calcolate): una cartella creata al volo (`POST /api/folders`, nome scelto dall'utente) e, per ogni giornata, UN
+  solo `POST /api/routes` col piano reale e `folderId` (nome "Giorno N — data", scheduledDate della giornata). Alla fine
+  si apre la cartella nei salvati. I giri creati sono giri VERI (navigabili/modificabili/ricalcolabili).
+  **Se la rete cade a metà** (v5.137) la cartella resta in `res.folder`: ripremendo si continua lì e si creano solo le
+  giornate che mancano. Prima nasceva una seconda cartella con i giri doppi.
+- **Date mentre si spostano le tappe** (v5.137): `workday(iso, n)` segue la stessa regola del server
+  (`addWorkdaysISO`), quindi sabato e domenica non compaiono più finché non si ricalcola.
 
 ## Il REPLAY FEDELE — `scripts/replay-multiday-eni.mjs` (v5.122) ⭐ USARLO SEMPRE
 Chiude il buco del VINCOLO CRITICO: prima non esisteva un modo di provare offline una modifica al

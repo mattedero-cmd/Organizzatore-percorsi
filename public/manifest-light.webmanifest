@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Percorsi lavoro",
+  "short_name": "Percorsi",
+  "description": "Pianifica percorsi lavorativi giornalieri con tappe, orari, tempi e costi.",
+  "lang": "it",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05080f",
+  "theme_color": "#05080f",
+  "icons": [
+    { "src": "/icons/icon-192-light.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512-light.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-light.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

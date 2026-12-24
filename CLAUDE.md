@@ -73,7 +73,8 @@ public/
   styles.css          # CSS unico
   index.html          # Entry point PWA
   service-worker.js   # Cache PWA
-  manifest.webmanifest
+  manifest*.webmanifest  # uno per stile di icona (vedi "Impostazioni, colori e icona")
+  icons/              # icon-180|192|512|maskable (PNG, 4 stili) + icon-192*.svg per le anteprime
   admin/
     index.html        # Pannello admin separato
     app.js            # Logica admin
@@ -91,7 +92,8 @@ api/
 
 > **Deploy su Vercel (v5.080)**: `vercel.json` usa `functions` + `rewrites` (NON più
 > `builds`/`routes` legacy): `/api/(.*)` → `api/index.js` (maxDuration 60), `/share/(.*)` →
-> `/index.html`, statici serviti dalla piattaforma da `public/`. NON reintrodurre l'export
+> `/index.html`, statici serviti dalla piattaforma da `public/`; `headers` dà a quelle pagine le stesse intestazioni
+> di sicurezza che il server mette alle sue (v5.137). NON reintrodurre l'export
 > di un `http.Server` con `listen()`: era il livello dove le richieste restavano appese
 > (il bridge del runtime le proxava e ogni errore fuori handler le lasciava senza risposta).
 > In `server/index.js` restano: watchdog per-richiesta (25s/60s), `forceEnd`/`sendJson`
@@ -157,17 +159,28 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - **L'app è ONLINE-FIRST per decisione del titolare** (dopo il guasto dell'era local-first
   v5.065-5.079): il server è la fonte dei dati, il login è la porta d'ingresso. NON
   reintrodurre modalità locale/utenti fittizi/sync in background senza sua richiesta esplicita.
-- `_isLocal()` → sempre false: ogni `api()` va al server. `localApi`/outbox/sync restano nel
-  codice come DORMIENTI: servono solo alla bonifica una-tantum (`_bonificaOutbox`) che al primo
-  login invia le modifiche accodate offline durante il guasto. Una entry rifiutata dal server
-  con 4xx (salvo 401/408/429) viene SCARTATA (non deve avvelenare la coda).
-- Senza sessione: `render()` mostra `renderAuthScreen` (body.auth-only nasconde header/tab).
-  401 da `api()` → logout + schermata di accesso. Server irraggiungibile all'avvio →
-  `renderServerDown` con pulsante Riprova (MAI silenzio).
+- **Il motore senza rete è stato ELIMINATO (v5.137)**: niente più `_isLocal`, `localApi`, outbox, sync. Resta solo il
+  recupero dei dati che il guasto poteva aver lasciato sul telefono: `checkDevice` guarda il vecchio IndexedDB
+  (`readOldDb`) e, SOLO se c'è qualcosa che manca al server, Account lo propone con i numeri (`offerDevice`). Si aggiunge
+  soltanto ciò che manca (`loadFromDevice`): mai sovrascrivere contatti, giri o impostazioni più recenti.
+- **Avvio** (`init` → `start`): la schermata di accesso compare SOLO con un 401 da `/api/auth/me`. Ogni altro errore, o
+  nessuna risposta, è "Il server non risponde — Riprova" (`renderServerDown`, MAI silenzio): prima un errore del server
+  sembrava una disconnessione.
+- Senza sessione: `render()` mostra `renderAuthScreen` (body.auth-only nasconde header/tab). Un 401 da `api()` passa da
+  `signedOut(motivo)`, che chiude anche pannelli, menu e avvisi rimasti aperti sopra l'accesso.
+- **Impostazioni e configurazione che non arrivano**: `state.settingsLoaded` dice se le impostazioni a schermo sono quelle
+  vere; il modulo si apre solo passando da `settingsReady()`, che le richiede se mancano (salvare senza averle ricevute
+  scriverebbe i valori di fabbrica al posto dei suoi). `loadMissing`
+  richiede ciò che manca al ritorno della rete, alla ripresa e aprendo "Nuovo".
+- **`applySettings(s)`** è l'unico punto che applica le impostazioni arrivate dal server; non tocca il giro che si sta
+  scrivendo (prima salvarle riaccendeva il pranzo appena spento).
 - Lato server il fallback `user_id=1` è RIMOSSO: endpoint dati → 401 senza sessione.
   `/api/config` e `/api/health` pubblici (health usa `quickDbCheck`, niente init).
 - Token casuale 32 byte hex, cookie `HttpOnly; SameSite=Lax`, 30 giorni sliding
   (ogni `/api/auth/me` estende la sessione).
+- **Errori del server (v5.137)**: `userError(status, frase)` per ciò che l'utente deve leggere; tutto il resto diventa un
+  500 con una frase in italiano, e il testo tecnico va in `detail` e nei log. Mai far arrivare a schermo un errore del
+  database.
 - **Limite accessi (v5.129)**: conta solo i tentativi FALLITI, per indirizzo+utente (`clientIp`
   legge `X-Forwarded-For`: `socket.remoteAddress` su Vercel è il proxy, uguale per tutti).
 - **Ripresa dell'app** (`onAppResume`, da `visibilitychange`/`pageshow`): riallinea la data proposta, "Oggi" e
@@ -199,6 +212,19 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - **Eliminare**: `deleteWithUndo(key, id, …)` toglie subito la voce e la cancella sul server dopo 6 secondi, cambiando schermata o uscendo (`finishRemoval`). Nelle prove: cambiare scheda prima di guardare il server.
 - **Testo o HTML**: ciò che arriva dal server (anche da un giro ricevuto da altri) passa sempre da `escapeHtml`, `isTime` o `Number`. Le funzioni che finiscono in `Html` (e `nameWithPlace`) danno HTML già pronto: non ripassarle in `escapeHtml`, si vedrebbe il codice (successo con l'orario di lavoro in "Oggi").
 - **Comandi vocali eliminati (v5.130, richiesta dell'utente)**: non riproporli.
+- **Telefoni**: `formatPhoneForWhatsApp`/`detectPhoneType`. Un numero di 9-10 cifre che comincia per 3 è un cellulare
+  italiano ANCHE se comincia per 39 (391, 392, 393…): il 39 è un prefisso solo se il numero è più lungo. Con `+` o `00`
+  il prefisso è quello scritto (prima un +43 diventava 3943).
+
+### Impostazioni, colori e icona (v5.137)
+- `state.preview` = tema e colori che si stanno provando: `applyTheme()` li mostra ma non li salva da nessuna parte.
+  Uscendo senza salvare tornano quelli di prima (`leaveSettings`), con l'avviso "Impostazioni non salvate — Salva".
+- Il modulo è `novalidate`: un numero fuori dai passi (95 minuti) bloccava "Salva" senza dire niente. I limiti li
+  applica il modulo quando si lascia il campo.
+- I colori aziendali si salvano solo se scelti; il secondario si può togliere.
+- **Icona dell'app**: 4 stili, ognuno con PNG 180/192/512/maskable (iPhone non usa gli SVG per la schermata Home) e un
+  manifest suo con lo stesso `id`. `setAppIcon` (in `index.html`) sceglie prima che la pagina si disegni, `useIconStyle`
+  dopo. Un'icona già sulla schermata Home non cambia da sola: va tolta e aggiunta di nuovo.
 
 ### Schermata "Nuovo giro" (v5.132)
 - Blocco `── render: nuovo giro ──` di `app.js`; stili `ui-*` in fondo a `styles.css`. Sono i comandi da **riusare** nelle prossime schermate: `lineHtml`, `stepperHtml`+`bindSteppers` (− valore +, passi di 5 min, il campo orario vero è trasparente sopra la scritta), `switchHtml`, `segHtml`, `openSheet`/`closeSheet` (pannello dal basso), `showActionToast` (avviso con "Annulla").
@@ -265,7 +291,11 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 
 - Autenticazione: `POST /api/admin/login` con `{ secret: ADMIN_SECRET }`
 - Il token admin è un HMAC SHA-256 con scadenza 2h, passato in header `x-admin-token`
-- Rate limit login: max 3 tentativi, lock 30 min — usa `X-Forwarded-For` per l'IP reale (fix per Vercel/proxy che avrebbero tutti lo stesso IP socket)
+- Rate limit login: 3 tentativi SBAGLIATI, lock 30 min, azzerato da un accesso riuscito (v5.137: prima contava anche
+  quelli giusti e dopo tre accessi il titolare restava fuori) — usa `X-Forwarded-For` per l'IP reale (fix per Vercel/proxy che avrebbero tutti lo stesso IP socket)
+- Senza `ADMIN_SECRET` il pannello è chiuso (503), mai aperto. I nomi degli utenti vanno in `data-*`, mai dentro
+  `onclick`: un apostrofo rompeva i pulsanti.
+- `/api/backup` e l'esportazione completa non esistono più: nessuno li usava.
 - Auto-refresh ogni 30 secondi — `startAutoRefresh()` viene chiamato dopo il login E al boot se c'è già un token in `sessionStorage`
 
 ---

@@ -5,16 +5,32 @@
 // giri, contatti — sono rimasti in quello VECCHIO, ancora raggiungibile tramite
 // le env var residue (RouteOrg_*, POSTGRES_URL, ...). Questo modulo trova quei
 // database "candidati", li ispeziona (sola lettura) e, su conferma dall'admin
-// panel, ne COPIA i dati nel database attivo. Idempotente (ON CONFLICT DO
-// NOTHING): rilanciabile senza doppioni. La sorgente non viene MAI modificata.
+// panel, ne COPIA i dati nel database attivo. Rilanciabile senza doppioni: ciò che
+// c'è già si riconosce dal contenuto. La sorgente non viene MAI modificata.
 // ─────────────────────────────────────────────────────────────────────────────
-import { postgresUrl, runSql, sqlValue, getDbMode } from "./db.js";
+import { postgresUrl, runSql, sqlValue } from "./db.js";
 
 // Tabelle copiate, in ordine di dipendenza. ESCLUSE di proposito: settings
 // (singleton già presente), sessions/shared_routes (stantie), schema_meta,
 // api_calls (statistiche).
 const TABLES = ["users", "user_settings", "addresses", "folders", "planned_routes", "multiday_plans"];
-const SERIAL_TABLES = ["users", "addresses", "folders", "planned_routes", "multiday_plans"];
+
+const text = (value) => String(value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+
+// Come si riconosce una riga che c'è già: stesso proprietario e stesso contenuto (queste colonne), oppure creata
+// nello stesso istante (importata in passato e poi modificata). Mai l'id: nei due database lo stesso numero è di
+// persone, contatti e giri diversi.
+const CONTENT = {
+  users: ["username"],
+  addresses: ["user_id", "customer", "location", "full_address"],
+  folders: ["user_id", "name"],
+  planned_routes: ["user_id", "name", "scheduled_date"],
+  multiday_plans: ["user_id", "name"]
+};
+const keysOf = (table, row) => {
+  const same = CONTENT[table].map((name) => text(row[name])).join("|");
+  return table === "users" ? [same] : [same, `${row.user_id}@${new Date(row.created_at).getTime()}`];
+};
 
 function maskHost(url) {
   try { return new URL(url.replace(/^postgres(ql)?:\/\//, "http://")).host; } catch { return "database"; }
@@ -87,67 +103,74 @@ export async function inspectOldDbs() {
   return { activeHost: maskHost(postgresUrl() || ""), candidates: out };
 }
 
-// Colonne della tabella nel DB ATTIVO (per copiare solo l'intersezione: robusto
-// a piccole differenze di schema tra vecchio e nuovo).
-async function activeColumns(table) {
-  if (getDbMode() === "postgres") {
-    const rows = await runSql(`SELECT column_name AS name FROM information_schema.columns WHERE table_schema='public' AND table_name=${sqlValue(table)};`, true);
-    return new Set(rows.map(r => r.name));
+// Righe da scrivere nel database attivo, a blocchi (i giri possono essere grossi: 40 righe o ~400 KB per volta).
+// Si copiano solo le colonne che esistono anche qui: regge piccole differenze fra i due schemi.
+async function insertRows(table, rows) {
+  if (!rows.length) return;
+  const here = new Set((await runSql(`SELECT column_name AS name FROM information_schema.columns WHERE table_schema='public' AND table_name=${sqlValue(table)};`, true)).map((c) => c.name));
+  const cols = Object.keys(rows[0]).filter((name) => here.has(name));
+  const literal = (v) => v === "" ? "''" : sqlValue(v instanceof Date ? v.toISOString() : v);
+  let block = [], size = 0;
+  const write = async () => {
+    if (block.length) await runSql(`INSERT INTO ${table} (${cols.map((name) => `"${name}"`).join(", ")}) VALUES ${block.join(", ")};`);
+    block = []; size = 0;
+  };
+  for (const row of rows) {
+    const values = `(${cols.map((name) => literal(row[name])).join(", ")})`;
+    block.push(values); size += values.length;
+    if (block.length >= 40 || size > 400_000) await write();
   }
-  const rows = await runSql(`PRAGMA table_info(${table});`, true);
-  return new Set(rows.map(r => r.name));
+  await write();
 }
 
-function toSqlLiteral(v) {
-  if (v === null || v === undefined) return "NULL";
-  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "NULL";
-  if (typeof v === "boolean") return v ? "1" : "0";
-  if (v instanceof Date) return sqlValue(v.toISOString());
-  return sqlValue(String(v));
+// Id mai usati per n righe. Prima la sequenza si porta oltre l'id più alto, senza mai tornare indietro:
+// l'id di un contatto eliminato può essere ancora citato in un vecchio giro.
+async function newIds(table, n) {
+  const seq = `pg_get_serial_sequence('${table}', 'id')`;
+  await runSql(`SELECT setval(${seq}, GREATEST(nextval(${seq}), (SELECT COALESCE(MAX(id), 0) FROM ${table})));`);
+  return (await runSql(`SELECT nextval(${seq}) AS id FROM generate_series(1, ${Number(n)});`, true)).map((r) => Number(r.id));
 }
 
-// COPIA un candidato nel database attivo. Sorgente in sola lettura; destinazione
-// con INSERT ... ON CONFLICT DO NOTHING a blocchi. Ritorna il report per tabella.
+// COPIA un candidato nel database attivo. Ogni riga prende un id nuovo e i riferimenti (proprietario, cartella,
+// contatto di una tappa) si traducono; le persone si riconoscono dal nome utente. Prima gli id si copiavano così
+// com'erano: i giri di una persona potevano finire nell'account di un'altra, e quelli con un id già usato sparivano.
 export async function importOldDb(index) {
-  const candidates = listOldDbCandidates();
-  const c = candidates[Number(index)];
-  if (!c) throw new Error("Candidato non trovato (ricarica la lista e riprova)");
+  const c = listOldDbCandidates()[Number(index)];
+  if (!c) throw Object.assign(new Error("Database non trovato: rifai la ricerca e riprova."), { status: 404 });
 
   const report = {};
   await withClient(c.url, async (src) => {
-    for (const table of TABLES) {
-      if (!(await srcTableExists(src, table))) { report[table] = { source: 0, copied: 0 }; continue; }
-      const { rows } = await src.query(`SELECT * FROM ${table}`);
-      const before = Number((await runSql(`SELECT COUNT(*) AS n FROM ${table};`, true))[0]?.n ?? 0);
-      if (rows.length) {
-        const target = await activeColumns(table);
-        const cols = Object.keys(rows[0]).filter(k => target.has(k));
-        const colList = cols.map(k => `"${k}"`).join(", ");
-        // Blocchi: i payload_json dei giri possono essere grossi → max 40 righe o ~400KB
-        let batch = [];
-        let batchLen = 0;
-        const flush = async () => {
-          if (!batch.length) return;
-          await runSql(`INSERT INTO ${table} (${colList}) VALUES ${batch.join(", ")} ON CONFLICT DO NOTHING;`);
-          batch = []; batchLen = 0;
-        };
-        for (const row of rows) {
-          const tuple = `(${cols.map(k => toSqlLiteral(row[k])).join(", ")})`;
-          batch.push(tuple); batchLen += tuple.length;
-          if (batch.length >= 40 || batchLen > 400_000) await flush();
-        }
-        await flush();
+    const read = async (table) => (await srcTableExists(src, table)) ? (await src.query(`SELECT * FROM ${table}`)).rows : [];
+    // Copia ciò che manca; risponde con la corrispondenza fra id vecchi e nuovi. `change` prepara la riga (null = non si copia).
+    const copy = async (table, change = (row) => row) => {
+      const source = await read(table), rows = source.map(change).filter(Boolean);
+      const known = new Map(), ids = new Map(), missing = [];
+      for (const row of await runSql(`SELECT id, ${CONTENT[table].join(", ")}, created_at FROM ${table};`, true)) for (const key of keysOf(table, row)) known.set(key, row.id);
+      const free = await newIds(table, rows.length);
+      for (const row of rows) {
+        let id = keysOf(table, row).map((key) => known.get(key)).find((found) => found != null);
+        if (id == null) missing.push({ ...row, id: (id = free.shift()) });
+        ids.set(row.id, id);
       }
-      const after = Number((await runSql(`SELECT COUNT(*) AS n FROM ${table};`, true))[0]?.n ?? 0);
-      report[table] = { source: rows.length, copied: after - before };
-    }
-  });
+      await insertRows(table, missing);
+      report[table] = { source: source.length, copied: missing.length };
+      return ids;
+    };
 
-  // Riallinea le sequenze id (solo Postgres): senza, i prossimi INSERT collidono.
-  if (getDbMode() === "postgres") {
-    for (const t of SERIAL_TABLES) {
-      await runSql(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), GREATEST((SELECT COALESCE(MAX(id),1) FROM ${t}), 1));`).catch(() => {});
-    }
-  }
+    const users = await copy("users");
+    const owned = (row) => users.has(row.user_id) ? { ...row, user_id: users.get(row.user_id) } : null;
+
+    const settings = await read("user_settings"), configured = new Set((await runSql("SELECT user_id FROM user_settings;", true)).map((r) => r.user_id));
+    const missingSettings = settings.map(owned).filter((row) => row && !configured.has(row.user_id));
+    await insertRows("user_settings", missingSettings);
+    report.user_settings = { source: settings.length, copied: missingSettings.length };
+
+    const contacts = await copy("addresses", owned), folders = await copy("folders", owned);
+    // Dentro giri e piani ogni tappa cita il suo contatto: si passa all'id nuovo, o a nessuno se il contatto non c'è
+    const relink = (json) => JSON.stringify(JSON.parse(json || "{}", (key, value) => key === "addressId" ? contacts.get(Number(value)) ?? null : value));
+    const withStops = (row) => owned(row) && { ...owned(row), payload_json: relink(row.payload_json) };
+    await copy("planned_routes", (row) => withStops({ ...row, folder_id: folders.get(row.folder_id) ?? null }));
+    await copy("multiday_plans", withStops);
+  });
   return { host: maskHost(c.url), report };
 }

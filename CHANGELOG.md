@@ -1,3 +1,24 @@
+## v5.137 — 2026-12-24
+Seconda caccia ai difetti: pannello di amministrazione, avvio, Impostazioni, Account, piano di più giorni, stampa.
+- **Bug — Pannello di amministrazione bloccato**: contava anche gli accessi riusciti, quindi dopo tre ingressi in mezz'ora si restava fuori. Ora conta solo quelli sbagliati e un accesso giusto azzera il conto.
+- **Pannello di amministrazione**: un nome utente con l'apostrofo rendeva inutilizzabili i pulsanti della sua riga; eliminando un utente restavano cartelle, piani e link condivisi; l'importazione dal vecchio database poteva dare i dati di una persona a un'altra se i numeri interni non coincidevano. Senza chiave configurata il pannello resta chiuso.
+- **Bug — "Accedi" al posto di "Il server non risponde"**: se all'avvio il server dava errore, l'app mostrava la schermata di accesso come se la sessione fosse finita. Ora l'accesso compare solo quando serve davvero, e ciò che non è arrivato si richiede da solo.
+- **Bug — Impostazioni che cambiavano il giro in composizione**: salvandole (o premendo "Sincronizza ora") pranzo e durata del giro che si stava scrivendo tornavano ai valori predefiniti. Se le impostazioni non erano arrivate, salvarle le sostituiva con quelle di fabbrica.
+- **Impostazioni**: un numero scritto a mano fuori dai passi (per esempio 95 minuti) bloccava "Salva" senza dire niente; uscendo senza salvare le modifiche sparivano in silenzio, ora c'è "Salva" nell'avviso.
+- **Colori aziendali**: scegliendo solo il primo, il secondo diventava viola. Ora il secondo si può non mettere.
+- **Icona dell'app**: la scelta in Account non aveva effetto e su iPhone l'icona non era mai quella giusta. Ora ci sono le immagini per ogni telefono, in quattro stili.
+- **Bug — WhatsApp verso il numero sbagliato**: i cellulari che iniziano per 39 (391, 392, 393…) scritti senza prefisso perdevano le prime due cifre e risultavano "fissi"; ai numeri esteri si aggiungeva il 39.
+- **Piano di più giorni**: "Salva giro" conserva la divisione fatta a mano e propone il nome che il piano ha già; "Ricalcola" tiene la data futura; spostando le tappe non compaiono più sabato e domenica; "Crea i giri" interrotto dalla rete riprende da dov'era; nuovo "Dividi in automatico"; le tappe che l'app non sa localizzare non spariscono ricalcolando.
+- **Stampa**: mancavano la sede, le note delle tappe e le note del giro; orari e telefoni non vanno più a capo.
+- **Mappa del giro**: se Google non si carica lo dice, prima il riquadro spariva.
+- **Giro condiviso**: senza rete il link non si perde più; un link scaduto non ripete l'errore a ogni apertura.
+- **Messaggi**: niente più testi tecnici in inglese quando la rete o il server non rispondono.
+- **Note di un giro eliminato altrove**: ora si dice che non c'è più, prima sembravano salvate.
+- **Dati rimasti sul telefono dai mesi senza rete**: Account li propone solo se ci sono e solo se mancano all'account, senza toccare il resto. Eliminato il vecchio motore senza rete.
+- **Meteo di riserva**: se il giorno richiesto non c'era, si prendeva quello di un altro.
+- **Accesso**: tolto il riquadro sbiadito dietro il modulo. Niente più scorrimento inutile sui telefoni piccoli.
+- **Sicurezza**: intestazioni di protezione anche sulle pagine dell'app; tolte due vie di esportazione che nessuno usava. Nessuna modifica al database.
+
 ## v5.136 — 2026-12-24
 Scritte leggibili in tutta l'app e scheda "Percorso" rinominata "Nuovo" (ultimi due punti della proposta di interfaccia, approvati dall'utente).
 - **Testi più scuri di giorno, più chiari di notte**: schede in basso, accesso, menu, Impostazioni, Statistiche, Account, guida, piano di più giorni, mappa. Prima una scritta su quattro nelle schermate vecchie era sotto 4,5:1 di contrasto, con i nomi delle schede fermi a 1,3–2,1; ora nessuna, nei 14 temi e con i colori aziendali.
