@@ -60,7 +60,7 @@ Se dimentichi questo passaggio, gli utenti continuano a vedere la versione vecch
 - L'app ha uno stile coerente e minimalista. **Non introdurre** card con titolo in grande, sfondi pesanti o badge decorativi non presenti altrove nell'app.
 - I componenti nuovi devono sembrare nativi all'app: stessi colori CSS var, stesso border-radius, stessa densità visiva.
 - L'utente nota subito quando qualcosa "non è in linea col resto" — prima di aggiungere un nuovo componente, guarda come sono fatti quelli simili già esistenti.
-- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). **"Nuovo giro" (v5.132), "Giro calcolato" (v5.133) e "Oggi" (v5.134) approvate e realizzate**. Le altre (Salvati e Archivio, nomi nuovi delle schede in basso, testi più scuri in tutta l'app) NON sono approvate: non realizzarle senza il suo sì, una alla volta.
+- **Proposte di nuova interfaccia (dicembre 2026)**: chieste dall'utente ("non è molto intuitiva"), consegnate come bozza cliccabile privata "App percorsi: proposte interfaccia" (nei suoi artifact). **Le quattro schermate sono approvate e realizzate**: "Nuovo giro" (v5.132), "Giro calcolato" (v5.133), "Oggi" (v5.134), "Salvati" e "Archivio" (v5.135). I nomi nuovi delle schede in basso e i testi più scuri in tutta l'app NON sono approvati: non realizzarli senza il suo sì.
 - Niente emoji nell'UI (se non già presenti) — usare icone SVG inline tramite la funzione `_svg()` e l'oggetto `I` già definiti in `app.js`.
 
 ---
@@ -195,7 +195,9 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - **`normalizeSavedRoute(r)`**: normalizza un giro salvato per la visualizzazione
 - **Ricalcolo di un giro — UN SOLO percorso (v5.128)**: `buildReplanPayload(route, changes)` costruisce la richiesta partendo dal giro salvato, `runReplan(payload)` la esegue. Li usano tutti: `replanFromResult`, cambio data dalla scheda salvata, pranzo, soste. `changes` accetta anche `stopEdits` (tappe modificate: chiave → tappa), `addStops` e `leadStopUid` (quale tappa è "per prima"). **Non costruire mai un payload `/api/plan` a mano per un giro esistente**: prima ce n'erano cinque versioni e ognuna perdeva qualche impostazione. Finché il server non risponde, a schermo non cambia nulla.
 - Aprire/mostrare un giro passa sempre da `showRouteResult(route)`, che azzera le modifiche in sospeso di un altro giro.
-- Elenchi dal server: `refreshList(key, path)` — se la rete manca tiene quelli che c'erano (mai svuotarli).
+- Elenchi dal server (`savedRoutes`, `folders`, `allAddresses`): `refreshList(key, path)` — se la rete manca tiene quelli che c'erano (mai svuotarli) e scarta le risposte arrivate in ritardo. Dopo una modifica confermata dal server si scrive la voce con **`setInList(key, id, voce)`**, mai a mano in `state`: un elenco chiesto prima la riporterebbe indietro. I contatti si salvano con `saveContact`, si rileggono con `refreshContacts`.
+- **Eliminare**: `deleteWithUndo(key, id, …)` toglie subito la voce e la cancella sul server dopo 6 secondi, cambiando schermata o uscendo (`finishRemoval`). Nelle prove: cambiare scheda prima di guardare il server.
+- **Testo o HTML**: ciò che arriva dal server (anche da un giro ricevuto da altri) passa sempre da `escapeHtml`, `isTime` o `Number`. Le funzioni che finiscono in `Html` (e `nameWithPlace`) danno HTML già pronto: non ripassarle in `escapeHtml`, si vedrebbe il codice (successo con l'orario di lavoro in "Oggi").
 - **Comandi vocali eliminati (v5.130, richiesta dell'utente)**: non riproporli.
 
 ### Schermata "Nuovo giro" (v5.132)
@@ -204,7 +206,7 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - **Una sola ricerca** (`createFinder`): archivio + Google (`googleSuggestions`: 3 lettere, attesa 300 ms, sessione unica per ricerca e dettagli, limite 12 s, messaggi propri se Google tace). La usano le tappe e la scelta di partenza/arrivo.
 - **Archivio solo se lo chiede l'utente**: "Salva e aggiungi" o "Salva anche in archivio". Passano tutti da `manualStop`/`saveContact` (uno alla volta: niente doppioni con due tocchi).
 - `state.archiveLoaded`: "contatti non ancora arrivati" non è "archivio vuoto"; aprendo la ricerca si riprova.
-- **Colori**: solo le variabili `--ui-*`, che derivano da quelle del tema (14 temi, giorno e notte, colori aziendali). Contrasto dei testi ≥ 4,5:1.
+- **Colori**: solo le variabili `--ui-*`, che derivano da quelle del tema (14 temi, giorno e notte). Contrasto dei testi ≥ 4,5:1. I colori aziendali li calcola `applyBrandColors`: sfondo appena tinto, scritte schiarite o scurite finché si leggono, testo dei pulsanti (`--ui-main-text`) bianco o scuro. Quindi: mai bianco fisso su `--ui-main`, e provare anche con un giallo e un blu scuro, giorno e notte.
 - `.ui-bar` ("Calcola il giro") è `fixed` sopra la barra delle schede (`--tabs-h`): `sticky` finiva dietro o staccata. Avvisi e pannelli ne tengono conto.
 
 ### Schermata "Giro calcolato" (v5.133)
@@ -217,7 +219,7 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 
 ### Schede e schermate (v5.134)
 - Schede in basso: `today`, `route`, `saved`, `archive`. **La scheda "Risultato" non esiste più**: `result` (il giro) e `multiday` (il piano di più giorni) sono schermate aperte DENTRO una scheda. `state.giroTab` dice in quale è aperto il giro, `state.planOpen` se il piano è aperto in "Percorso".
-- `setActiveTab(x)` mostra una schermata; `openTab(scheda)` è il tocco sulla barra (riprende ciò che era aperto lì, un secondo tocco torna all'inizio); `goBack()` è la freccia in alto. Per aprire un giro: `showRouteResult(route, { sameRoute, tab, stop })` o `openSavedRoute(id)`; per il piano: `showMultiDayPlan(res)`.
+- `setActiveTab(x)` mostra una schermata; `openTab(scheda)` è il tocco sulla barra (riprende ciò che era aperto lì, ricerca compresa; un secondo tocco torna all'inizio); `goBack()` è la freccia in alto. Per aprire un giro: `showRouteResult(route, { sameRoute, tab, stop })` o `openSavedRoute(id)`; per il piano: `showMultiDayPlan(res)`.
 - Lo stesso giro con modifiche in attesa si riapre com'era (`reopenGiro`), senza rileggerlo dal server.
 
 ### Schermata "Oggi" (v5.134)
@@ -228,16 +230,13 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - Sul server stanno in `planned_routes.done_json` (`{ day, stops }`), fuori dal payload: un ricalcolo non li tocca, cambiare data li azzera. Nel ricalcolo dello stesso giorno viaggiano come `doneStopUids`: `planRoute` tiene ferme in testa le tappe già fatte.
 - Con più giri oggi: `todayEntry()` sceglie quello guardato, poi quello scelto (`pl_today`), poi il più recente da finire.
 
-### Ordine handler click sulle card salvate (CRITICO)
-I click sulle saved-card vengono gestiti in questo ordine preciso in `renderSaved()`:
-1. `[data-share-route]`
-2. `[data-rename-route]` (sul titolo `<p>`, non sul container)
-3. `[data-delete-route]`
-4. `[data-duplicate-route]`
-5. `[data-open-route]` (sull'`<article>` intero — deve essere ULTIMO)
-
-Se l'ordine è sbagliato, cliccare i pulsanti apre il giro invece di eseguire l'azione.
-Non usare `stopPropagation()` sui container dei pulsanti — rompe tutto. È presente solo sull'input data.
+### Schermate "Salvati" e "Archivio" (v5.135)
+- Blocchi `── render: giri salvati ──`, `── cartelle ──`, `── un giro dell'elenco ──`, `── render: archivio ──`, `── scheda del contatto ──`, `── modulo del contatto ──`, `── importare contatti ──` di `app.js`; stili `salvati-*`, `archive-*`, `contact-*`, `visits-*`.
+- `renderSaved`/`renderArchive` disegnano la cornice una volta; `refreshSaved()`/`refreshArchive()` ridisegnano l'elenco (la ricerca non perde il fuoco).
+- La riga di un giro è un pulsante (`[data-open-route]`) e i tre puntini un altro, **accanto e non dentro** (`[data-route-menu]` → `openRouteMenu`): niente più ordine dei click da rispettare. Lo stesso per i contatti (`[data-contact]` → `openContact`).
+- `savedListStart()`/`archiveStart()`: come si presenta l'elenco appena aperto (secondo tocco sulla scheda, nuovo accesso).
+- Modulo del contatto: ciò che si scrive sta in `state.contactDrafts[id o "new"]` finché non lo si salva; lo stesso modulo serve all'importazione (`state.importWizard`). `fillContact` riempie solo i campi vuoti.
+- In archivio la sede si mostra sempre, anche quando manca ("sede non indicata"): richiesta esplicita dell'utente.
 
 ---
 
@@ -274,12 +273,10 @@ Non usare `stopPropagation()` sui container dei pulsanti — rompe tutto. È pre
 | Prove con l'orologio finto: "Fatto" sembra non rispondere (v5.134) | Non è un difetto: `setStopDone` ignora un secondo "Fatto" entro 700 ms (doppio tocco). Nelle prove far avanzare l'orologio |
 | Utenti loggati fuori su iOS bfcache | `pageshow` + `visibilitychange` → `onAppResume` in `app.js` |
 | Cookie bloccato su iOS PWA | `SameSite=Lax` (era `Strict`) |
-| Pulsanti saved-card non funzionavano | Rimosso `stopPropagation()` dal container, handler nell'ordine corretto |
-| Rename triggera apertura giro | `data-rename-route` verificato PRIMA di `data-open-route` |
 | Admin login bloccato su Vercel | Rate limit usa `X-Forwarded-For` |
 | Admin auto-refresh non partiva | `startAutoRefresh()` aggiunto dopo `doLogin()` |
 | Autofill Safari blocca pulsante Accedi | `novalidate` sui form, lettura valori diretta dagli input |
-| Data/ora sovrapposti o tagliati sul telefono | I campi data/ora veri restano solo in "Salvati" e nel modulo contatto: `min-width: 0` e `min-height: unset`. Nelle schermate nuove ci sono i comandi − valore + e i giorni da toccare. Dopo ogni modifica guardare 390, 360 e 320px |
+| Data/ora sovrapposti o tagliati sul telefono | I campi data/ora veri si vedono solo negli orari settimanali e in Impostazioni: `min-width: 0` e `min-height: unset`. Altrove ci sono i comandi − valore + e i giorni da toccare. Dopo ogni modifica guardare 390, 360 e 320px |
 | Sosta/ristorante chiuso inserito comunque | `googleMapsService.js`: quando tutti i candidati sono chiusi all'orario previsto, restituisce `null` invece di inserire con warning |
 | Login impossibile su Safari PWA con Face ID | `fetch()` con URL relativo lancia `TypeError: "The string did not match the expected pattern."` in Safari PWA — fix: `window.location.origin + path` in **tutti** i fetch, inclusi `api()`, `fetch('/api/auth/me')` e il form di login |
 | Server crash ad avvio su Vercel (forced login) | `runSql` e `sqlValue` non erano `export` in `db.js` — import da `apiStats.js` crashava il server; **esportare sempre** le funzioni DB usate da moduli esterni |

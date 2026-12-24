@@ -1,3 +1,21 @@
+## v5.135 — 2026-12-24
+Nuove schermate "Salvati" e "Archivio" (quarta e ultima delle proposte di interfaccia, approvata dall'utente).
+- **Salvati, i giri in ordine di giorno**: oggi, prossimi e passati (chiusi all'inizio, poi 20 per volta). Ogni giro occupa una riga: giorno, nome, tappe, chilometri, orari, cartella, note e chi l'ha condiviso. Prima erano schede alte, tutte in fila.
+- **Tre puntini** accanto al giro: cambia data con ricalcolo, condividi, duplica, sposta in una cartella, rinomina, elimina.
+- **Cartelle** in alto, con i totali di chilometri, ore e costi; eliminandone una i suoi giri restano in "Tutti".
+- **Archivio, elenco compatto**: nome e sede in evidenza, sotto attività e via; la sede si vede sempre, anche quando manca. Si parte dall'elenco completo, senza "Mostra tutti".
+- **Scheda del contatto**: "Aggiungi al nuovo giro", "Naviga", "Chiama", "WhatsApp"; orari di oggi e della settimana, durata, ultima e prossima visita, telefoni con nome, email, note, "Modifica contatto", "Elimina".
+- **Modulo del contatto** in un pannello, con "Salva" sempre visibile. Chiudendolo senza salvare non si perde niente: riaprendolo si ritrova tutto.
+- **"Annulla"** dopo aver eliminato un giro o un contatto: il server lo cancella solo quando l'avviso è sparito.
+- **Ricerche**: più parole in qualunque ordine, senza badare ad accenti e maiuscole; fra i giri si cerca anche nelle note, nella sede e nella via delle tappe.
+- **Tornando su una scheda** la si ritrova com'era, ricerca compresa (l'Archivio la perdeva); un secondo tocco sulla scheda ricomincia da capo.
+- **Importazione**: si può interrompere e riprendere, e avvisa se un nome è già in archivio. Si leggono bene le rubriche di Android (nomi con accenti divisi su più righe, contatti senza nome completo) e gli elenchi di Excel con gli accenti.
+- **Elenchi**: aprendo la scheda si aggiornano da soli; una risposta arrivata in ritardo non riporta indietro una modifica appena fatta.
+- **Sicurezza**: un giro ricevuto da altri poteva contenere codice nel numero della tappa, un contatto negli orari. Ora lì si scrivono solo numeri e orari veri.
+- **Bug — Colori aziendali illeggibili**: lo sfondo prendeva il colore quasi pieno invece di una sfumatura, quindi di notte i testi sparivano e di giorno si leggevano male pannelli, campi e barra in basso. Ora lo sfondo ha solo una sfumatura, le scritte si schiariscono o si scuriscono finché si leggono (almeno 4,5:1 nelle schermate nuove) e il testo dei pulsanti è bianco o scuro secondo il colore. Verificato con 9 combinazioni, giorno e notte.
+- **Server**: `GET /api/routes` dà anche l'ora di rientro e la via delle tappe scritte a mano. Nessuna modifica al database.
+- **Pulizia**: circa 440 righe di codice e 415 di stile in meno.
+
 ## v5.134 — 2026-12-23
 Nuova schermata "Oggi" (terza delle proposte di interfaccia, approvata dall'utente).
 - **"Oggi"** è la prima scheda e la schermata su cui si apre l'app: la prossima tappa in grande (sede, indirizzo, arrivo previsto, strada, lavoro, meteo, avvisi, note) con "Naviga", "Chiama", "WhatsApp" e "Fatto"; sotto, il resto della giornata.

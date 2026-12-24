@@ -133,6 +133,7 @@ function rowToRouteSummary(row) {
     endAddress: row.end_address || "",
     startTime: row.start_time || "",
     dayStart: payload.summary?.dayStart || "", // partenza calcolata: startTime è solo l'ora richiesta
+    dayEnd: payload.finalLeg?.arrivalTime || "",
     firstArrivalRequired: row.first_arrival_required || "",
     totalKm: Number(row.total_km || 0),
     totalDriveMinutes: Number(row.total_drive_minutes || 0),
@@ -140,7 +141,11 @@ function rowToRouteSummary(row) {
     totalCost: Number(row.total_cost || 0),
     weatherCapturedAt: row.weather_captured_at || "",
     createdAt: row.created_at,
-    plannedStops: (payload.plannedStops || payload.rows || []).filter(s => !s.type).map(s => ({ customer: s.customer || "", location: s.location || "", addressId: s.addressId, stopUid: s.uid || s.stopUid, stopPart: s.stopPart })),
+    // Le tappe in archivio si cercano con i dati del contatto; di quelle provvisorie la via sta solo qui
+    plannedStops: (payload.plannedStops || payload.rows || []).filter(s => !s.type).map(s => ({
+      customer: s.customer || "", location: s.location || "", addressId: s.addressId, stopUid: s.uid || s.stopUid, stopPart: s.stopPart,
+      ...(s.addressId == null && { fullAddress: s.fullAddress || s.address || "" })
+    })),
     source: row.source || null,
     sharedBy: payload.sharedBy || null,
     folderId: row.folder_id ?? null,

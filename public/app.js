@@ -9,6 +9,10 @@ function escapeHtml(value) {
     .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
+const sameId = (a, b) => String(a) === String(b);
+// Testo per confronti e ricerche: minuscolo e senza accenti
+const plainText = s => String(s || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
 function euro(value) {
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(Number(value || 0));
 }
@@ -45,8 +49,6 @@ const I = {
   navigate: (s) => _svg('<polygon points="3 11 22 2 13 21 11 13 3 11"/>', s),
   refresh:  (s) => _svg('<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/>', s),
   map:      (s) => _svg('<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>', s),
-  pin:      (s) => _svg('<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/>', s),
-  briefcase:(s) => _svg('<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>', s),
   phone:    (s) => _svg('<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.28 2 2 0 0 1 3.6 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6.29 6.29l.96-.96a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>', s),
   phoneLand:(s) => _svg('<path d="M15.05 5A5 5 0 0 1 19 8.95M15.05 1A9 9 0 0 1 23 8.94m-1 7.98v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.28 2 2 0 0 1 3.6 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6.29 6.29l.96-.96a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>', s),
   email:    (s) => _svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>', s),
@@ -63,9 +65,6 @@ const I = {
   share:    (s) => _svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>', s),
   location: (s) => _svg('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>', s),
   contacts: (s) => _svg('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>', s),
-  link:     (s) => _svg('<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>', s),
-  eye:      (s) => _svg('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>', s),
-  eyeOff:   (s) => _svg('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>', s),
   arrowLeft:(s) => _svg('<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>', s),
   save:     (s) => _svg('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>', s),
   checkCircle:(s)=>_svg('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>', s),
@@ -82,6 +81,7 @@ const I = {
   whatsapp: (s) => _svg('<path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.127.558 4.122 1.532 5.851L0 24l6.318-1.508A11.955 11.955 0 0 0 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.816 9.816 0 0 1-5.034-1.387l-.36-.214-3.742.893.925-3.65-.235-.374A9.773 9.773 0 0 1 2.182 12C2.182 6.57 6.57 2.182 12 2.182c5.43 0 9.818 4.388 9.818 9.818 0 5.43-4.388 9.818-9.818 9.818z"/>', s),
   bookmark: (s) => _svg('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>', s),
   search:   (s) => _svg('<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>', s),
+  dots:     (s) => _svg('<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>', s),
   order:    (s) => _svg('<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>', s),
   euro:     (s) => _svg('<path d="M18 5.5A8 8 0 1 0 18 18.5M3 10h10M3 14h10"/>', s),
   note:     (s) => _svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>', s),
@@ -205,6 +205,7 @@ function showActionToast(message, label, run) {
   btn.onclick = () => { hideToast(); run(); };
   toastEl.append(btn);
   toastEl.classList.add("toast--action");
+  return btn;
 }
 
 function showSpinner(msg = "Calcolo in corso…") {
@@ -763,20 +764,6 @@ async function api(path, options = {}) {
 
 // ── state ────────────────────────────────────────────────────────────────────
 
-const emptyForm = {
-  id: null, customer: "", activity: "", location: "", fullAddress: "",
-  addressType: "customer",
-  phone: "", phoneType: "cell", phoneName: "",
-  phone2: "", phone2Type: "fisso", phone2Name: "",
-  phonePreferred: "phone",
-  email: "", notes: "",
-  openMorning: "08:30", closeMorning: "12:30",
-  openAfternoon: "14:30", closeAfternoon: "18:00",
-  weeklyHours: null,
-  defaultDuration: 45, lat: "", lng: "",
-  isRestStop: false, isLunchStop: false
-};
-
 // Pre-load theme from localStorage so applyTheme() uses correct values before settings load
 const _savedTheme = (function(){ try { return JSON.parse(localStorage.getItem("pl_theme")||"{}"); } catch(e){ return {}; } })();
 
@@ -793,23 +780,19 @@ const state = {
   googleMapsKey: "",
   googleMapsReady: false,
   googleClientId: "",
-  googleContactsData: null,
   navigatorPref: (() => { try { return localStorage.getItem("navigatorPref") || "google"; } catch { return "google"; } })(),
   mapApiConfigured: false,
-  addresses: [],
   allAddresses: [],
   archiveLoaded: false, // false = i contatti non sono ancora arrivati dal server: "archivio vuoto" non si può dire
   savedRoutes: [],
   routesDay: "",          // giorno in cui l'elenco è arrivato: "oggi non hai giri" si dice solo se è di oggi
   routesFailed: false,    // l'ultima richiesta dell'elenco non è riuscita
   folders: [],            // [{ id, name, createdAt }] — sincronizzate via /api/folders
-  savedFolderId: null,    // cartella aperta nella vista "salvati" (null = radice)
-  savedSearch: { name: "", dateFrom: "", dateTo: "", stop: "", shared: "all" },
-  addressSearch: "",
-  archiveShowAll: false,
-  visitCalendar: {}, // { [addressId]: { year, month } }
+  ...savedListStart(),    // "Salvati": cartella, ricerca, giri passati aperti
+  ...archiveStart(),      // "Archivio": ricerca e contatti selezionati
+  contactDrafts: {},      // contatti modificati e non ancora salvati: id (o "new") → campi del modulo
+  importWizard: null,     // contatti importati ancora da rivedere: { contacts, index, saved, skipped }
   statsTab: "summary", // "summary" | "months"
-  addressForm: { ...emptyForm },
   settings: { kmRate: 0.65, driveHourRate: 22, workHourRate: 60 },
   route: {
     scheduledDate: toISODate(),
@@ -838,12 +821,8 @@ const state = {
   rpLunchAt: "",             // ora del pranzo da riproporre dopo "Decide l'app"
   showCosts: false,
   resultCostRates: null,
-  archiveSelectMode: false,
-  archiveSelected: new Set(),
-  archiveDeletePending: null,
   planning: false,
-  stopFilter: "",
-  importWizard: null
+  stopFilter: ""
 };
 
 // ── theme ────────────────────────────────────────────────────────────────────
@@ -856,103 +835,71 @@ function _toHex({r,g,b}) { return "#"+[r,g,b].map(v=>Math.min(255,Math.max(0,Mat
 function _rgba({r,g,b},a) { return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`; }
 function _mix(c,t,f) { return { r:c.r*f+t.r*(1-f), g:c.g*f+t.g*(1-f), b:c.b*f+t.b*(1-f) }; }
 
-function applyBrandColor(hex) {
-  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
-  const el = document.documentElement;
-  const isDark = el.dataset.theme === "night";
-  const rgb = _hexToRgb(hex);
-  const dark = _mix(rgb, {r:0,g:0,b:0}, 0.72);
-  const light = _mix(rgb, {r:255,g:255,b:255}, 0.72);
-  const darkOk = _mix(rgb, {r:0,g:0,b:0}, 0.58);
-  const grey = { r:130, g:150, b:148 };
-  const muted = _mix(rgb, grey, 0.35);
-
-  el.style.setProperty("--primary", hex);
-  el.style.setProperty("--primary-dark", _toHex(dark));
-  el.style.setProperty("--accent", hex);
-  el.style.setProperty("--accent-bg", _rgba(rgb, 0.10));
-  el.style.setProperty("--accent-border", _rgba(rgb, 0.30));
-  el.style.setProperty("--accent-glow", _rgba(rgb, 0.18));
-  el.style.setProperty("--ok", _toHex(darkOk));
-  el.style.setProperty("--muted", _toHex(muted));
-  el.style.setProperty("--line", _rgba(rgb, 0.14));
-  el.style.setProperty("--line-strong", _rgba(rgb, 0.30));
-  el.style.setProperty("--grid-line", _rgba(rgb, 0.06));
-  el.style.setProperty("--tab-active-text", _toHex(dark));
-  el.style.setProperty("--tab-active-border", _rgba(rgb, 0.32));
-  el.style.setProperty("--tab-active-bg", _rgba(rgb, 0.14));
-  el.style.setProperty("--btn-primary-bg", `linear-gradient(135deg,${_toHex(light)} 0%,${hex} 55%,${_toHex(dark)} 100%)`);
-  el.style.setProperty("--btn-primary-border", _rgba(rgb, 0.45));
-  el.style.setProperty("--btn-primary-glow", _rgba(rgb, 0.28));
-  el.style.setProperty("--btn-primary-text", "#ffffff");
-  el.style.setProperty("--btn-primary-shine", "rgba(255,255,255,0.28)");
-  el.style.setProperty("--top-line-a", _rgba(rgb, 0.90));
-  el.style.setProperty("--card-top-a", _rgba(rgb, 0.50));
-  el.style.setProperty("--card-corner", _rgba(rgb, 0.10));
-  el.style.setProperty("--blob1", _rgba(rgb, 0.26));
-  el.style.setProperty("--blob3", _rgba(rgb, 0.18));
-
-  // Background e tab: tinta derivata dal colore aziendale (chiara/scura in base al tema)
-  if (isDark) {
-    const bgDark = _mix(rgb, {r:5,g:8,b:15}, 0.94);
-    el.style.setProperty("--bg", _toHex(bgDark));
-    el.style.setProperty("--tab-bg", _rgba(bgDark, 0.85));
-    el.style.setProperty("--tab-border", _rgba(rgb, 0.06));
-    el.style.setProperty("--tab-text", _toHex(_mix(rgb, {r:0,g:0,b:0}, 0.70)));
-  } else {
-    const bgLight = _mix(rgb, {r:255,g:255,b:255}, 0.92);
-    const tabBgLight = _mix(rgb, {r:255,g:255,b:255}, 0.80);
-    el.style.setProperty("--bg", _toHex(bgLight));
-    el.style.setProperty("--tab-bg", _rgba(tabBgLight, 0.90));
-    el.style.setProperty("--tab-border", _rgba(rgb, 0.14));
-    el.style.setProperty("--tab-text", _toHex(_mix(rgb, {r:255,g:255,b:255}, 0.48)));
-  }
+// Contrasto fra due colori, da 1 a 21 (4,5 è il minimo per leggere bene un testo)
+function _contrast(a, b) {
+  const [x, y] = [a, b].map(c => [c.r, c.g, c.b].map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05));
+  return Math.max(x, y) / Math.min(x, y);
+}
+// Il colore dato, spostato verso `toward` quanto basta per leggersi su tutti i fondi `backs`
+function _readable(color, toward, ratio, ...backs) {
+  let c = color;
+  for (let f = 0.96; f > 0 && backs.some(b => _contrast(c, b) < ratio); f -= 0.04) c = _mix(color, toward, f);
+  return c;
 }
 
-// Secondo colore aziendale: ruoli visibili dedicati (sottotitolo header, pill
-// di stato, bottoni ghost, etichette metriche) attivati da html[data-brand2]
-function applyBrandColor2(hex2, hex1) {
+// Colori aziendali: gli stessi ruoli dei temi, ricavati dai colori scelti. Lo sfondo ne prende solo una sfumatura; le
+// scritte si schiariscono (di notte) o si scuriscono (di giorno) finché si leggono, e il testo dei pulsanti è bianco o
+// scuro secondo la tinta. Il secondo colore ha ruoli suoi (html[data-brand2] in styles.css).
+const _brandVars = new Set();
+function clearBrandColors() {
   const el = document.documentElement;
-  if (!hex2 || !/^#[0-9a-fA-F]{6}$/.test(hex2) || hex2.toLowerCase() === (hex1 || "").toLowerCase()) {
-    clearBrandColor2();
-    return;
-  }
-  const rgb2 = _hexToRgb(hex2);
-  const dark2 = _mix(rgb2, {r:0,g:0,b:0}, 0.70);
-  el.style.setProperty("--brand2", _toHex(dark2));
-  el.style.setProperty("--brand2-bg", _rgba(rgb2, 0.12));
-  el.style.setProperty("--brand2-border", _rgba(rgb2, 0.34));
-  el.style.setProperty("--brand2-glow", _rgba(rgb2, 0.18));
-  // dettagli decorativi condivisi: seconda metà di linee e blob
-  el.style.setProperty("--top-line-b", _rgba(rgb2, 0.7));
-  el.style.setProperty("--card-top-b", _rgba(rgb2, 0.4));
-  el.style.setProperty("--blob2", _rgba(rgb2, 0.22));
-  el.style.setProperty("--blob4", _rgba(rgb2, 0.16));
-  el.style.setProperty("--accent2", _rgba(rgb2, 0.12));
-  if (hex1 && /^#[0-9a-fA-F]{6}$/.test(hex1)) {
-    const rgb1 = _hexToRgb(hex1);
-    const light1 = _mix(rgb1, {r:255,g:255,b:255}, 0.72);
-    el.style.setProperty("--btn-primary-bg", `linear-gradient(135deg,${_toHex(light1)} 0%,${hex1} 45%,${_toHex(dark2)} 100%)`);
-  }
-  el.dataset.brand2 = "1";
-}
-
-function clearBrandColor2() {
-  const el = document.documentElement;
-  ["--brand2","--brand2-bg","--brand2-border","--brand2-glow",
-   "--top-line-b","--card-top-b","--blob2","--blob4","--accent2"
-  ].forEach(v => el.style.removeProperty(v));
+  _brandVars.forEach(name => el.style.removeProperty(name));
+  _brandVars.clear();
   delete el.dataset.brand2;
 }
+function applyBrandColors(hex, hex2) {
+  clearBrandColors();
+  const valid = c => /^#[0-9a-f]{6}$/i.test(c || "");
+  if (!valid(hex)) return;
+  const el = document.documentElement, night = el.dataset.theme === "night";
+  const set = vars => { for (const [name, value] of Object.entries(vars)) { _brandVars.add(name); el.style.setProperty(name, value); } };
+  const white = { r: 255, g: 255, b: 255 }, black = { r: 0, g: 0, b: 0 }, away = night ? white : black;
+  const rgb = _hexToRgb(hex), soft = _mix(rgb, { r: 130, g: 150, b: 148 }, 0.35);
+  const bg = night ? _mix(rgb, { r: 5, g: 8, b: 15 }, 0.05) : _mix(rgb, white, 0.08), tabs = night ? bg : _mix(rgb, white, 0.2);
+  const strong = _readable(rgb, away, night ? 6.6 : 6, bg, _mix(white, bg, night ? 0.1 : 0.5)); // scritte da toccare e numeri
+  const accent = night ? strong : _readable(rgb, black, 3, white), tint = night ? strong : rgb;
+  // Pulsanti: bianco se sul colore scelto si legge già discretamente, altrimenti scuro; poi si ritoccano le tinte
+  const ink = _contrast(white, rgb) >= 2.9 ? white : { r: 16, g: 21, b: 28 };
+  const button = color => _toHex(_readable(color, ink === white ? black : white, 4.6, ink));
+  const gradient = (middle, end) => `linear-gradient(135deg,${button(_mix(rgb, white, 0.72))} 0%,${button(rgb)} ${middle}%,${button(end)} 100%)`;
 
-function clearBrandColor() {
-  ["--primary","--primary-dark","--accent","--accent-bg","--accent-border","--accent-glow",
-   "--ok","--muted","--line","--line-strong","--grid-line","--tab-active-text",
-   "--tab-active-border","--tab-active-bg","--btn-primary-bg","--btn-primary-border",
-   "--btn-primary-glow","--btn-primary-text","--btn-primary-shine",
-   "--top-line-a","--card-top-a","--card-corner","--blob1","--blob3",
-   "--bg","--tab-bg","--tab-border","--tab-text"
-  ].forEach(v => document.documentElement.style.removeProperty(v));
+  set({
+    "--bg": _toHex(bg), "--primary": _toHex(accent), "--accent": _toHex(accent), "--primary-dark": _toHex(strong),
+    "--muted": _toHex(_readable(soft, away, night ? 4.2 : 3.4, night ? bg : white)),
+    "--ok": _toHex(strong),
+    "--accent-bg": _rgba(tint, 0.10), "--accent-border": _rgba(tint, 0.30), "--accent-glow": _rgba(tint, 0.18),
+    "--line": _rgba(tint, 0.14), "--line-strong": _rgba(tint, 0.30), "--grid-line": _rgba(tint, 0.06),
+    "--top-line-a": _rgba(tint, 0.90), "--card-top-a": _rgba(tint, 0.50), "--card-corner": _rgba(tint, 0.10),
+    "--blob1": _rgba(rgb, 0.26), "--blob3": _rgba(rgb, 0.18),
+    "--tab-bg": _rgba(tabs, night ? 0.85 : 0.90), "--tab-border": _rgba(tint, night ? 0.06 : 0.14),
+    "--tab-text": _toHex(_readable(soft, away, 3, tabs)),
+    "--tab-active-text": _toHex(_readable(strong, away, 4.6, _mix(tint, tabs, 0.14))),
+    "--tab-active-bg": _rgba(tint, 0.14), "--tab-active-border": _rgba(tint, 0.32),
+    "--btn-primary-bg": gradient(55, _mix(rgb, black, 0.72)), "--btn-primary-text": _toHex(ink),
+    "--btn-primary-border": _rgba(tint, 0.45), "--btn-primary-glow": _rgba(rgb, 0.28), "--btn-primary-shine": "rgba(255,255,255,0.28)",
+    "--ui-strong": _toHex(strong), "--ui-main": "var(--btn-primary-bg)", "--ui-main-text": "var(--btn-primary-text)",
+    "--ui-main-line": "var(--btn-primary-border)", "--ui-day": "var(--btn-primary-bg)", "--ui-day-line": "transparent"
+  });
+
+  if (!valid(hex2) || hex2.toLowerCase() === hex.toLowerCase()) return;
+  const rgb2 = _hexToRgb(hex2), text2 = _readable(rgb2, away, 5.4, bg, _mix(white, bg, night ? 0.1 : 0.5)), tint2 = night ? text2 : rgb2;
+  set({
+    "--brand2": _toHex(text2), "--brand2-bg": _rgba(tint2, 0.12), "--brand2-border": _rgba(tint2, 0.34), "--brand2-glow": _rgba(tint2, 0.18),
+    "--top-line-b": _rgba(tint2, 0.7), "--card-top-b": _rgba(tint2, 0.4), "--blob2": _rgba(rgb2, 0.22), "--blob4": _rgba(rgb2, 0.16),
+    "--accent2": _rgba(tint2, 0.12), "--btn-primary-bg": gradient(45, _mix(rgb2, black, 0.70))
+  });
+  el.dataset.brand2 = "1";
 }
 
 function applyTheme() {
@@ -974,14 +921,8 @@ function applyTheme() {
   state.theme = map[palette] || (isDark ? "night" : "day");
   if (palette === "custom") state.theme = isDark ? "night" : "day";
   document.documentElement.dataset.theme = state.theme;
-  // Applica/rimuovi colori aziendali personalizzati
-  if (palette === "custom" && state.settings?.brandColor) {
-    applyBrandColor(state.settings.brandColor);
-    applyBrandColor2(state.settings.brandColor2, state.settings.brandColor);
-  } else {
-    clearBrandColor();
-    clearBrandColor2();
-  }
+  if (palette === "custom") applyBrandColors(state.settings?.brandColor, state.settings?.brandColor2);
+  else clearBrandColors();
   try {
     localStorage.setItem("pl_theme", JSON.stringify({ mode, palette }));
     // cookie per il server-side theme injection (no-JS path e primo caricamento)
@@ -990,8 +931,8 @@ function applyTheme() {
   } catch {}
 }
 
-// Intestazione: di solito il nickname scelto in Account, con il saluto o le tappe di oggi. In "Oggi" c'è la data,
-// mentre si prepara un giro il titolo dice dove si è; con un giro aperto ci sono il giorno, gli orari e i chilometri.
+// Intestazione: il titolo dice dove si è e sopra c'è il saluto, o le tappe di oggi, con il nickname scelto in Account.
+// In "Oggi" c'è la data; con un giro aperto ci sono il giorno, gli orari e i chilometri.
 function updateGreeting() {
   const eyebrow = document.querySelector(".topbar .eyebrow");
   const h1 = document.querySelector(".topbar h1");
@@ -1018,13 +959,11 @@ function updateGreeting() {
   const h = new Date().getHours();
   const today = state.savedRoutes.find(r => r.scheduledDate === toISODate());
   const stops = (today?.plannedStops || []).filter(s => s.stopPart !== "afternoon").length;
-  const hello = !nick ? "Pianificazione"
-    : stops ? `${stops} ${stops === 1 ? "tappa" : "tappe"} oggi —`
+  const hello = stops ? `${tappe(stops)} oggi —`
     : h < 5 ? "Meglio dormire.." : h < 6 ? "Di buon'ora oggi," : h < 12 ? "Buongiorno," : h < 14 ? "Buon pranzo,"
     : h < 18 ? "Buon pomeriggio," : h < 22 ? "Buonasera," : "Lavori a quest'ora?";
-  const name = nick || "Percorsi lavoro", making = view === "route";
-  eyebrow.textContent = !making ? hello : nick ? `${hello} ${nick}` : name;
-  h1.textContent = making ? "Nuovo giro" : name;
+  eyebrow.textContent = nick ? `${hello} ${nick}` : "Percorsi lavoro";
+  h1.textContent = { saved: "Giri salvati", archive: "Archivio" }[view] || "Nuovo giro";
 }
 
 const _splashShown = Date.now();
@@ -1055,7 +994,14 @@ function setScroll(y) { app.scrollTop = y; window.scrollTo(0, y); }
 // scheda, o con la freccia in alto, si torna alla sua prima schermata.
 const barTab = view => view === "result" ? state.giroTab : view === "multiday" ? "route" : view;
 const viewIn = tab => tab === state.giroTab ? "result" : tab === "route" && state.planOpen ? "multiday" : tab;
-const openTab = tab => setActiveTab(tab === barTab(state.activeTab) ? tab : viewIn(tab));
+// Tocco sulla barra in basso. Tornando a un elenco lo si ritrova com'era, ricerca compresa; ritoccando la scheda che si
+// sta guardando si torna al suo inizio.
+function openTab(tab) {
+  const from = state.activeTab;
+  if (tab === from) Object.assign(state, tab === "saved" ? savedListStart() : tab === "archive" ? archiveStart() : {});
+  setActiveTab(tab === barTab(from) ? tab : viewIn(tab));
+  if (tab === from) setScroll(0);
+}
 const goBack = () => setActiveTab(barTab(state.activeTab));
 function closeInside(tab) {
   if (tab === "route") state.planOpen = false;
@@ -1067,6 +1013,8 @@ function setActiveTab(tab) {
   setRouteSearch(false); // anche ritoccando "Percorso" mentre si cerca: si torna al modulo
   if (changed) {
     closeSheet();
+    finishRemoval();
+    state.archivePicked = null; // rientrando, un tocco apre un contatto: non deve sceglierlo per eliminarlo
     if (toastEl.classList.contains("toast--action")) hideToast(); // "Annulla" vale per la schermata che si lascia
     _tabScroll[state.activeTab] = getScroll();
   }
@@ -1082,11 +1030,16 @@ function setActiveTab(tab) {
   render();
   // Negli elenchi e nel giro si torna dove si era; "Oggi" comincia sempre dalla prossima tappa.
   if (changed) setScroll(tab === "today" ? 0 : (_tabScroll[tab] || 0));
-  if (tab === "archive") {
-    // Lo storico visite usa i giri salvati: si aggiornano dietro le quinte, senza far aspettare
-    // l'apertura della scheda (con rete lenta il tocco su "Archivio" sembrava non funzionare).
-    refreshSavedRoutes().then(ok => { if (ok) refreshArchiveList(); });
-  }
+  if (tab === "saved" || tab === "archive") refreshIfOld(tab);
+}
+
+// Aprendo un elenco lo si aggiorna dietro le quinte, se non è arrivato da poco: può essere cambiato da un altro
+// telefono. In "Archivio" servono anche i giri, per le visite.
+function refreshIfOld(tab) {
+  const old = key => !listLoading(key) && Date.now() - listOf(key).at > 60000;
+  if (old("savedRoutes")) refreshSavedRoutesInBackground();
+  if (tab === "saved" && old("folders")) refreshFolders().then(refreshSaved);
+  if (tab === "archive" && old("allAddresses")) refreshContacts();
 }
 
 // App lasciata aperta dal giorno prima: la data proposta per il nuovo giro deve diventare quella
@@ -1176,6 +1129,7 @@ function renderMenu() {
       // Timeout obbligatorio: senza, se il server è lento/giù il logout resta appeso e non succede
       // nulla. Si esce comunque in locale e si mostra la schermata di accesso.
       showSpinner("Uscita…");
+      await Promise.race([finishRemoval(), new Promise(done => setTimeout(done, 4000))]); // uscendo non si potrebbe più eliminare
       try {
         const res = await fetch(window.location.origin + "/api/auth/logout", { method: "POST", signal: timeoutSignal(6000) });
         if (res.ok) { window.location.reload(); return; } // si riparte da zero: niente dell'account resta in memoria
@@ -1736,12 +1690,12 @@ function renderMenuGuide() {
       ${sec('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
         "Giri salvati", `
         <ul>
-          <li>Mostra tutti i giri in ordine cronologico.</li>
-          <li><b>Tocca la card</b> del giro per aprirlo. Per tornare all'elenco usa la freccia in alto o tocca di nuovo <b>Salvati</b>.</li>
-          <li><b>Tocca il nome</b> del giro per rinominarlo.</li>
-          <li>I pulsanti <b>Condividi</b>, <b>Duplica</b> ed <b>Elimina</b> sono visibili sulla card.</li>
-          <li>I giri con bordo viola e badge <b>Condiviso da [nome]</b> sono stati ricevuti da un'altra persona tramite link di condivisione.</li>
-          <li>Il campo data sulla card permette di riprogrammare il giro a un altro giorno con ricalcolo automatico.</li>
+          <li>I giri sono divisi in <b>Oggi</b>, <b>Prossimi</b> e <b>Passati</b>. I passati si aprono toccando il titolo.</li>
+          <li><b>Tocca un giro</b> per aprirlo. Per tornare all'elenco usa la freccia in alto o tocca di nuovo <b>Salvati</b>.</li>
+          <li>I <b>tre puntini</b> accanto al giro servono a cambiare data (l'app lo ricalcola), condividerlo, duplicarlo, metterlo in una cartella, rinominarlo o eliminarlo. Se lo elimini per sbaglio c'è <b>Annulla</b>.</li>
+          <li>Le <b>cartelle</b> sono in alto: toccane una per vedere solo i suoi giri, con i totali di chilometri, ore e costi. Con <b>+</b> ne crei una nuova. Eliminando una cartella i suoi giri restano.</li>
+          <li>Con la <b>lente</b> cerchi per nome, cliente, sede, via o note; puoi anche scegliere le date, o solo i giri ricevuti da altri.</li>
+          <li>I giri con il bordo viola e la scritta <b>Condiviso da [nome]</b> te li ha mandati un'altra persona.</li>
         </ul>
       `)}
 
@@ -1771,57 +1725,57 @@ function renderMenuGuide() {
       ${sec('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
         "Condividere un giro", `
         <ul>
-          <li>Premi il pulsante di condivisione in alto a destra nel giro, o <b>Condividi</b> nei Giri salvati.</li>
+          <li>Premi il pulsante di condivisione in alto a destra nel giro, o i tre puntini accanto al giro in <b>Salvati</b>.</li>
           <li>Si apre la condivisione del telefono: scegli WhatsApp, mail, AirDrop o qualsiasi altra app.</li>
           <li>Chi riceve il link entra con il proprio account e si salva una copia del giro.</li>
           <li>Nel link ci sono anche le note, gli indirizzi e i telefoni delle tappe: mandalo solo a chi deve averli.</li>
           <li>Il link è valido per <b>5 giorni</b> dalla creazione.</li>
           <li>I contatti del giro condiviso non vengono aggiunti all'archivio del destinatario, ma rimangono incorporati nel giro e sono utilizzabili normalmente.</li>
-          <li>I giri importati sono riconoscibili dal bordo viola e dal badge <b>Condiviso da [nome]</b> con il nickname di chi li ha condivisi.</li>
+          <li>I giri importati sono riconoscibili dal bordo viola e dalla scritta <b>Condiviso da [nome]</b>, con il nickname di chi li ha condivisi.</li>
         </ul>
       `)}
 
       ${sec('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
         "Gestione contatti (Archivio)", `
         <ul>
-          <li>Vai su <b>Archivio → + Nuovo</b> per aggiungere un contatto.</li>
-          <li>Compila nome, attività, sede e indirizzo. I due campi telefono supportano tipo, numero e nome intestatario.</li>
-          <li>Gli <b>orari settimanali</b> si impostano giorno per giorno con mattina/pomeriggio, orario continuato o chiusura. <b>Applica a tutti</b> copia l'orario a tutti i giorni.</li>
-          <li>La <b>Durata abituale</b> è il tempo previsto per la visita quando aggiungi il contatto a un giro.</li>
-          <li>I tipi contatto <b>Sosta</b> e <b>Ristorante</b> vengono usati per le soste automatiche e la pausa pranzo.</li>
-          <li>Con <b>Completa con Maps</b> importi automaticamente indirizzo, telefono, coordinate e orari da Google Maps.</li>
+          <li><b>Tocca un contatto</b> per aprire la sua scheda: da lì lo <b>aggiungi al nuovo giro</b>, navighi, chiami o scrivi su WhatsApp, e vedi orari, note e ultima visita.</li>
+          <li>La ricerca trova nome, attività, sede, via e note, anche con più parole insieme: per esempio "bianchi trento".</li>
+          <li>Con <b>Nuovo</b> aggiungi un contatto. <b>Cerca il posto su Google Maps</b> compila nome, indirizzo, telefono e orari; quello che hai già scritto resta.</li>
+          <li>Gli <b>orari di apertura</b> si impostano giorno per giorno, con mattina e pomeriggio, orario continuato o chiusura. <b>Applica a tutti</b> copia l'orario su tutti i giorni.</li>
+          <li>La <b>durata abituale</b> è il tempo previsto per la visita quando aggiungi il contatto a un giro.</li>
+          <li>I contatti di tipo <b>Sosta</b> e <b>Ristorante</b> servono per le soste automatiche e la pausa pranzo.</li>
+          <li>Per cambiare o togliere un contatto apri la sua scheda; dopo averlo eliminato c'è <b>Annulla</b>. Per toglierne molti insieme tocca i tre puntini sopra l'elenco, poi <b>Seleziona ed elimina</b>.</li>
+          <li>Se chiudi un contatto senza salvarlo, riaprendolo ritrovi quello che avevi scritto, finché l'app resta aperta.</li>
         </ul>
       `)}
 
       ${sec('<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
         "Scegliere sulla mappa", `
         <ul>
-          <li>Disponibile durante la creazione di un giro (bottone mappa accanto al campo indirizzo) e nel form contatto.</li>
+          <li>Si può usare per una tappa scritta a mano, per la partenza e l'arrivo, per il posto del pranzo o di una sosta e per un contatto dell'archivio.</li>
           <li>Si apre una mappa a schermo intero. Usa la barra di ricerca per trovare un luogo.</li>
           <li>Tocca un segnaposto sulla mappa: compare una scheda con nome e indirizzo.</li>
           <li>Premi <b>Usa</b> per importare l'indirizzo (e gli orari, se disponibili).</li>
-          <li>Nel form di creazione giro, <b>Usa senza salvare</b> crea una tappa temporanea senza aggiungere il contatto all'archivio.</li>
+          <li>In una tappa scritta a mano, <b>Usa senza salvare</b> la aggiunge al giro senza metterla in archivio.</li>
         </ul>
       `)}
 
       ${sec('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
         "Importa contatti da file", `
         <ul>
-          <li>Premi <b>Importa</b> nell'Archivio e seleziona un file <b>.vcf</b> (vCard) o <b>.csv</b>.</li>
-          <li>L'app mostra una procedura guidata: verifica i dati di ogni contatto e premi <b>Salva contatto</b>.</li>
-          <li><b>Salta →</b> passa al successivo senza salvare. <b>Esci</b> interrompe mantenendo i già salvati.</li>
-          <li>Dopo l'importazione usa <b>Completa con Maps</b> per aggiungere orari e dati mancanti.</li>
+          <li>In <b>Archivio</b> tocca i tre puntini sopra l'elenco, poi <b>Importa da un file</b>: va bene una rubrica <b>.vcf</b> (vCard) o un elenco <b>.csv</b>.</li>
+          <li>L'app mostra un contatto alla volta: controlla i dati e tocca <b>Salva e prossimo</b>, oppure <b>Salta</b>.</li>
+          <li>Se chiudi prima della fine, in Archivio trovi <b>Riprendi</b> per continuare da dove eri, finché l'app resta aperta. I contatti già salvati restano.</li>
+          <li><b>Completa con Google Maps</b> aggiunge gli orari e i dati che mancano.</li>
         </ul>
       `)}
 
       ${sec('<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
         "Storico visite (calendario)", `
         <ul>
-          <li>In ogni scheda contatto dell'Archivio premi <b>Storico visite</b>.</li>
-          <li><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#f59e0b;vertical-align:middle;margin-right:3px"></span>Arancio = ultimo giro passato con quel cliente.</li>
-          <li><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#3b82f6;vertical-align:middle;margin-right:3px"></span>Blu = giri passati.</li>
-          <li><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#22c55e;vertical-align:middle;margin-right:3px"></span>Verde = giri futuri pianificati.</li>
-          <li>Tocca un giorno colorato per aprire quel giro.</li>
+          <li>Nella scheda di un contatto dell'Archivio tocca <b>Ultima visita</b>.</li>
+          <li>Nel calendario il colore pieno segna l'<b>ultima</b> visita, quello chiaro le altre <b>passate</b>, il bordo tratteggiato quelle <b>future</b>.</li>
+          <li>Tocca un giorno segnato per aprire quel giro.</li>
         </ul>
       `)}
 
@@ -1879,7 +1833,7 @@ function renderMenuInfo() {
         <img src="/icons/icon-192.svg" alt="" style="width:44px;height:44px;border-radius:12px;flex-shrink:0;">
         <div>
           <p style="font-weight:700;font-size:1rem;margin:0;">Percorsi lavoro</p>
-          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.134 &mdash; dicembre 2026</p>
+          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.135 &mdash; dicembre 2026</p>
         </div>
       </div>
 
@@ -1888,6 +1842,16 @@ function renderMenuInfo() {
       <p style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Integrazioni</p>
       <ul class="info-list info-list-icons">
         <li>${state.mapApiConfigured ? _svg('<polyline points="20 6 9 17 4 12"/>', 14) + " Google Maps attivo — percorsi reali e ottimizzazione avanzata" : _svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 14) + " Google Maps non configurato — stime distanze locali"}</li>
+      </ul>
+
+      <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.135 — le nuove schermate "Salvati" e "Archivio"</p>
+      <ul class="info-list">
+        <li><b>Salvati</b>: i giri sono divisi in oggi, prossimi e passati. Per aprirne uno basta toccarlo; data, cartella, copia e il resto sono nei tre puntini accanto.</li>
+        <li><b>Archivio</b>: un elenco compatto, con nome, sede, attività e via. Toccando un contatto si apre la sua scheda, con Aggiungi al nuovo giro, Naviga, Chiama e WhatsApp.</li>
+        <li><b>Annulla</b> anche dopo aver eliminato un giro o un contatto.</li>
+        <li><b>La ricerca</b> accetta più parole insieme: "bianchi trento" trova la sede giusta. Fra i giri cerca anche nelle note.</li>
+        <li><b>Contatti a metà</b>: se chiudi senza salvare, riaprendo ritrovi quello che avevi scritto. Anche un'importazione si può interrompere e riprendere.</li>
+        <li><b>Colori aziendali</b>: con certi colori le scritte non si leggevano, soprattutto di notte. Ora si leggono sempre.</li>
       </ul>
 
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.134 — la schermata "Oggi"</p>
@@ -2386,112 +2350,157 @@ function renderMenuInfo() {
 
 // ── data loading ──────────────────────────────────────────────────────────────
 
-// Ranking per pertinenza: anche con 1-2 lettere i risultati "giusti" emergono
-// in cima invece di restare sepolti tra i match casuali in note e indirizzi
+// Testi di un contatto pronti per la ricerca: con centinaia di contatti si preparano una volta sola
+const _searchTexts = new WeakMap();
+function searchTexts(a) {
+  let texts = _searchTexts.get(a);
+  if (!texts) {
+    texts = Object.fromEntries(["customer", "activity", "location", "fullAddress", "notes"].map(key => [key, plainText(a[key]).trim()]));
+    _searchTexts.set(a, texts);
+  }
+  return texts;
+}
+
+// Ranking per pertinenza: anche con 1-2 lettere i risultati "giusti" emergono in cima invece di restare sepolti tra
+// i match casuali in note e indirizzi. Ricerca per PAROLE: ogni parola deve comparire da qualche parte nel contatto,
+// così si restringe un'insegna diffusa aggiungendo la città ("Eni Cles"). Il punteggio è dato dalla parola messa
+// peggio: i match sul nome vengono prima di quelli su sede e indirizzo, e chi inizia con la parola cercata sta in cima.
 function rankAddressMatches(list, query) {
-  // Ricerca per PAROLE (come il server): ogni parola deve comparire da qualche parte nel
-  // contatto, così si restringe un'insegna diffusa aggiungendo la città ("Eni Cles").
-  // Il punteggio è dato dalla parola messa peggio: i match sul nome vengono prima di
-  // quelli su sede/indirizzo, e chi inizia con la parola cercata sta in cima.
-  const ql = (query || "").replace(/[\s ]+/g, " ").trim().toLowerCase();
-  if (!ql) return list;
-  const words = ql.split(" ").filter(Boolean);
-  const scoreWord = (a, w) => {
-    const cust = (a.customer || "").toLowerCase();
-    const act = (a.activity || "").toLowerCase();
-    const name = act + " " + cust;
-    if (cust.startsWith(w) || act.startsWith(w)) return 0;
+  const words = plainText(query).split(/\s+/).filter(Boolean); // uno spazio di troppo non conta
+  if (!words.length) return list;
+  const scoreWord = ({ customer, activity, location, fullAddress, notes }, w) => {
+    if (customer.startsWith(w) || activity.startsWith(w)) return 0;
+    const name = `${activity} ${customer}`;
     if (name.split(/\s+/).some(t => t.startsWith(w))) return 1;
-    if (name.includes(w)) return 2;
-    if ((a.location || "").toLowerCase().includes(w)) return 3;
-    if ((a.fullAddress || "").toLowerCase().includes(w)) return 4;
-    if ((a.notes || "").toLowerCase().includes(w)) return 5;
-    return -1;
-  };
-  const score = (a) => {
-    let worst = 0;
-    for (const w of words) {
-      const s = scoreWord(a, w);
-      if (s < 0) return -1;          // una parola non trovata → contatto escluso
-      if (s > worst) worst = s;
-    }
-    return worst;
+    return name.includes(w) ? 2 : location.includes(w) ? 3 : fullAddress.includes(w) ? 4 : notes.includes(w) ? 5 : Infinity; // Infinity: non c'è
   };
   return list
-    .map(a => ({ a, s: score(a) }))
-    .filter(x => x.s >= 0)
-    .sort((x, y) => x.s - y.s)
+    .map(a => ({ a, score: Math.max(...words.map(w => scoreWord(searchTexts(a), w))) }))
+    .filter(x => x.score < Infinity)
+    .sort((x, y) => x.score - y.score)
     .map(x => x.a);
 }
 
-async function refreshAddresses() {
-  if (!state.addressSearch && !state.archiveShowAll) {
-    state.addresses = [];
-    return;
-  }
-  const search = state.addressSearch;
-  const found = await api(`/api/addresses?search=${encodeURIComponent(search)}`).catch(() => null);
-  if (state.addressSearch !== search) return; // nel frattempo si è cercato altro: risposta superata
-  state.addresses = rankAddressMatches(found || state.allAddresses, search);
-}
+// ── elenchi dal server ──
+// Se la rete manca si TENGONO i dati già a schermo: prima un errore li sostituiva con un elenco vuoto e i giri (o i
+// contatti) sembravano spariti. Vince sempre la richiesta partita per ultima: una risposta in ritardo riportava
+// indietro l'elenco. Lo stesso vale per ciò che si cambia mentre una risposta è in viaggio (setInList).
+const _lists = {}; // nome → { asked, shown, open, at, changed: id → { item, asked } }
+const listOf = key => _lists[key] ||= { asked: 0, shown: 0, open: 0, at: 0, changed: new Map() };
+const listLoading = key => listOf(key).open > 0;
+const isGone = (key, id) => listOf(key).changed.get(String(id))?.item === null; // appena eliminato
 
-// Se la rete manca si TENGONO i dati già a schermo: prima un errore li sostituiva con un elenco
-// vuoto e i giri (o i contatti) sembravano spariti. Risponde false se non è riuscito ad aggiornare.
-// Vince sempre la richiesta partita per ultima: una risposta in ritardo riportava indietro l'elenco.
-const _listTurns = {};
+// Una voce al suo posto, in testa se è nuova; null la toglie
+function placed(list, id, item) {
+  const at = list.findIndex(x => sameId(x.id, id)), rest = list.filter(x => !sameId(x.id, id));
+  if (item) rest.splice(Math.max(at, 0), 0, item);
+  return rest;
+}
+// Scrive in elenco una modifica appena confermata dal server: un elenco chiesto PRIMA non la riporta indietro
+function setInList(key, id, item) {
+  const list = listOf(key);
+  list.changed.set(String(id), { item, asked: list.asked });
+  state[key] = placed(state[key], id, item);
+}
+// Risponde false se non è riuscito ad aggiornare
 async function refreshList(key, path) {
-  const turns = _listTurns[key] ||= { asked: 0, shown: 0 }, turn = ++turns.asked;
+  const list = listOf(key), turn = ++list.asked;
+  list.open++;
   try {
-    const list = await api(path);
-    if (turn > turns.shown) { state[key] = list; turns.shown = turn; }
+    const items = await api(path);
+    if (turn > list.shown) {
+      Object.assign(list, { shown: turn, at: Date.now() });
+      for (const [id, { asked }] of list.changed) if (asked < turn) list.changed.delete(id);
+      state[key] = [...list.changed].reduce((all, [id, { item }]) => placed(all, id, item), items);
+    }
     return true;
-  } catch { return false; }
+  } catch { return false; } finally { list.open--; }
 }
 
-async function refreshAddressesForRoute() {
+// Eliminare con "Annulla": la voce sparisce subito, ma il server la cancella solo quando "Annulla" non c'è più: dopo
+// 6 secondi, cambiando schermata o uscendo dall'app. `changed` ridisegna; `undone` e `deleted` dicono com'è andata.
+let _removal = null;
+function deleteWithUndo(key, id, { path, message, changed, undone, deleted }) {
+  finishRemoval();
+  const at = state[key].findIndex(x => sameId(x.id, id)), item = state[key][at], marks = listOf(key).changed, gone = { item: null, asked: Infinity };
+  if (!item) return;
+  const back = () => {
+    marks.delete(String(id));
+    const list = state[key].filter(x => !sameId(x.id, id));
+    list.splice(at, 0, item);
+    state[key] = list;
+    undone?.();
+    changed();
+  };
+  marks.set(String(id), gone);
+  state[key] = state[key].filter(x => x !== item);
+  changed();
+  const removal = _removal = {
+    timer: setTimeout(finishRemoval, 6000),
+    async send() {
+      try {
+        await api(path, { method: "DELETE", keepalive: true }); // parte anche se l'app si sta chiudendo
+        gone.asked = listOf(key).asked;
+        deleted?.();
+      } catch (err) { back(); showToast(`Non eliminato: ${err.message}`, 5000); }
+    }
+  };
+  removal.btn = showActionToast(message, "Annulla", () => {
+    if (_removal !== removal) return;
+    clearTimeout(removal.timer);
+    _removal = null;
+    back();
+  });
+}
+function finishRemoval() {
+  const removal = _removal;
+  if (!removal) return;
+  _removal = null;
+  clearTimeout(removal.timer);
+  if (removal.btn.isConnected) hideToast();
+  return removal.send();
+}
+
+async function refreshContacts() {
   const ok = await refreshList("allAddresses", "/api/addresses?search=");
   if (ok) { state.archiveLoaded = true; refreshRouteResults(); }
+  refreshArchive(); // anche se non è riuscita: lì si legge che i contatti non sono arrivati
   return ok;
 }
 // L'elenco dei giri è in breve; quelli di oggi arrivano interi, così "Oggi" non deve chiedere altro.
-let _routesLoading = 0; // richieste in corso
 async function refreshSavedRoutes() {
   const asked = Date.now(), day = toISODate();
-  _routesLoading += 1;
   const ok = await refreshList("savedRoutes", `/api/routes?day=${day}`);
-  _routesLoading -= 1;
   state.routesFailed = !ok;
   if (ok) { state.routesDay = day; dropSentMarks(asked); }
   return ok;
 }
 // Il giro appena letto o ricalcolato aggiorna subito anche la sua voce nell'elenco: tornando su "Oggi" c'è già
 function keepInList(route) {
-  if (route?.id == null) return;
-  const old = state.savedRoutes.find(r => String(r.id) === String(route.id)), day = route.scheduledDate || "", moved = old && (old.scheduledDate || "") !== day;
+  if (route?.id == null || isGone("savedRoutes", route.id)) return;
+  const { summary, finalLeg } = route, day = route.scheduledDate || "";
+  const old = state.savedRoutes.find(r => sameId(r.id, route.id)), moved = old && (old.scheduledDate || "") !== day;
   if (moved) dropMarks(route.id); // altro giorno: le tappe sono di nuovo da fare
-  const entry = {
-    folderId: null, source: route.source || null, startLabel: route.start?.label || "", endLabel: route.end?.label || "", ...old,
-    id: route.id, name: route.name || old?.name || "Giro", notes: route.notes ?? old?.notes ?? "", scheduledDate: day, dayStart: route.summary?.dayStart || "",
-    totalKm: Number(route.summary?.totalKm ?? old?.totalKm ?? 0), plannedStops: route.plannedStops || old?.plannedStops || [],
+  const total = key => Number(summary?.[key] ?? old?.[key] ?? 0);
+  setInList("savedRoutes", route.id, {
+    folderId: null, source: route.source || null, sharedBy: route.sharedBy || null, startLabel: route.start?.label || "", endLabel: route.end?.label || "", ...old,
+    id: route.id, name: route.name || old?.name || "Giro", notes: route.notes ?? old?.notes ?? "", scheduledDate: day,
+    dayStart: summary?.dayStart || "", dayEnd: finalLeg?.arrivalTime || "",
+    totalKm: total("totalKm"), totalDriveMinutes: total("totalDriveMinutes"), totalWorkMinutes: total("totalWorkMinutes"), totalCost: total("totalCost"),
+    plannedStops: route.plannedStops || old?.plannedStops || [],
     doneStops: moved ? {} : old?.doneStops || {}, payload: day === toISODate() ? route : undefined
-  };
-  state.savedRoutes = old ? state.savedRoutes.map(r => r === old ? entry : r) : [entry, ...state.savedRoutes];
+  });
 }
 const refreshMultiDayPlans = () => refreshList("multiDayPlans", "/api/multiday-plans");
 
-async function refreshAllData() {
-  const ok = await refreshAddressesForRoute(); // prima l'archivio: la ricerca offline si appoggia a questo
-  await refreshAddresses();
-  return ok;
-}
-
-// Aggiorna i giri senza far aspettare l'utente; se l'elenco è a schermo lo ridisegna.
+// Aggiorna i giri senza far aspettare l'utente e ridisegna dove si vedono, anche se non è riuscita: lì si legge
+// che non sono arrivati.
 function refreshSavedRoutesInBackground() {
-  refreshSavedRoutes().then(ok => {
-    refreshToday(); // anche se non è riuscita: lì si legge che il giro non è arrivato
-    if (!ok) return;
+  refreshSavedRoutes().then(() => {
     updateGreeting();
-    if (state.activeTab === "saved") updateSavedList();
+    refreshToday();
+    refreshSaved();
+    refreshContactVisits();
   });
 }
 
@@ -2627,7 +2636,7 @@ async function loadInitialData() {
   useDefaultStart();
   applyTheme();
   document.querySelector("#map-status").textContent = state.mapApiConfigured ? "Google Maps" : "Stima locale";
-  const loaded = await Promise.all([refreshAddressesForRoute(), refreshSavedRoutes(), refreshMultiDayPlans(), refreshFolders()]);
+  const loaded = await Promise.all([refreshContacts(), refreshSavedRoutes(), refreshMultiDayPlans(), refreshFolders()]);
   if (state.user && (loaded.includes(false) || !loadedSettings)) {
     showToast("Alcuni dati non sono arrivati: controlla la connessione e riapri l'app", 6000);
   }
@@ -3107,9 +3116,9 @@ function openSheet({ label, html, tall = false, onClose }) {
   el.firstElementChild.focus({ preventScroll: true });
   return el.firstElementChild;
 }
-const sheetHeadHtml = (title, { back = false, action = "" } = {}) => `<div class="ui-sheet-head">
+const sheetHeadHtml = (title, { back = false, action = "", sub = "" } = {}) => `<div class="ui-sheet-head">
   ${back ? `<button type="button" class="ui-ico" data-sheet-back aria-label="Torna indietro">${I.arrowLeft(18)}</button>` : ""}
-  <div><h2>${title}</h2></div>
+  <div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>
   ${action}<button type="button" class="ui-ico" data-sheet-close aria-label="Chiudi">${I.close(18)}</button>
 </div>`;
 function closeSheet() {
@@ -3195,12 +3204,12 @@ async function pickFoundPlace(row) {
   return point;
 }
 
-// Contatti in ordine alfabetico, per quando non si è ancora scritto niente
+// Contatti in ordine alfabetico, per nome e sede
 function archiveByName() {
   const src = state.allAddresses;
   if (state._byNameSrc !== src) {
-    const name = a => `${a.customer || ""} ${a.location || ""}`;
-    state._byName = [...src].sort((a, b) => name(a).localeCompare(name(b), "it"));
+    const name = a => `${a.customer || a.activity || ""} ${a.location || ""}`, { compare } = new Intl.Collator("it", { numeric: true });
+    state._byName = [...src].sort((a, b) => compare(name(a), name(b)));
     state._byNameSrc = src;
   }
   return state._byName;
@@ -3227,7 +3236,7 @@ function createFinder(redraw) {
       Object.assign(finder, { text: "", shown: MAX_SUGGESTIONS, places: [], note: "" });
     },
     // Se all'avvio mancava la rete i contatti non ci sono: si riprova adesso.
-    open() { if (!state.archiveLoaded) refreshAddressesForRoute().then(ok => { if (ok) redraw(); }); },
+    open() { if (!state.archiveLoaded) refreshContacts().then(ok => { if (ok) redraw(); }); },
     type(text) {
       clearTimeout(timer);
       const q = text.trim();
@@ -3244,7 +3253,7 @@ function createFinder(redraw) {
     // `added(tipo, id)`: è già tra le tappe? `pick`: si sceglie un posto solo (partenza, arrivo)
     html({ added = () => false, pick = false } = {}) {
       const q = finder.text.trim();
-      const found = q ? rankAddressMatches(state.allAddresses, q) : archiveByName();
+      const found = rankAddressMatches(archiveByName(), q);
       const rows = found.slice(0, finder.shown).map(a => foundRowHtml(
         `data-find-address="${a.id}"`, nameWithPlace(a.customer || a.activity, a.location),
         [a.activity !== a.customer && a.activity, a.fullAddress].filter(Boolean).map(escapeHtml).join(" · "), added("address", a.id), pick));
@@ -3462,11 +3471,13 @@ function openEndpointSheet(r, key, { changed = () => {}, back } = {}) {
 function stopDayHours(stop, scheduledDate) {
   const dow = new Date((scheduledDate || toISODate()) + "T12:00:00").getDay();
   const day = stop.weeklyHours ? stop.weeklyHours[dow] || stop.weeklyHours[String(dow)] || {} : stop;
-  return { closed: Boolean(day.closed), day: DAY_NAMES[dow], text: hoursText(day) };
+  return { closed: Boolean(day.closed), day: DAY_NAMES[dow], html: hoursHtml(day) };
 }
-function hoursText(day) {
+const isTime = text => /^\d?\d:\d\d$/.test(text);
+const spanHtml = (from, to) => `<span class="ui-span">${from}–${to}</span>`; // non va mai a capo a metà
+function hoursHtml(day) {
   const spans = day.closed ? [] : day.continuous ? [[day.openMorning, day.closeAfternoon]] : [[day.openMorning, day.closeMorning], [day.openAfternoon, day.closeAfternoon]];
-  return spans.filter(([a, b]) => a && b).map(s => s.join("–")).join(" / ");
+  return spans.filter(s => s.every(isTime)).map(s => spanHtml(...s)).join(" / ");
 }
 
 // Durata e orario chiesti per una tappa, in una riga
@@ -3546,10 +3557,7 @@ function openStopSheet(stop, { date, changed = () => {}, onlyFirst, remove, clos
   const wanted = { at: stop.timeFrom || "09:00", timeFrom: stop.timeFrom || "09:00", timeTo: stop.timeTo || "12:00" };
   let keep = false;
   const sheet = openSheet({ label: stop.customer, html: `
-    <div class="ui-sheet-head">
-      <div><h2 id="stop-sheet-name">${nameWithPlace(stop.customer, stop.location)}</h2><p>${escapeHtml(stop.fullAddress)}</p></div>
-      <button type="button" class="ui-ico" data-sheet-close aria-label="Chiudi">${I.close(18)}</button>
-    </div>
+    ${sheetHeadHtml(`<span id="stop-sheet-name">${nameWithPlace(stop.customer, stop.location)}</span>`, { sub: escapeHtml(stop.fullAddress) })}
     ${own ? `<div class="ui-pair">
       <label class="ui-field">Cliente<input data-stop-text="customer" value="${escapeHtml(stop.customer)}" /></label>
       <label class="ui-field">Sede<input data-stop-text="location" value="${escapeHtml(stop.location || "")}" placeholder="Es. Trento" /></label>
@@ -3589,7 +3597,7 @@ function openStopSheet(stop, { date, changed = () => {}, onlyFirst, remove, clos
     box.innerHTML = segHtml("data-when", "Quando ci vai?", [["any", "Qualsiasi ora"], ["at", "Appuntamento"], ["range", "In una fascia"]], mode)
       + (mode === "at" ? lineHtml("Alle", stepperHtml({ key: "at", value: stop.timeFrom, step: 15, label: "Ora dell'appuntamento" }))
         : mode === "range" ? limit("timeFrom", "Dalle", "Aggiungi un'ora d'inizio", "Togli l'ora d'inizio") + limit("timeTo", "Alle", "Aggiungi un'ora di fine", "Togli l'ora di fine")
-        : `<p class="ui-hint">${hours.closed ? `<span class="ui-warn">Chiuso ${hours.day}.</span>` : hours.text ? `Orario di ${day}: ${hours.text}` : "Orari di apertura non indicati."}</p>`);
+        : `<p class="ui-hint">${hours.closed ? `<span class="ui-warn">Chiuso ${hours.day}.</span>` : hours.html ? `Orario di ${day}: ${hours.html}` : "Orari di apertura non indicati."}</p>`);
   };
   const paint = bindSteppers(sheet, key => key === "at" ? stop.timeFrom : stop[key], (key, value) => {
     const shift = by => minsToHHMM(Math.min(1435, Math.max(0, hhmmToMins(value) + by)));
@@ -3841,6 +3849,7 @@ function renderWeeklyHoursSection(weeklyHours) {
     const cont = h.continuous ? "checked" : "";
     const dis = h.closed ? "disabled" : "";
     const disC = (h.closed || h.continuous) ? "disabled" : "";
+    const time = key => isTime(h[key]) ? h[key] : "";
     return `<div class="wh-row" data-day="${d}">
       <div class="wh-row-top">
         <span class="wh-dn">${DAYS_IT[d]}</span>
@@ -3849,14 +3858,14 @@ function renderWeeklyHoursSection(weeklyHours) {
       </div>
       <div class="wh-row-times"${h.closed ? ' style="display:none"' : ''}>
         <div class="wh-range">
-          <input type="time" step="300" class="wh-om" value="${h.openMorning || ""}" ${dis}>
+          <input type="time" step="300" class="wh-om" value="${time("openMorning")}" ${dis}>
           <span>–</span>
-          <input type="time" step="300" class="wh-cm" value="${h.closeMorning || ""}" ${disC}>
+          <input type="time" step="300" class="wh-cm" value="${time("closeMorning")}" ${disC}>
         </div>
         <div class="wh-range">
-          <input type="time" step="300" class="wh-oa" value="${h.openAfternoon || ""}" ${disC}>
+          <input type="time" step="300" class="wh-oa" value="${time("openAfternoon")}" ${disC}>
           <span>–</span>
-          <input type="time" step="300" class="wh-ca" value="${h.closeAfternoon || ""}" ${dis}>
+          <input type="time" step="300" class="wh-ca" value="${time("closeAfternoon")}" ${dis}>
         </div>
       </div>
     </div>`;
@@ -3871,25 +3880,6 @@ function renderWeeklyHoursSection(weeklyHours) {
     </div>
     <div class="wh-days-wrap">${rows}</div>
   </div>`;
-}
-
-function weeklyHoursSummary(a) {
-  const wh = a.weeklyHours;
-  if (!wh) {
-    const parts = [];
-    if (a.openMorning && a.closeMorning) parts.push(`${a.openMorning}–${a.closeMorning}`);
-    if (a.openAfternoon && a.closeAfternoon) parts.push(`${a.openAfternoon}–${a.closeAfternoon}`);
-    return parts.join(" / ") || "—";
-  }
-  const today = new Date().getDay();
-  const d = wh[today] || wh[String(today)];
-  if (!d) return "—";
-  if (d.closed) return "Oggi chiuso";
-  if (d.continuous) return d.openMorning && d.closeAfternoon ? `${d.openMorning}–${d.closeAfternoon} cont.` : "—";
-  const parts = [];
-  if (d.openMorning && d.closeMorning) parts.push(`${d.openMorning}–${d.closeMorning}`);
-  if (d.openAfternoon && d.closeAfternoon) parts.push(`${d.openAfternoon}–${d.closeAfternoon}`);
-  return parts.join(" / ") || "—";
 }
 
 function deriveHoursFromWeekly(wh) {
@@ -3947,435 +3937,784 @@ function readWeeklyHours(root = document) {
   return Object.keys(result).length ? result : null;
 }
 
-// ── render: saved tab ─────────────────────────────────────────────────────────
+// ── render: giri salvati ──────────────────────────────────────────────────────
+// I giri divisi in oggi, prossimi e passati. In alto la ricerca e le cartelle ("Tutti" li comprende tutti);
+// accanto a ogni giro ci sono tre puntini, con quello che si può fare senza aprirlo.
 
-// ── cartelle giri: sincronizzate lato server ───────────────────────────────────
+const PAST_STEP = 20; // giri passati mostrati per volta
 const refreshFolders = () => refreshList("folders", "/api/folders");
+const savedRoute = id => state.savedRoutes.find(r => sameId(r.id, id));
+const patchSaved = (id, changes) => { const r = savedRoute(id); if (r) setInList("savedRoutes", id, { ...r, ...changes }); };
+const folderById = id => state.folders.find(f => sameId(f.id, id)) || null;
+const routesInFolder = id => state.savedRoutes.filter(r => sameId(r.folderId, id));
+const giri = n => `${n} ${n === 1 ? "giro" : "giri"}`;
 
-function folderById(id) { return state.folders.find(f => String(f.id) === String(id)) || null; }
-// L'assegnazione cartella vive sul giro stesso (campo folderId restituito dall'API)
-function routeFolderId(routeId) {
-  const r = state.savedRoutes.find(x => String(x.id) === String(routeId));
-  const fid = r ? r.folderId : null;
-  return (fid != null && folderById(fid)) ? fid : null;
+// L'elenco com'è appena aperto: nessuna ricerca, passati chiusi
+function savedListStart(folderId = null) {
+  return { savedFolderId: folderId, savedSearch: { on: false, text: "", from: "", to: "", source: "all" }, savedPast: null, savedPages: 1 };
 }
-function routesInFolder(folderId) {
-  return state.savedRoutes.filter(r => {
-    const fid = routeFolderId(r.id);
-    return folderId == null ? fid == null : String(fid) === String(folderId);
-  });
-}
+const savedSearching = ({ text, from, to, source } = state.savedSearch) => Boolean(text.trim() || from || to || source !== "all");
 
-// Statistiche di cartella: tutto è ricavato dai dati del giro (summary).
-// "Costo" = total_cost già memorizzato; nessun dato inventato o manuale.
-function folderStats(routes) {
-  return routes.reduce((t, r) => {
-    const n = normalizeSavedRoute(r);
-    t.km += n.summary.totalKm;
-    t.driveMin += n.summary.totalDriveMinutes;
-    t.workMin += n.summary.totalWorkMinutes;
-    t.cost += n.summary.totalCost;
-    t.count++;
-    return t;
-  }, { km: 0, driveMin: 0, workMin: 0, cost: 0, count: 0 });
-}
-
-// ── ricerca avanzata giri ──────────────────────────────────────────────────────
-function normSearch(s) {
-  return String(s || "").toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
-}
-// Costruisce oggetti "indirizzo" dalle tappe del giro per riusare il fuzzy-match
-function routeStopObjects(route) {
-  const stops = Array.isArray(route.plannedStops) ? route.plannedStops
-    : Array.isArray(route.rows) ? route.rows.filter(r => !r.type) : [];
-  return stops.map(s => ({
-    customer: s.customer || "", activity: "",
-    location: s.location || "", fullAddress: s.address || s.fullAddress || "", notes: ""
-  }));
-}
-function savedSearchActive() {
-  const f = state.savedSearch;
-  return Boolean(f.name || f.dateFrom || f.dateTo || f.stop || f.shared !== "all");
-}
-function filterSavedRoutes(routes) {
-  const f = state.savedSearch;
-  const name = normSearch(f.name);
-  const stopQ = (f.stop || "").trim().toLowerCase();
+// Ogni parola cercata deve comparire nel nome del giro, nelle note o in una tappa (cliente, attività, sede, via)
+function findRoutes(routes) {
+  const { text, from, to, source } = state.savedSearch, words = plainText(text).split(/\s+/).filter(Boolean);
   return routes.filter(r => {
-    if (name && !normSearch(r.name).includes(name)) return false;
-    if (f.dateFrom && (r.scheduledDate || "") < f.dateFrom) return false;
-    if (f.dateTo && (r.scheduledDate || "") > f.dateTo) return false;
-    if (f.shared === "shared" && r.source !== "imported") return false;
-    if (f.shared === "notshared" && r.source === "imported") return false;
-    if (stopQ && !rankAddressMatches(routeStopObjects(r), stopQ).length) return false;
-    return true;
+    const date = r.scheduledDate || "", imported = r.source === "imported";
+    if ((from && date < from) || (to && (!date || date > to)) || (source !== "all" && imported !== (source === "imported"))) return false;
+    if (!words.length) return true;
+    const stops = (r.plannedStops || []).flatMap(s => [s, addressById(s.addressId)]).filter(Boolean);
+    const all = plainText([r.name, r.notes, r.sharedBy, ...stops.flatMap(s => [s.customer, s.activity, s.location, s.fullAddress])].join(" "));
+    return words.every(w => all.includes(w));
   });
 }
 
-function renderFolderStats(st) {
-  return `<div id="folder-stats" class="folder-stats">
-    <div class="folder-stat"><span class="folder-stat-val">${minutesLabel(st.workMin)}</span><span class="folder-stat-lbl">Ore lavoro</span></div>
-    <div class="folder-stat"><span class="folder-stat-val">${st.km.toFixed(0)} km</span><span class="folder-stat-lbl">Km percorsi</span></div>
-    <div class="folder-stat"><span class="folder-stat-val">${minutesLabel(st.driveMin)}</span><span class="folder-stat-lbl">Ore guida</span></div>
-    <div class="folder-stat"><span class="folder-stat-val">${euro(st.cost)}</span><span class="folder-stat-lbl">Costo totale</span></div>
+// Giorno, numero e mese in colonna; l'anno solo quando il mese da solo trarrebbe in inganno
+function dayBoxHtml(iso) {
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return "";
+  const far = Math.abs(d - Date.now()) > 180 * 86400000;
+  return `<span class="oggi-day"><small>${DAYS_IT[d.getDay()].toLowerCase()}</small><b>${d.getDate()}</b><small>${MONTHS_SHORT[d.getMonth()]}${far ? ` ’${String(d.getFullYear()).slice(2)}` : ""}</small></span>`;
+}
+
+function savedCardHtml(r) {
+  const name = escapeHtml(routeLabel(r)), folder = state.savedFolderId == null && folderById(r.folderId);
+  return `<div class="ui-card ui-split${r.source === "imported" ? " imported" : ""}">
+    <button type="button" class="ui-row" data-open-route="${r.id}">
+      ${dayBoxHtml(r.scheduledDate)}
+      <span class="ui-row-text">
+        <b>${name}</b><small>${routeFactsHtml(r)}</small>
+        ${r.source === "imported" ? `<small class="salvati-from">${r.sharedBy ? `Condiviso da ${escapeHtml(r.sharedBy)}` : "Ricevuto da altri"}</small>` : ""}
+        ${folder ? `<small class="salvati-more">${I.folder(14)} <span>${escapeHtml(folder.name)}</span></small>` : ""}
+        ${r.notes ? `<small class="salvati-more">${I.note(14)} <span>${escapeHtml(r.notes)}</span></small>` : ""}
+      </span>
+    </button>
+    <button type="button" class="ui-dots" data-route-menu="${r.id}" aria-label="Altro su ${name}">${I.dots(20)}</button>
   </div>`;
 }
 
-function renderFolderNav() {
-  const chips = state.folders.map(fld => {
-    const st = folderStats(routesInFolder(fld.id));
-    return `<button class="folder-chip" data-folder-open="${fld.id}">
-      ${I.folder(14)}
-      <span class="folder-chip-name">${escapeHtml(fld.name)}</span>
-      <span class="folder-chip-count">${st.count}</span>
-    </button>`;
-  }).join("");
-  return `<div class="folder-nav">
-    <div class="folder-nav-list">
-      ${chips || `<span class="folder-nav-empty">Nessuna cartella</span>`}
-    </div>
-    <button class="btn folder-create-btn" id="folder-create">${I.plus(14)} Nuova cartella</button>
-  </div>`;
+function savedChipsHtml() {
+  const now = folderById(state.savedFolderId);
+  const chip = (id, name, pressed) => `<button type="button" class="ui-chip" data-folder="${id}" aria-pressed="${pressed}">${escapeHtml(name)}</button>`;
+  return `${chip("", "Tutti", !now)}${state.folders.map(f => chip(f.id, f.name, f === now)).join("")}
+    <button type="button" class="ui-ico" id="folder-create" aria-label="Nuova cartella">${I.plus(18)}</button>`;
 }
 
-function renderSavedToolbar(inFolder, folder) {
-  const f = state.savedSearch;
-  let html = "";
-  if (inFolder) {
-    const st = folderStats(routesInFolder(folder.id));
-    html += `<div class="folder-head">
-      <button class="btn" id="saved-folder-back">${I.arrowLeft(14)} Cartelle</button>
-      <div class="folder-head-actions">
-        <button class="btn" data-folder-rename="${folder.id}">${I.edit(13)} Rinomina</button>
-        <button class="btn danger" data-folder-delete="${folder.id}">${I.trash(13)} Elimina</button>
-      </div>
-    </div>
-    ${renderFolderStats(st)}`;
-  } else {
-    html += renderFolderNav();
-  }
-  html += `<div class="saved-search">
-    <input id="saved-search-name" class="saved-search-input" placeholder="Cerca per nome giro…" value="${escapeHtml(f.name)}" autocomplete="off" />
-    <details class="saved-filters"${(f.dateFrom || f.dateTo || f.stop || f.shared !== "all") ? " open" : ""}>
-      <summary>Filtri avanzati</summary>
-      <div class="saved-filters-body">
-        <label class="saved-filter-field"><span>Da</span><input type="date" id="saved-search-from" value="${escapeHtml(f.dateFrom)}" /></label>
-        <label class="saved-filter-field"><span>A</span><input type="date" id="saved-search-to" value="${escapeHtml(f.dateTo)}" /></label>
-        <label class="saved-filter-field saved-filter-field--wide"><span>Tappa</span><input id="saved-search-stop" placeholder="Cliente o indirizzo…" value="${escapeHtml(f.stop)}" autocomplete="off" /></label>
-        <label class="saved-filter-field"><span>Condivisione</span>
-          <select id="saved-search-shared">
-            <option value="all"${f.shared === "all" ? " selected" : ""}>Tutti</option>
-            <option value="shared"${f.shared === "shared" ? " selected" : ""}>Condivisi/importati</option>
-            <option value="notshared"${f.shared === "notshared" ? " selected" : ""}>Senza badge</option>
-          </select>
-        </label>
-        <button class="btn saved-search-clear" id="saved-search-clear">Azzera filtri</button>
-      </div>
-    </details>
-  </div>`;
-  return html;
-}
+function savedListHtml() {
+  const folder = folderById(state.savedFolderId), searching = savedSearching(), all = folder ? routesInFolder(folder.id) : state.savedRoutes;
+  const again = text => `<button type="button" class="ui-link" id="refresh-routes">${I.refresh(15)} ${text}</button>`;
+  if (!state.routesDay && !all.length) return listLoading("savedRoutes") ? `<p class="ui-empty">Carico i giri…</p>` : `<p class="ui-empty">I giri non sono arrivati: controlla la connessione.</p>${again("Riprova")}`;
 
-function renderSavedCard(route) {
-  const fid = routeFolderId(route.id);
-  const folderOpts = `<option value=""${fid == null ? " selected" : ""}>Senza cartella</option>` +
-    state.folders.map(fl => `<option value="${fl.id}"${String(fid) === String(fl.id) ? " selected" : ""}>${escapeHtml(fl.name)}</option>`).join("");
-  return `<article class="card saved-card${route.source === "imported" ? " saved-card--imported" : ""}" data-open-route="${route.id}" style="cursor:pointer;">
-    <p class="saved-card-name">${escapeHtml(route.name)}${route.source === "imported" ? ` <span class="badge badge-imported">${route.sharedBy ? "Condiviso da " + escapeHtml(route.sharedBy) : "Importato"}</span>` : ""}</p>
-    <div class="saved-card-info">
-      <input type="date" class="saved-date-input" data-reschedule-route="${route.id}" value="${escapeHtml(route.scheduledDate || "")}" title="Cambia data e ricalcola" onclick="event.stopPropagation()" />
-      <span>${escapeHtml(route.dayStart || route.startTime || "--:--")}</span>
-      <span>${Number(route.totalKm).toFixed(1)} km</span>
-    </div>
-    <div class="stop-meta saved-card-route">${escapeHtml(route.startLabel || "—")} → ${escapeHtml(route.endLabel || "—")}</div>
-    ${route.notes ? `<div class="saved-card-notes">${escapeHtml(route.notes)}</div>` : ""}
-    <div class="saved-card-manage" onclick="event.stopPropagation()">
-      <label class="saved-card-folder">${I.folder(13)}
-        <select data-move-route="${route.id}">${folderOpts}</select>
-      </label>
-    </div>
-    <div class="saved-card-btns">
-      <button class="btn saved-card-btn" data-rename-route="${route.id}">${I.edit(13)} Rinomina</button>
-      <button class="btn saved-card-btn" data-share-route="${route.id}">${I.share(13)} Condividi</button>
-      <button class="btn saved-card-btn" data-duplicate-route="${route.id}">${I.copy(13)} Duplica</button>
-      <button class="btn danger saved-card-btn" data-delete-route="${route.id}">${I.trash(13)} Elimina</button>
-    </div>
-    ${route.plannedStops?.length ? `<div class="saved-stops-list">${route.plannedStops.filter((s, i, arr) => !s.stopPart || s.stopPart === "morning" || arr.findIndex(x => x.addressId === s.addressId) === i).map((s, i) => { const isRest = s.addressType === "rest" || s.customer?.includes("⭐") || s.customer?.includes("★"); return `<span class="saved-stop-chip">${i + 1}. ${escapeHtml(s.customer)}${!isRest && s.location ? ` — ${escapeHtml(s.location)}` : ""}</span>`; }).join("")}</div>` : ""}
-  </article>`;
-}
+  const sum = key => all.reduce((t, r) => t + Number(r[key] || 0), 0);
+  const head = folder ? `<div class="ui-card ui-split">
+    <div class="ui-row"><span class="ui-row-ico">${I.folder(20)}</span><span class="ui-row-text"><b>${giri(all.length)} · ${kmText(sum("totalKm"))}</b>
+      <small>Lavoro&nbsp;${durationShort(sum("totalWorkMinutes"))} · Guida&nbsp;${durationShort(sum("totalDriveMinutes"))} · Costo&nbsp;${euro(sum("totalCost"))}</small></span></div>
+    <button type="button" class="ui-dots" id="folder-menu" aria-label="Altro sulla cartella ${escapeHtml(folder.name)}">${I.dots(20)}</button>
+  </div>` : "";
 
-function renderSavedListContent() {
-  const inFolder = state.savedFolderId != null;
-  const hasSearch = savedSearchActive();
-  let base;
-  if (inFolder) base = routesInFolder(state.savedFolderId);
-  else if (hasSearch) base = state.savedRoutes.slice(); // ricerca alla radice = tutti i giri
-  else base = routesInFolder(null);                     // radice senza ricerca = senza cartella
-  const list = filterSavedRoutes(base);
+  const list = searching ? findRoutes(all) : all, today = toISODate(), day = r => r.scheduledDate || "";
   if (!list.length) {
-    const msg = hasSearch ? "Nessun giro corrisponde ai criteri."
-      : inFolder ? "Cartella vuota. Sposta qui i giri dal menù di ogni giro."
-      : state.savedRoutes.length ? "Nessun giro senza cartella." : "Nessun giro salvato.";
-    return `<div class="empty">${msg}</div>`;
+    return `${head}<div class="ui-group">${searching ? `<p class="ui-empty">Nessun giro trovato${folder ? ` in “${escapeHtml(folder.name)}”` : ""}.</p>${folder ? `<button type="button" class="ui-link" data-folder="">Cerca in tutti i giri</button>` : ""}`
+      : folder ? `<p class="ui-empty">La cartella è vuota. Per metterci un giro tocca i tre puntini accanto al giro, poi “Sposta in una cartella”.</p>`
+      : `<p class="ui-empty">Qui trovi i giri che calcoli: non ce n'è ancora nessuno.</p><button type="button" class="ui-btn ui-btn--main" id="saved-new">${I.plus(18)} Prepara un nuovo giro</button>`}</div>`;
   }
-  return list.map(route => renderSavedCard(route)).join("");
+
+  const soonest = (a, b) => day(a).localeCompare(day(b)) || (a.dayStart || "").localeCompare(b.dayStart || "") || a.id - b.id;
+  const group = (title, routes) => routes.length ? `<section class="ui-group"><h2 class="ui-lab">${title}</h2>${routes.map(savedCardHtml).join("")}</section>` : "";
+  const past = list.filter(r => day(r) && day(r) < today).sort((a, b) => soonest(b, a)), title = `Passati (${past.length})`;
+  const open = searching || (state.savedPast ?? past.length === list.length), shown = open ? past.slice(0, state.savedPages * PAST_STEP) : [], more = past.length - shown.length;
+  return `${head}
+    ${group("Oggi", list.filter(r => day(r) === today).sort(soonest))}
+    ${group("Prossimi", list.filter(r => day(r) > today).sort(soonest))}
+    ${group("Senza data", list.filter(r => !day(r)))}
+    ${past.length ? `<section class="ui-group">
+      <h2 class="ui-lab">${searching ? title : `<button type="button" class="salvati-past" id="saved-past" aria-expanded="${open}"><span>${title}</span>${I.chevron(18)}</button>`}</h2>
+      ${shown.map(savedCardHtml).join("")}
+      ${open && more ? `<button type="button" class="ui-link" id="saved-more">Mostra altri (${more})</button>` : ""}
+    </section>` : ""}
+    ${again("Aggiorna l'elenco")}`;
 }
 
-// Aggiorna solo la lista (non tocca l'input di ricerca → focus stabile, niente scroll-jump)
-function updateSavedList() {
-  const el = document.getElementById("saved-routes-list");
-  if (el) el.innerHTML = renderSavedListContent();
+// ── cartelle ──
+
+// Crea una cartella e risponde con quella; se il nome c'è già, con quella che c'era
+async function createFolder() {
+  const name = window.prompt("Nome della nuova cartella:")?.trim();
+  if (!name) return null;
+  const same = state.folders.find(f => plainText(f.name) === plainText(name));
+  if (same) return same;
+  try {
+    const folder = await api("/api/folders", { method: "POST", body: JSON.stringify({ name }) });
+    state.folders = [...state.folders, folder].sort((a, b) => a.name.localeCompare(b.name, "it"));
+    return folder;
+  } catch (err) { showToast(err.message); return null; }
+}
+
+// Cambia la cartella mostrata; null = tutti i giri. Una ricerca in corso resta
+function showFolder(id) {
+  Object.assign(state, { savedFolderId: id, savedPast: null, savedPages: 1 });
+  refreshSaved();
+  setScroll(0);
+  document.querySelector(`.ui-chip[data-folder="${id ?? ""}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function openFolderMenu() {
+  const folder = folderById(state.savedFolderId), n = routesInFolder(folder.id).length;
+  const sheet = openSheet({ label: folder.name, html: `
+    ${sheetHeadHtml(escapeHtml(folder.name), { sub: `Cartella con ${giri(n)}` })}
+    <div class="ui-card ui-opts">${optHtml("rename", I.edit(18), "Rinomina")}</div>
+    <button type="button" class="ui-btn ui-btn--del" data-do="delete">${I.trash(17)} Elimina la cartella</button>` });
+  const run = {
+    rename: async () => {
+      const name = window.prompt("Nuovo nome della cartella:", folder.name)?.trim();
+      if (!name || name === folder.name) return;
+      await api(`/api/folders/${folder.id}`, { method: "PUT", body: JSON.stringify({ name }) });
+      await refreshFolders();
+      showToast("Nome cambiato");
+    },
+    delete: async () => {
+      if (!confirm(`Eliminare la cartella "${folder.name}"?${n ? ` I giri che contiene non si cancellano: li ritrovi in "Tutti".` : ""}`)) return;
+      await api(`/api/folders/${folder.id}`, { method: "DELETE" });
+      state.folders = state.folders.filter(f => f.id !== folder.id);
+      state.savedFolderId = null;
+      showToast("Cartella eliminata");
+    }
+  };
+  sheet.addEventListener("click", async e => {
+    const task = e.target.closest("[data-do]")?.dataset.do;
+    if (!task) return;
+    closeSheet();
+    try { await run[task](); refreshSaved(); } catch (err) { showToast(err.message); }
+  });
+}
+
+// ── un giro dell'elenco ──
+
+function openRouteMenu(id) {
+  const r = savedRoute(id);
+  if (!r) return;
+  const sheet = openSheet({ label: routeLabel(r), html: `
+    ${sheetHeadHtml(escapeHtml(routeLabel(r)), { sub: dateTitle(r.scheduledDate) })}
+    ${r.notes ? `<p class="giro-note">${escapeHtml(r.notes)}</p>` : ""}
+    <div class="ui-card ui-opts">
+      ${optHtml("date", I.calendar(18), "Cambia data")}
+      ${optHtml("share", I.share(18), "Condividi")}
+      ${optHtml("copy", I.copy(18), "Duplica")}
+      ${optHtml("folder", I.folder(18), "Sposta in una cartella", escapeHtml(folderById(r.folderId)?.name || ""))}
+      ${optHtml("rename", I.edit(18), "Rinomina")}
+    </div>
+    <button type="button" class="ui-btn ui-btn--del" data-do="delete">${I.trash(17)} Elimina il giro</button>` });
+  const run = { date: openRouteDate, folder: openFolderPicker, share: () => shareRoute(r.id), copy: () => copyRoute(r.id), rename: renameRoute, delete: deleteRoute };
+  sheet.addEventListener("click", e => {
+    const task = e.target.closest("[data-do]")?.dataset.do;
+    if (!task) return;
+    closeSheet();
+    run[task](r);
+  });
+}
+
+function openRouteDate(r) {
+  let date = r.scheduledDate || "";
+  const sheet = openSheet({ label: "Cambia data", html: `
+    ${sheetHeadHtml("Cambia data", { back: true, sub: escapeHtml(routeLabel(r)) })}
+    ${dayPickerHtml(date)}
+    <button type="button" class="ui-btn ui-btn--main" id="saved-date-apply" disabled>Ricalcola per questo giorno</button>` });
+  bindDays(sheet, () => date, picked => { date = picked; sheet.querySelector("#saved-date-apply").disabled = !date || date === r.scheduledDate; });
+  sheet.addEventListener("click", e => {
+    if (e.target.closest("[data-sheet-back]")) openRouteMenu(r.id);
+    else if (e.target.closest("#saved-date-apply")) { closeSheet(); rescheduleSavedRoute(r.id, date); }
+  });
+}
+
+function openFolderPicker(r) {
+  const now = folderById(r.folderId);
+  const row = (id, name, on) => `<button type="button" class="ui-row" data-into="${id}" aria-pressed="${on}"><span class="ui-row-text"><b>${escapeHtml(name)}</b></span>${on ? `<span class="ui-added">${I.check(18)}</span>` : ""}</button>`;
+  const sheet = openSheet({ label: "Sposta in una cartella", html: `
+    ${sheetHeadHtml("Sposta in una cartella", { back: true, sub: escapeHtml(routeLabel(r)) })}
+    <div class="ui-card">${row("", "Nessuna cartella", !now)}${state.folders.map(f => row(f.id, f.name, f === now)).join("")}</div>
+    <button type="button" class="ui-btn" id="folder-new">${I.plus(17)} Nuova cartella</button>` });
+  sheet.addEventListener("click", async e => {
+    const into = e.target.closest("[data-into]"), fresh = e.target.closest("#folder-new");
+    if (e.target.closest("[data-sheet-back]")) openRouteMenu(r.id);
+    if (!into && !fresh) return;
+    const folder = fresh ? await createFolder() : folderById(into.dataset.into);
+    if (fresh && !folder) return;
+    closeSheet();
+    if (folder === now) return;
+    try {
+      await api(`/api/routes/${r.id}/folder`, { method: "PUT", body: JSON.stringify({ folderId: folder?.id ?? null }) });
+      patchSaved(r.id, { folderId: folder?.id ?? null });
+      refreshSaved();
+      showToast(folder ? `Spostato in “${folder.name}”` : "Tolto dalla cartella");
+    } catch (err) { showToast(err.message); }
+  });
+}
+
+function deleteRoute({ id }) {
+  // Se era aperto si chiude, con le modifiche in attesa: un ricalcolo lo farebbe riapparire
+  const { result, giro, giroTab } = state, open = sameId(result?.id, id);
+  if (open) Object.assign(state, { result: null, giro: newGiro(), giroTab: null });
+  deleteWithUndo("savedRoutes", id, {
+    path: `/api/routes/${id}`, message: "Giro eliminato",
+    changed: () => { updateGreeting(); refreshSaved(); refreshToday(); },
+    undone: () => { if (open && !state.result) Object.assign(state, { result, giro, giroTab }); },
+    deleted: () => dropMarks(id)
+  });
+}
+
+// ── la schermata ──
+
+function onSavedClick(e) {
+  const hit = selector => e.target.closest(selector), search = state.savedSearch;
+  if (hit("[data-route-menu]")) openRouteMenu(hit("[data-route-menu]").dataset.routeMenu);
+  else if (hit("[data-open-route]")) openSavedRoute(hit("[data-open-route]").dataset.openRoute);
+  else if (hit("[data-folder]")) showFolder(hit("[data-folder]").dataset.folder || null);
+  else if (hit("#folder-menu")) openFolderMenu();
+  else if (hit("#folder-create")) createFolder().then(folder => { if (folder) showFolder(folder.id); });
+  else if (hit("#saved-find")) setSavedSearch(!search.on);
+  else if (hit("#saved-dates-clear")) { Object.assign(search, { from: "", to: "" }); refreshSaved(); }
+  else if (hit("[data-source]")) { search.source = hit("[data-source]").dataset.source; refreshSaved(); }
+  else if (hit("#saved-past")) { state.savedPast = hit("#saved-past").getAttribute("aria-expanded") !== "true"; refreshSaved(); }
+  else if (hit("#saved-more")) { state.savedPages++; refreshSaved(); }
+  else if (hit("#saved-new")) setActiveTab("route");
+  else if (hit("#refresh-routes")) {
+    Promise.all([refreshSavedRoutes(), refreshFolders()]).then(done => {
+      refreshSaved();
+      showToast(done.includes(false) ? "Elenco non aggiornato: controlla la connessione e riprova" : "Aggiornato");
+    });
+    refreshSaved(); // "Carico i giri…"
+  }
+}
+
+// Apre o chiude la ricerca; chiudendola si rivedono tutti i giri
+function setSavedSearch(on) {
+  Object.assign(state, savedListStart(state.savedFolderId));
+  state.savedSearch.on = on;
+  renderSaved();
+  document.getElementById(on ? "saved-search" : "saved-find").focus({ preventScroll: true });
+}
+
+const dateChoiceHtml = (key, label) => `
+  <label class="ui-choice ui-date"><small>${label}</small><span></span><input type="date" data-date="${key}" aria-label="${label}" /></label>`;
+
+// Ridisegna solo ciò che cambia, mai il campo in cui si sta scrivendo
+function refreshSaved() {
+  const root = document.getElementById("salvati");
+  if (!root) return;
+  if (!folderById(state.savedFolderId)) state.savedFolderId = null; // cartella eliminata da un altro telefono
+  const chips = root.querySelector(".ui-chips"), left = chips.scrollLeft, { on, from, to, source } = state.savedSearch;
+  redrawIfNew(chips, savedChipsHtml());
+  chips.scrollLeft = left;
+  if (on) {
+    root.querySelectorAll("[data-date]").forEach(input => {
+      const value = state.savedSearch[input.dataset.date];
+      if (document.activeElement !== input) input.value = value; // col calendario aperto il campo non si tocca
+      input.previousElementSibling.textContent = value ? new Date(`${value}T12:00:00`).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" }) : "Qualsiasi giorno";
+    });
+    root.querySelector("#saved-dates-clear").hidden = !from && !to;
+    // Miei o ricevuti: serve solo a chi ne ha ricevuti
+    redrawIfNew(root.querySelector("#saved-source"), source !== "all" || state.savedRoutes.some(r => r.source === "imported")
+      ? segHtml("data-source", "Di chi sono i giri", [["all", "Tutti"], ["own", "Solo miei"], ["imported", "Solo ricevuti"]], source) : "");
+  }
+  redrawIfNew(root.querySelector("#saved-list"), savedListHtml());
 }
 
 function renderSaved() {
-  const inFolder = state.savedFolderId != null;
-  const folder = inFolder ? folderById(state.savedFolderId) : null;
-  if (inFolder && !folder) { state.savedFolderId = null; return renderSaved(); }
+  const { on, text } = state.savedSearch;
   app.innerHTML = `
-    <section class="panel">
-      <div class="section-head">
-        <h2>${inFolder ? escapeHtml(folder.name) : "Giri salvati"}</h2>
-        <button class="btn" id="refresh-routes" title="Aggiorna">${I.refresh(14)}</button>
+    <section class="ui" id="salvati">
+      <div class="salvati-top">
+        <button type="button" class="ui-ico" id="saved-find" aria-label="${on ? "Chiudi la ricerca" : "Cerca un giro"}" aria-expanded="${on}">${on ? I.close(18) : I.search(18)}</button>
+        <div class="ui-chips" role="group" aria-label="Cartelle"></div>
       </div>
-      <div class="saved-toolbar">${renderSavedToolbar(inFolder, folder)}</div>
-      <div class="saved-list" id="saved-routes-list">${renderSavedListContent()}</div>
+      ${on ? `<div class="ui-group" id="saved-filters">
+        ${searchBoxHtml("saved-search", "Nome, cliente o città", text)}
+        <div class="ui-pair">${dateChoiceHtml("from", "Dal")}${dateChoiceHtml("to", "Al")}</div>
+        <button type="button" class="ui-link ui-link--left" id="saved-dates-clear">Togli le date</button>
+        <div id="saved-source"></div>
+      </div>` : ""}
+      <div class="salvati-list" id="saved-list"></div>
     </section>`;
+  const root = document.getElementById("salvati"), input = root.querySelector("#saved-search");
+  root.addEventListener("click", onSavedClick);
+  root.addEventListener("input", e => {
+    const { date } = e.target.dataset, { value } = e.target;
+    if (!date || (value && !/^20\d\d-/.test(value))) return; // l'anno si sta ancora scrivendo
+    state.savedSearch[date] = value;
+    refreshSaved();
+  });
+  if (input) bindSearchBox(root, input, root.querySelector("#saved-list"), typed => { state.savedSearch.text = typed; state.savedPages = 1; refreshSaved(); });
+  refreshSaved();
 }
 
-// ── visit calendar helpers ────────────────────────────────────────────────────
+// ── render: archivio ──────────────────────────────────────────────────────────
+// I contatti in un elenco compatto: nome e sede, sotto attività e via. Toccandone uno si apre la sua scheda, con quello
+// che serve: aggiungerlo al nuovo giro, andarci, chiamarlo, rivedere le visite, modificarlo. Importare ed eliminarne
+// tanti insieme sta nei tre puntini.
 
-function getVisitDates(addressId) {
-  // Returns array of { date: "YYYY-MM-DD", routeId, name, isPast }
-  const today = toISODate();
-  const visits = [];
-  for (const r of state.savedRoutes) {
-    const stops = Array.isArray(r.plannedStops) ? r.plannedStops
-      : Array.isArray(r.rows) ? r.rows.filter(row => !row.type)
-      : [];
-    if (stops.some(s => s.addressId != null && String(s.addressId) === String(addressId))) {
-      visits.push({ date: r.scheduledDate || "", routeId: r.id, name: r.name || "Giro senza nome", isPast: (r.scheduledDate || "") <= today });
-    }
-  }
-  return visits.sort((a, b) => a.date.localeCompare(b.date));
+const CONTACT_KINDS = { rest: [I.coffee, "Sosta"], restaurant: [I.fork, "Ristorante"], favorite: [I.bookmark, "Preferito"] };
+const contatti = n => `${n} ${n === 1 ? "contatto" : "contatti"}`;
+const contactName = a => a.customer || a.activity || "Senza nome";
+// Che cos'è e dove si trova. L'attività di un cliente si vede anche quando manca, come la sede; uguale al nome non si
+// ripete, e di bar, ristoranti e preferiti basta sapere che lo sono
+function contactSubHtml(a) {
+  const [icon, word] = CONTACT_KINDS[a.addressType] || [], none = `<i class="archive-missing">attività non indicata</i>`;
+  return [word && `<span class="contact-kind">${icon(14)} ${word}</span>`, a.activity !== a.customer && (escapeHtml(a.activity) || (!word && none)), escapeHtml(a.fullAddress)].filter(Boolean).join(" · ");
+}
+const archiveFound = () => state.archiveSearch.trim() ? rankAddressMatches(state.allAddresses, state.archiveSearch) : archiveByName();
+// L'archivio com'è appena aperto: nessuna ricerca, nessuna selezione
+function archiveStart() { return { archiveSearch: "", archivePages: 1, archivePicked: null }; }
+
+function contactRowHtml(a) {
+  const picked = state.archivePicked, on = picked?.has(String(a.id));
+  return `<button type="button" class="ui-row" data-contact="${a.id}"${picked ? ` aria-pressed="${on}"` : ""}>
+    ${picked ? `<span class="ui-check">${on ? I.check(15) : ""}</span>` : ""}
+    <span class="ui-row-text"><b>${nameWithPlace(contactName(a), a.location)}</b><small>${contactSubHtml(a)}</small></span>
+    ${picked ? "" : `<span class="ui-row-end">${I.chevron(18)}</span>`}
+  </button>`;
 }
 
-function renderVisitCalendar(addressId) {
-  const visits = getVisitDates(addressId);
-  if (!visits.length) return `<div class="visit-history-empty">Nessun giro salvato include questa tappa</div>`;
-
-  const cal = state.visitCalendar[addressId];
-  const today = new Date();
-  const lastPast = [...visits].filter(v => v.isPast).pop();
-  const defaultDate = lastPast ? new Date(lastPast.date + "T00:00:00") : today;
-  const year = cal?.year ?? defaultDate.getFullYear();
-  const month = cal?.month ?? defaultDate.getMonth(); // 0-based
-
-  const byDate = {};
-  for (const v of visits) byDate[v.date] = v;
-
-  // Calendar grid
-  const firstDay = new Date(year, month, 1);
-  const lastDay = new Date(year, month + 1, 0);
-  const startDow = (firstDay.getDay() + 6) % 7; // Mon=0
-  const monthName = firstDay.toLocaleDateString("it-IT", { month: "long", year: "numeric" });
-
-  const prevM = month === 0 ? `data-vcal-nav="${addressId}:${year - 1}:11"` : `data-vcal-nav="${addressId}:${year}:${month - 1}"`;
-  const nextM = month === 11 ? `data-vcal-nav="${addressId}:${year + 1}:0"` : `data-vcal-nav="${addressId}:${year}:${month + 1}"`;
-
-  const days = ["L","M","M","G","V","S","D"];
-  let cells = days.map(d => `<span class="vcal-head">${d}</span>`).join("");
-  for (let i = 0; i < startDow; i++) cells += `<span></span>`;
-  const todayStr = toISODate(today);
-  for (let d = 1; d <= lastDay.getDate(); d++) {
-    const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    const v = byDate[dateStr];
-    let cls = "vcal-day";
-    if (v) {
-      if (lastPast && v.date === lastPast.date) cls += " vcal-last";
-      else if (v.isPast) cls += " vcal-past";
-      else cls += " vcal-future";
-    }
-    if (dateStr === todayStr) cls += " vcal-today";
-    const attrs = v ? ` data-load-route="${v.routeId}" title="${escapeHtml(v.name)}"` : "";
-    cells += `<span class="${cls}"${attrs}>${d}</span>`;
-  }
-
-  return `<div class="vcal">
-    <div class="vcal-header">
-      <button class="btn vcal-nav" ${prevM}>‹</button>
-      <span class="vcal-month">${monthName}</span>
-      <button class="btn vcal-nav" ${nextM}>›</button>
+function archiveListHtml() {
+  const total = state.allAddresses.length, q = state.archiveSearch.trim(), picked = state.archivePicked;
+  if (!total && !state.archiveLoaded) return listLoading("allAddresses") ? `<p class="ui-empty">Carico i contatti…</p>`
+    : `<p class="ui-empty">I contatti non sono arrivati: controlla la connessione.</p><button type="button" class="ui-link" id="archive-retry">${I.refresh(15)} Riprova</button>`;
+  if (!total) return `<p class="ui-empty">L'archivio è vuoto. Aggiungi i clienti da cui vai: li ritrovi mentre prepari un giro.</p>
+    <button type="button" class="ui-btn" data-do="file">${I.upload(17)} Importa da un file</button>
+    ${state.googleClientId ? `<button type="button" class="ui-btn" data-do="google">${I.contacts(17)} Importa da Google</button>` : ""}`;
+  const found = archiveFound(), shown = found.slice(0, state.archivePages * MAX_SUGGESTIONS), more = found.length - shown.length;
+  return `
+    <div class="ui-split">
+      <h2 class="ui-lab">${picked ? `Tocca i contatti da eliminare${q ? `, fra i ${found.length} trovati con “${escapeHtml(q)}”` : ""}` : q ? `${found.length} ${found.length === 1 ? "trovato" : "trovati"}` : contatti(total)}</h2>
+      ${picked ? "" : `<button type="button" class="ui-dots" id="archive-menu" aria-label="Importa o elimina contatti">${I.dots(20)}</button>`}
     </div>
-    <div class="vcal-grid">${cells}</div>
-    <div class="vcal-legend">
-      <span class="vcal-dot vcal-last"></span>Ultimo&nbsp;
-      <span class="vcal-dot vcal-past"></span>Passato&nbsp;
-      <span class="vcal-dot vcal-future"></span>Futuro
-    </div>
-  </div>`;
+    <div class="ui-card">
+      ${shown.map(contactRowHtml).join("") || `<p class="ui-none">Nessun contatto trovato.</p>`}
+      ${more ? `<button type="button" class="ui-link" id="archive-more">Mostra altri (${more})</button>` : ""}
+    </div>`;
 }
 
-// ── render: archive tab ───────────────────────────────────────────────────────
+function openArchiveMenu() {
+  const sheet = openSheet({ label: "Archivio", html: `
+    ${sheetHeadHtml("Archivio", { sub: contatti(state.allAddresses.length) })}
+    <div class="ui-card ui-opts">
+      ${optHtml("file", I.upload(18), "Importa da un file", "Rubrica (.vcf) o elenco (.csv)")}
+      ${state.googleClientId ? optHtml("google", I.contacts(18), "Importa da Google") : ""}
+      ${optHtml("pick", I.trash(18), "Seleziona ed elimina")}
+    </div>` });
+  sheet.addEventListener("click", e => {
+    const task = e.target.closest("[data-do]")?.dataset.do;
+    if (task) { closeSheet(); archiveTask(task); }
+  });
+}
+function archiveTask(task) {
+  if (task === "file") document.getElementById("vcf-input").click();
+  else if (task === "google") importFromGoogle();
+  else if (task === "pick") { state.archivePicked = new Set(); refreshArchive(); setScroll(0); }
+}
 
-function buildArchiveListHTML() {
-  const showingResults = state.archiveShowAll || state.addressSearch;
-  const sel = state.archiveSelectMode;
-  const selSet = state.archiveSelected;
-  if (!showingResults) {
-    return `<div class="empty" style="grid-column:1/-1">Cerca un contatto per nome o città, oppure premi <b>Mostra tutti</b>.</div>`;
+// Elimina i contatti selezionati, pochi alla volta: con molti insieme il database rifiutava una parte delle richieste.
+// Quelli non riusciti restano selezionati.
+async function deletePicked() {
+  const ids = [...state.archivePicked], failed = [];
+  if (!confirm(`Eliminare ${ids.length === 1 ? "il contatto selezionato" : `i ${ids.length} contatti selezionati`}? Non si può annullare.`)) return;
+  showSpinner(`Elimino ${contatti(ids.length)}…`);
+  for (let i = 0; i < ids.length; i += 5) {
+    await Promise.all(ids.slice(i, i + 5).map(id => api(`/api/addresses/${id}`, { method: "DELETE" })
+      .then(() => setInList("allAddresses", id, null), err => failed.push({ id, err }))));
   }
-  return state.addresses.map(a => {
-    const isSel = sel && selSet.has(String(a.id));
-    const isPending = state.archiveDeletePending === String(a.id);
-    return `
-      <article class="card archive-card${isSel ? " archive-card--selected" : ""}" ${sel ? `data-select-address="${a.id}" style="cursor:pointer;"` : ""}>
-        ${sel ? `<span class="archive-check-dot${isSel ? " archive-check-dot--on" : ""}">${isSel ? _svg('<polyline points="20 6 9 17 4 12"/>',13) : ""}</span>` : ""}
-        <p class="stop-title">${a.addressType === "rest" ? "☕ " : a.addressType === "restaurant" ? "🍽 " : a.addressType === "favorite" ? "⭐ " : ""}${escapeHtml(a.activity || a.customer)}${(a.isRestStop && a.addressType !== "rest") || (a.isLunchStop && a.addressType !== "restaurant") ? ` <span class="stop-meta" style="font-size:0.8em">${a.isRestStop && a.addressType !== "rest" ? "☕" : ""}${a.isLunchStop && a.addressType !== "restaurant" ? "🍽" : ""}</span>` : ""}</p>
-        ${a.activity ? `<div class="stop-meta" style="font-weight:600">👤 ${escapeHtml(a.customer)}</div>` : ""}
-        ${a.activity ? "" : `<div class="stop-meta">${I.briefcase(13)} <span class="archive-missing">Attività non indicata</span></div>`}
-        <div class="stop-meta"${a.location ? ` style="font-weight:600"` : ""}>${I.pin(13)} ${a.location
-          ? escapeHtml(a.location)
-          : `<span class="archive-missing">Sede non indicata</span>`}</div>
-        <div class="stop-meta">${escapeHtml(a.fullAddress)}</div>
-        ${a.phone ? `<div class="stop-meta">${phoneIcon(a.phoneType)} ${escapeHtml(a.phone)}${a.phoneName ? ` <span class="phone-name-badge">${escapeHtml(a.phoneName)}</span>` : ""}${a.phonePreferred === "phone" && a.phone2 ? " ★" : ""}</div>` : ""}
-        ${a.phone2 ? `<div class="stop-meta">${phoneIcon(a.phone2Type)} ${escapeHtml(a.phone2)}${a.phone2Name ? ` <span class="phone-name-badge">${escapeHtml(a.phone2Name)}</span>` : ""}${a.phonePreferred === "phone2" ? " ★" : ""}</div>` : ""}
-        ${a.email ? `<div class="stop-meta">${I.email(13)} ${escapeHtml(a.email)}</div>` : ""}
-        <div class="stop-meta">${weeklyHoursSummary(a)}</div>
-        ${!sel ? `<div class="actions">
-          ${a.phone ? `<a class="btn" href="tel:${escapeHtml(a.phone)}" title="${escapeHtml(a.phoneName || a.phone)}">${phoneIcon(a.phoneType)}</a>` : ""}
-          ${a.phone2 ? `<a class="btn" href="tel:${escapeHtml(a.phone2)}" title="${escapeHtml(a.phone2Name || a.phone2)}">${phoneIcon(a.phone2Type)}</a>` : ""}
-          ${a.email ? `<a class="btn icon-btn" href="mailto:${escapeHtml(a.email)}" title="${escapeHtml(a.email)}">${I.email(15)}</a>` : ""}
-          <button class="btn icon-btn" data-check-opening="${a.id}" title="Verifica orari apertura">${I.clock(15)}</button>
-          <button class="btn" data-edit-address="${a.id}">${I.edit(13)} Modifica</button>
-          ${isPending
-            ? `<span class="archive-delete-confirm">Eliminare?
-                <button class="btn danger" data-confirm-delete-address="${a.id}">Sì</button>
-                <button class="btn" data-cancel-delete-address="1">No</button>
-              </span>`
-            : `<button class="btn danger icon-btn" data-delete-address="${a.id}" title="Elimina">${I.trash(14)}</button>`}
-        </div>` : ""}
-        <div class="opening-status" id="opening-status-${a.id}" style="display:none"></div>
-        ${!sel ? `<details class="visit-history-details" ${state.visitCalendar[a.id] !== undefined ? "open" : ""} data-cal-addr="${a.id}">
-          <summary class="visit-history-toggle">📅 Storico visite</summary>
-          <div class="visit-cal-body">${state.visitCalendar[a.id] !== undefined ? renderVisitCalendar(a.id) : ""}</div>
-        </details>` : ""}
-      </article>`;
-  }).join("") || `<div class="empty" style="grid-column:1/-1">Nessun contatto trovato.</div>`;
+  hideSpinner();
+  state.archivePicked = failed.length ? new Set(failed.map(f => f.id)) : null;
+  refreshArchive();
+  const done = ids.length - failed.length;
+  showToast(failed.length ? `${done} eliminati, ${failed.length} no: ${failed[0].err.message}` : `${contatti(done)} ${done === 1 ? "eliminato" : "eliminati"}`, failed.length ? 5000 : undefined);
 }
 
-// Ridisegna solo l'elenco: il modulo del contatto (magari a metà) resta com'è.
-function refreshArchiveList() {
-  const el = document.querySelector(".archive-list");
-  if (state.activeTab === "archive" && el) el.innerHTML = buildArchiveListHTML();
+function onArchiveClick(e) {
+  const hit = selector => e.target.closest(selector), row = hit("[data-contact]"), picked = state.archivePicked;
+  if (row && picked) { const id = row.dataset.contact; if (!picked.delete(id)) picked.add(id); refreshArchive(); }
+  else if (row) openContact(row.dataset.contact);
+  else if (hit("#new-address")) openContactForm();
+  else if (hit("#archive-menu")) openArchiveMenu();
+  else if (hit("[data-do]")) archiveTask(hit("[data-do]").dataset.do);
+  else if (hit("#archive-more")) { state.archivePages++; refreshArchive(); }
+  else if (hit("#archive-retry")) { refreshContacts(); refreshArchive(); } // "Carico i contatti…"
+  else if (hit("#archive-pick-all")) { const all = archiveFound().map(a => String(a.id)); state.archivePicked = new Set(picked.size < all.length ? all : []); refreshArchive(); }
+  else if (hit("#archive-pick-none")) { state.archivePicked = null; refreshArchive(); }
+  else if (hit("#archive-delete")) deletePicked();
+  else if (hit("#import-resume")) openImport();
+  else if (hit("#import-stop")) stopImport();
+}
+
+// Ridisegna l'elenco, mai il campo in cui si sta scrivendo
+function refreshArchive() {
+  const root = document.getElementById("archivio"), picked = state.archivePicked, w = state.importWizard;
+  if (!root) return;
+  root.querySelector(".archive-top").hidden = Boolean(picked);
+  redrawIfNew(root.querySelector("#archive-import"), w ? `<div class="ui-card ui-split">
+    <div class="ui-row"><span class="ui-row-text"><b>Importazione in corso</b><small>Contatto ${w.index + 1} di ${w.contacts.length}</small></span></div>
+    <button type="button" class="ui-link" id="import-stop">Interrompi</button><button type="button" class="ui-link" id="import-resume">Riprendi</button></div>` : "");
+  redrawIfNew(root.querySelector("#archive-list"), archiveListHtml());
+  root.querySelector("#archive-bar").hidden = !picked;
+  document.body.classList.toggle("ui-has-bar", Boolean(picked));
+  if (!picked) return;
+  const n = archiveFound().length, drop = root.querySelector("#archive-delete");
+  root.querySelector("#archive-pick-all").textContent = picked.size < n ? `Seleziona tutti (${n})` : "Deseleziona tutti";
+  drop.textContent = picked.size ? `Elimina (${picked.size})` : "Elimina";
+  drop.disabled = !picked.size;
 }
 
 function renderArchive() {
-  const form = state.addressForm;
-  const showingResults = state.archiveShowAll || state.addressSearch;
-  const sel = state.archiveSelectMode;
-  const selSet = state.archiveSelected;
-  const nSel = selSet.size;
   app.innerHTML = `
-    <section class="grid">
-      <div class="panel">
-        <div class="section-head">
-          <h2>Archivio</h2>
-          <div class="row" style="flex-wrap:wrap;gap:6px;">
-            ${sel ? `
-              <button class="btn" id="archive-select-all">${I.check(14)} Tutti</button>
-              <button class="btn danger" id="archive-delete-selected" ${nSel === 0 ? "disabled" : ""}>${I.trash(14)} Elimina${nSel > 0 ? ` (${nSel})` : ""}</button>
-              <button class="btn" id="archive-cancel-select">${I.close(13)} Annulla</button>
-            ` : `
-              <button class="btn" id="import-contacts">${I.upload(14)} Importa</button>
-              ${state.googleClientId ? `<button class="btn" id="import-google-contacts">${I.link(14)} Google</button>` : ""}
-              <button class="btn" id="new-address">${I.plus(14)} Nuovo</button>
-              <button class="btn" id="archive-start-select">${I.check(14)} Seleziona</button>
-            `}
-          </div>
-        </div>
-        ${!sel ? `<div class="row" style="gap:8px; margin-bottom:10px;">
-          <input id="archive-search" placeholder="Cerca per nome, città, indirizzo…" value="${escapeHtml(state.addressSearch)}" style="flex:1" autocomplete="off" />
-          ${showingResults
-            ? `<button class="btn" id="hide-all-addresses">${I.eyeOff(14)} Nascondi</button>`
-            : `<button class="btn" id="show-all-addresses">${I.eye(14)} Mostra tutti</button>`}
-        </div>` : ""}
-        <input id="vcf-input" type="file" accept=".vcf,.vcard,.csv" style="display:none" />
-        <div class="archive-list">
-          ${buildArchiveListHTML()}
-        </div>
+    <section class="ui" id="archivio">
+      <div class="archive-top">
+        ${searchBoxHtml("archive-search", "Nome, città o via", state.archiveSearch)}
+        <button type="button" class="ui-btn ui-btn--main" id="new-address">${I.plus(18)} Nuovo</button>
       </div>
-
-      <form class="panel" id="address-form">
-        ${state.importWizard ? `
-          <div class="import-wizard-banner">
-            <div>
-              <span class="import-wizard-step">Contatto ${state.importWizard.index + 1} di ${state.importWizard.contacts.length}</span>
-              <span class="stop-meta"> · ${state.importWizard.saved} salvati, ${state.importWizard.skipped} saltati</span>
-              ${inArchive(form) ? `<div class="stop-meta">Questo nome è già in archivio: salvandolo avrai un doppione.</div>` : ""}
-            </div>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="btn" id="wizard-skip">Salta ${I.arrowR(14)}</button>
-              <button type="button" class="btn danger" id="wizard-abort">${I.close(13)} Esci</button>
-            </div>
-          </div>` : ""}
-        <h2>${state.importWizard ? "Verifica e salva" : form.id ? "Modifica contatto" : "Nuovo contatto"}</h2>
-        <div class="form-grid">
-          <label class="field">Nome / Cognome<input name="customer" value="${escapeHtml(form.customer)}" required placeholder="Mario Rossi" /></label>
-          <label class="field">Attività / Azienda<input name="activity" value="${escapeHtml(form.activity || "")}" placeholder="Intesa Sanpaolo" /></label>
-          <label class="field">Sede / Città<input name="location" value="${escapeHtml(form.location)}" /></label>
-          <label class="field full">Indirizzo completo<input name="fullAddress" value="${escapeHtml(form.fullAddress)}" required /></label>
-          <div class="field full phone-group">
-            <div class="phone-row">
-              <label class="phone-pref-star" title="Preferito"><input type="radio" name="phonePreferred" value="phone" ${form.phonePreferred !== "phone2" ? "checked" : ""} />★</label>
-              <select name="phoneType" class="phone-type-select">
-                <option value="cell" ${form.phoneType === "cell" ? "selected" : ""}>Cell</option>
-                <option value="fisso" ${form.phoneType === "fisso" ? "selected" : ""}>Fisso</option>
-                <option value="altro" ${form.phoneType === "altro" ? "selected" : ""}>Altro</option>
-              </select>
-              <input name="phone" type="tel" value="${escapeHtml(form.phone)}" placeholder="Tel 1" style="flex:2;min-width:0" />
-              <input name="phoneName" value="${escapeHtml(form.phoneName)}" placeholder="Intestatario" style="flex:1;min-width:0" />
-            </div>
-            <div class="phone-row">
-              <label class="phone-pref-star" title="Preferito"><input type="radio" name="phonePreferred" value="phone2" ${form.phonePreferred === "phone2" ? "checked" : ""} />★</label>
-              <select name="phone2Type" class="phone-type-select">
-                <option value="cell" ${form.phone2Type === "cell" ? "selected" : ""}>Cell</option>
-                <option value="fisso" ${form.phone2Type === "fisso" ? "selected" : ""}>Fisso</option>
-                <option value="altro" ${form.phone2Type === "altro" ? "selected" : ""}>Altro</option>
-              </select>
-              <input name="phone2" type="tel" value="${escapeHtml(form.phone2)}" placeholder="Tel 2" style="flex:2;min-width:0" />
-              <input name="phone2Name" value="${escapeHtml(form.phone2Name)}" placeholder="Intestatario" style="flex:1;min-width:0" />
-            </div>
-          </div>
-          <label class="field">Tipo contatto<select name="addressType">
-            <option value="customer" ${!form.addressType || form.addressType === "customer" ? "selected" : ""}>Cliente</option>
-            <option value="rest" ${form.addressType === "rest" ? "selected" : ""}>Sosta (bar/autogrill)</option>
-            <option value="restaurant" ${form.addressType === "restaurant" ? "selected" : ""}>Ristorante (pranzo)</option>
-            <option value="favorite" ${form.addressType === "favorite" ? "selected" : ""}>Preferito (casa, ecc.)</option>
-          </select></label>
-          <label class="field" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="isRestStop" ${form.isRestStop ? "checked" : ""} /> Usabile come sosta caffè ☕</label>
-          <label class="field" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="isLunchStop" ${form.isLunchStop ? "checked" : ""} /> Usabile come luogo pranzo 🍽</label>
-          <label class="field">Email<input name="email" type="email" value="${escapeHtml(form.email)}" /></label>
-          <label class="field full">Note<textarea name="notes" id="contact-notes">${escapeHtml(form.notes)}</textarea></label>
-          ${renderWeeklyHoursSection(form.weeklyHours)}
-          <label class="field">Durata abituale<input name="defaultDuration" type="time" step="300" value="${minsToHHMM(form.defaultDuration || 45)}" data-duration-hhmm /></label>
-          <div class="field full">
-            <label>Coordinate GPS</label>
-            <div class="coord-actions">
-              <button type="button" class="btn" id="use-current-pos">${I.location(14)} Posizione attuale</button>
-              ${state.googleMapsKey ? `<button type="button" class="btn" id="open-map-picker">${I.map(14)} Scegli sulla mappa</button>` : ""}
-            </div>
-            <div class="form-grid" style="margin-top:8px;">
-              <label class="field">Latitudine<input name="lat" id="coord-lat" type="number" step="any" value="${escapeHtml(form.lat ?? "")}" /></label>
-              <label class="field">Longitudine<input name="lng" id="coord-lng" type="number" step="any" value="${escapeHtml(form.lng ?? "")}" /></label>
-            </div>
-          </div>
-        </div>
-        <div class="actions">
-          <button class="btn primary" type="submit">${state.importWizard ? "Salva e prossimo →" : "Salva"}</button>
-          ${!state.importWizard ? `<button class="btn ghost" type="button" id="cancel-address">Annulla</button>` : ""}
-        </div>
-      </form>
+      <div class="ui-idle" id="archive-import"></div>
+      <div class="ui-group" id="archive-list"></div>
+      <input type="file" id="vcf-input" accept=".vcf,.vcard,.csv" aria-label="File da importare" hidden />
+      <div class="ui-bar" id="archive-bar" hidden>
+        <div class="ui-pair"><button type="button" class="ui-btn" id="archive-pick-none">Annulla</button><button type="button" class="ui-btn ui-btn--del" id="archive-delete"></button></div>
+        <button type="button" class="ui-link" id="archive-pick-all"></button>
+      </div>
     </section>`;
+  const root = document.getElementById("archivio");
+  root.addEventListener("click", onArchiveClick);
+  root.querySelector("#vcf-input").addEventListener("change", e => {
+    const [file] = e.target.files;
+    e.target.value = ""; // lo stesso file si può scegliere di nuovo
+    if (file) importFromFile(file);
+  });
+  bindSearchBox(root, root.querySelector("#archive-search"), root.querySelector("#archive-list"), text => { Object.assign(state, { archiveSearch: text, archivePages: 1 }); refreshArchive(); });
+  refreshArchive();
+}
+
+// ── scheda del contatto ──
+
+const dayMonth = iso => iso === toISODate() ? "oggi"
+  : new Date(`${iso}T12:00:00`).toLocaleDateString("it-IT", { day: "numeric", month: "long", ...(iso.slice(0, 4) === toISODate().slice(0, 4) ? {} : { year: "numeric" }) });
+
+// Giri salvati che passano da un contatto, dal più vecchio
+const visitsOf = id => state.savedRoutes
+  .filter(r => r.scheduledDate && (r.plannedStops || []).some(s => s.addressId != null && sameId(s.addressId, id)))
+  .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.id - b.id);
+const lastVisit = visits => visits.filter(r => r.scheduledDate <= toISODate()).at(-1);
+
+function visitsFactHtml(id) {
+  const visits = visitsOf(id), last = lastVisit(visits), next = visits.find(r => r.scheduledDate > toISODate());
+  const text = `<span>Ultima visita</span><span><b>${last ? dayMonth(last.scheduledDate) : state.routesDay ? "mai" : "giri non ancora arrivati"}</b>${next ? `<small>prossima: ${dayMonth(next.scheduledDate)}</small>` : ""}</span>`;
+  return visits.length ? `<button type="button" data-do="visits">${text}</button>` : `<p>${text}</p>`;
+}
+// I giri possono arrivare a scheda già aperta
+function refreshContactVisits() {
+  const box = document.getElementById("contact-visits");
+  if (box) redrawIfNew(box, visitsFactHtml(box.dataset.of));
+}
+
+function contactHtml(a) {
+  const phone = preferredPhone(a), both = a.phone && a.phone2, today = toISODate(), hours = stopDayHours(a, today), [, kind = "Cliente"] = CONTACT_KINDS[a.addressType] || [];
+  const link = (label, href, text, sub) => `<a href="${escapeHtml(href)}"><span>${label}</span><span><b>${escapeHtml(text)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ""}</span></a>`;
+  const phones = ["phone", "phone2"].filter(k => a[k]).map((k, i) => link(`${phoneIcon(a[`${k}Type`])} ${i ? "Secondo numero" : "Telefono"}`, `tel:${a[k]}`, a[k],
+    [a[`${k}Name`], both && a[k] === phone.number && "preferito"].filter(Boolean).join(", ")));
+  const also = [a.isRestStop && a.addressType !== "rest" && "una sosta", a.isLunchStop && a.addressType !== "restaurant" && "il pranzo"].filter(Boolean).join(" e per ");
+  return `
+    ${sheetHeadHtml(nameWithPlace(contactName(a), a.location), { sub: contactSubHtml(a) })}
+    <button type="button" class="ui-btn ui-btn--main" data-do="add">${I.plus(18)} Aggiungi al nuovo giro</button>
+    <div class="giro-acts contact-acts">
+      <a class="ui-btn" href="${escapeHtml(stopNavUrl(a, state.navigatorPref))}" target="_blank" rel="noopener">${I.navigate(17)} Naviga</a>
+      ${callButtonsHtml(phone, a.id)}
+    </div>
+    <div class="ui-card contact-facts">
+      <details class="giro-hours">
+        <summary><span>Orari di oggi</span><b${hours.closed ? ` class="ui-warn"` : ""}>${hours.closed ? "chiuso" : hours.html || "non indicati"}</b>${I.chevron(14)}</summary>
+        ${a.weeklyHours ? weekHoursHtml(a, today) : ""}
+        <button type="button" class="ui-link ui-link--left" data-check-opening>È aperto adesso? Chiedi a Google</button>
+      </details>
+      <p><span>Durata abituale</span><b>${durationShort(a.defaultDuration || state.settings.defaultStopDuration || 45)}</b></p>
+      <div id="contact-visits" data-of="${a.id}">${visitsFactHtml(a.id)}</div>
+      ${phones.join("")}
+      ${a.email ? link(`${I.email(15)} Email`, `mailto:${a.email}`, a.email) : ""}
+      ${kind !== "Cliente" || also ? `<p><span>Tipo</span><span><b>${kind}</b>${also ? `<small>va bene anche per ${also}</small>` : ""}</span></p>` : ""}
+    </div>
+    ${a.notes ? `<p class="giro-note">${escapeHtml(a.notes)}</p>` : ""}
+    <button type="button" class="ui-btn" data-do="edit">${I.edit(16)} Modifica contatto</button>
+    <button type="button" class="ui-btn ui-btn--del" data-do="delete">${I.trash(17)} Elimina il contatto</button>`;
+}
+
+function openContact(id) {
+  const a = addressById(id);
+  if (!a) { showToast("Questo contatto non c'è più"); return; }
+  const sheet = openSheet({ label: contactName(a), html: contactHtml(a) });
+  const run = {
+    add: () => {
+      const add = () => { closeSheet(); setActiveTab("route"); addRouteStop(addressToStop(a)); };
+      if (alreadyIn(state.route.stops, "address", a.id)) showActionToast("È già tra le tappe del nuovo giro", "Aggiungi ancora", add);
+      else add();
+    },
+    visits: () => openVisits(a),
+    edit: () => openContactForm(a),
+    delete: () => { closeSheet(); deleteWithUndo("allAddresses", a.id, { path: `/api/addresses/${a.id}`, message: "Contatto eliminato", changed: refreshArchive }); }
+  };
+  sheet.addEventListener("click", e => {
+    const hit = selector => e.target.closest(selector), task = hit("[data-do]")?.dataset.do;
+    if (task) run[task]();
+    else if (hit("[data-wa]")) window.open(`https://wa.me/${formatPhoneForWhatsApp(preferredPhone(a).number)}`, "_blank", "noopener");
+    else if (hit("[data-no-phone]")) showToast("Nessun numero: aggiungilo con “Modifica contatto”");
+    else if (hit("[data-check-opening]")) askOpening(hit("[data-check-opening]"), a.id);
+  });
+}
+
+// "È aperto adesso?": la risposta di Google prende il posto della domanda
+async function askOpening(btn, id) {
+  btn.disabled = true;
+  btn.textContent = "Lo chiedo a Google…";
+  try {
+    const { isOpen, dayText } = await api(`/api/addresses/${id}/opening`); // senza data = adesso, in Italia
+    btn.outerHTML = `<p class="ui-hint"><b${isOpen === false ? ` class="ui-warn"` : ""}>${isOpen === true ? "Aperto adesso" : isOpen === false ? "Chiuso adesso" : "Google non sa gli orari di questo posto"}</b>${dayText ? ` · ${escapeHtml(dayText)}` : ""}</p>`;
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = `${err.message || "Google non risponde"} · Riprova`;
+  }
+}
+
+// Le visite sul calendario: toccando un giorno si apre il suo giro
+function openVisits(a) {
+  const visits = visitsOf(a.id), last = lastVisit(visits);
+  let month = (last || visits[0]).scheduledDate.slice(0, 7);
+  const sheet = openSheet({ label: "Visite", html: `
+    ${sheetHeadHtml("Visite", { back: true, sub: nameWithPlace(contactName(a), a.location) })}
+    <div class="ui-group" id="visits"></div>` });
+  const draw = () => redraw(sheet.querySelector("#visits"), visitsHtml(visits, last, month));
+  sheet.addEventListener("click", e => {
+    const step = e.target.closest("[data-month-step]"), day = e.target.closest("[data-load-route]");
+    if (e.target.closest("[data-sheet-back]")) openContact(a.id);
+    else if (step) { const [y, m] = month.split("-").map(Number); month = toISODate(new Date(y, m - 1 + Number(step.dataset.monthStep), 1)).slice(0, 7); draw(); }
+    else if (day) { closeSheet(); openSavedRoute(day.dataset.loadRoute); }
+  });
+  draw();
+}
+
+function visitsHtml(visits, last, month) {
+  const [year, m] = month.split("-").map(Number), first = new Date(year, m - 1, 1), today = toISODate(), here = visits.filter(r => r.scheduledDate.startsWith(month));
+  const days = Array.from({ length: new Date(year, m, 0).getDate() }, (_, i) => {
+    const iso = `${month}-${String(i + 1).padStart(2, "0")}`, r = here.filter(v => v.scheduledDate === iso).at(-1), now = iso === today ? " today" : "";
+    if (!r) return `<span class="visits-day${now}">${i + 1}</span>`;
+    return `<button type="button" class="visits-day ${iso === last?.scheduledDate ? "last" : iso > today ? "next" : "past"}${now}" data-load-route="${r.id}" aria-label="${dayMonth(iso)}: ${escapeHtml(routeLabel(r))}">${i + 1}</button>`;
+  });
+  return `
+    <div class="visits-top">
+      <button type="button" class="ui-ico" data-month-step="-1" aria-label="Mese prima">${I.arrowLeft(18)}</button>
+      <b>${sentence(first.toLocaleDateString("it-IT", { month: "long", year: "numeric" }))}</b>
+      <button type="button" class="ui-ico" data-month-step="1" aria-label="Mese dopo">${I.arrowR(18)}</button>
+    </div>
+    <div class="visits-grid">
+      ${[1, 2, 3, 4, 5, 6, 0].map(d => `<small>${DAYS_IT[d].toLowerCase()}</small>`).join("")}
+      ${"<i></i>".repeat((first.getDay() + 6) % 7)}${days.join("")}
+    </div>
+    <p class="visits-key"><span><i class="last"></i> Ultima</span><span><i class="past"></i> Passate</span><span><i class="next"></i> Future</span></p>
+    ${here.length ? `<div class="ui-card">${here.reverse().map(r => routeRowHtml(`data-load-route="${r.id}"`, r)).join("")}</div>` : `<p class="ui-none">In questo mese nessuna visita.</p>`}`;
+}
+
+// ── modulo del contatto ──
+
+const emptyContact = {
+  customer: "", activity: "", location: "", fullAddress: "", addressType: "customer",
+  phone: "", phoneType: "cell", phoneName: "", phone2: "", phone2Type: "fisso", phone2Name: "", phonePreferred: "phone",
+  email: "", notes: "", weeklyHours: null, defaultDuration: 0, lat: null, lng: null, isRestStop: false, isLunchStop: false
+};
+// I campi del modulo, da un contatto dell'archivio, da uno importato o vuoti
+function contactFields(a = {}) {
+  const f = { ...emptyContact, defaultDuration: state.settings.defaultStopDuration || 45 };
+  for (const key of Object.keys(f)) if (a[key] != null && a[key] !== "") f[key] = a[key];
+  // Contatti di vecchia data: gli orari valgono per tutti i giorni ma non sono nella tabella settimanale, e il
+  // primo salvataggio li cancellava.
+  if (!a.weeklyHours && (a.openMorning || a.openAfternoon)) {
+    const { openMorning = "", closeMorning = "", openAfternoon = "", closeAfternoon = "" } = a;
+    const day = { closed: false, continuous: Boolean(!closeMorning && !openAfternoon && closeAfternoon), openMorning, closeMorning, openAfternoon, closeAfternoon };
+    f.weeklyHours = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [d, day]));
+  }
+  return f;
+}
+
+// Riempie i campi VUOTI con il punto scelto sulla mappa. La posizione lo segue sempre, tranne quando si completa
+// (`moved` falso) un contatto che ne ha già una; l'indirizzo già scritto cambia solo scegliendo un altro luogo.
+function fillContact(f, { place, label, address, town, lat, lng, phone, weeklyHours }, moved) {
+  const empty = key => !String(f[key] ?? "").trim(), fill = (key, value) => { if (value && empty(key)) f[key] = value; };
+  if (moved || !place || empty("lat") || empty("lng")) Object.assign(f, { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) });
+  if (moved && place && address) f.fullAddress = address;
+  fill("fullAddress", address);
+  if (!empty("customer") && f.customer.trim() !== label) fill("activity", label);
+  fill("customer", label);
+  fill("location", town);
+  if (phone && empty("phone")) Object.assign(f, { phone, phoneType: detectPhoneType(phone) || "cell" });
+  if (weeklyHours) f.weeklyHours = { ...weeklyHours, ...(f.weeklyHours || {}) }; // i giorni già compilati restano
+}
+
+const contactSpot = f => f.lat && f.lng ? `Posizione sulla mappa: ${Number(f.lat).toFixed(5)}, ${Number(f.lng).toFixed(5)}` : "Posizione sulla mappa non indicata: salvando la cerca l'app dall'indirizzo.";
+
+function contactFormHtml(f, { contact, wizard, unsaved, second, open }) {
+  const input = (name, label, attrs = "") => `<label class="ui-field">${label}<input name="${name}" value="${escapeHtml(f[name] ?? "")}" ${attrs} /></label>`;
+  const types = [["cell", "Cell."], ["fisso", "Fisso"], ["altro", "Altro"]];
+  const phone = (key, label) => `
+    <div class="contact-phone">
+      ${input(key, label, `type="tel" placeholder="Es. 333 1234567"`)}
+      <label class="ui-field">Tipo<select name="${key}Type">${types.map(([value, text]) => `<option value="${value}"${f[`${key}Type`] === value ? " selected" : ""}>${text}</option>`).join("")}</select></label>
+    </div>
+    ${input(`${key}Name`, "Di chi è il numero", `placeholder="Es. Marta, ufficio"`)}`;
+  const section = (id, title, note, body) => `<details class="ui-card ui-details" data-part="${id}"${open.has(id) ? " open" : ""}><summary><b>${title}</b><small>${note}</small>${I.chevron(16)}</summary>${body}</details>`;
+  return `
+    ${unsaved ? `<div class="ui-split"><p class="ui-hint">${contact ? "Modifiche" : "Contatto"} non ancora ${contact ? "salvate" : "salvato"}.</p><button type="button" class="ui-link" id="contact-drop">${contact ? "Lasciale perdere" : "Ricomincia"}</button></div>` : ""}
+    ${wizard && inArchive(f) ? `<p class="giro-late">Questo nome è già in archivio: salvandolo avrai un doppione.</p>` : ""}
+    ${state.googleMapsKey ? `<button type="button" class="ui-btn" id="contact-find">${I.search(17)} ${contact || wizard ? "Completa con Google Maps" : "Cerca il posto su Google Maps"}</button>
+      <p class="ui-hint">Nome, indirizzo, telefono e orari si compilano da soli; quello che hai già scritto resta.</p>` : ""}
+    ${input("customer", "Nome", `placeholder="Es. Officina Bianchi"`)}
+    ${input("activity", "Attività", `placeholder="Es. Autofficina"`)}
+    ${input("location", "Sede", `placeholder="Es. Trento"`)}
+    ${input("fullAddress", "Indirizzo", `placeholder="Es. Via Brennero 10, Trento"`)}
+    <div class="${state.googleMapsKey ? "ui-pair contact-where" : "ui-group"}">
+      ${state.googleMapsKey ? `<button type="button" class="ui-btn" id="open-map-picker">${I.map(17)} Scegli sulla mappa</button>` : ""}
+      <button type="button" class="ui-btn" id="use-current-pos">${I.location(17)} Sono qui</button>
+    </div>
+    <p class="ui-hint" id="contact-spot">${contactSpot(f)}</p>
+    ${phone("phone", "Telefono")}
+    ${second || f.phone2 ? `${phone("phone2", "Secondo telefono")}
+      ${segHtml("data-prefer", "Quale numero chiamare", [["phone", "Chiama il primo"], ["phone2", "Chiama il secondo"]], f.phonePreferred === "phone2" ? "phone2" : "phone")}`
+      : `<button type="button" class="ui-link ui-link--left" id="contact-second">${I.plus(16)} Secondo telefono</button>`}
+    ${input("email", "Email", `type="email" placeholder="Es. info@officina.it"`)}
+    <label class="ui-field">Note<textarea name="notes" id="contact-notes" placeholder="Es. Suonare al cancello">${escapeHtml(f.notes)}</textarea></label>
+    ${lineHtml("<b>Durata abituale</b>", stepperHtml({ key: "defaultDuration", kind: "dur", value: f.defaultDuration, min: 5, label: "Durata abituale" }))}
+    ${section("hours", "Orari di apertura", f.weeklyHours ? "indicati" : "non indicati", renderWeeklyHoursSection(f.weeklyHours))}
+    <div class="ui-group">
+      <p><b>Che cos'è?</b></p>
+      ${segHtml("data-type", "Tipo di contatto", [["customer", "Cliente"], ...Object.entries(CONTACT_KINDS).map(([value, [, word]]) => [value, word])], f.addressType)}
+      <div class="ui-card ui-switches">
+        ${f.addressType === "rest" ? "" : switchHtml("contact-rest", f.isRestStop, "Va bene per una sosta")}
+        ${f.addressType === "restaurant" ? "" : switchHtml("contact-lunch", f.isLunchStop, "Va bene per il pranzo")}
+      </div>
+    </div>
+    ${section("gps", "Coordinate", "", `<div class="ui-pair">${input("lat", "Latitudine", `id="coord-lat" type="number" step="any"`)}${input("lng", "Longitudine", `id="coord-lng" type="number" step="any"`)}</div>`)}`;
+}
+
+// Contatto nuovo o da modificare, oppure quelli di un'importazione uno dopo l'altro. Ciò che si scrive resta in
+// `state.contactDrafts` finché non lo si salva: chiudendo per sbaglio si ritrova tutto, e l'app lo dice.
+function openContactForm(contact = null, wizard = null) {
+  const drafts = state.contactDrafts, key = contact?.id ?? "new";
+  const fresh = () => contactFields(contact || {}), changed = () => JSON.stringify(f) !== JSON.stringify(fresh());
+  let f = wizard ? wizard.contacts[wizard.index] : drafts[key] ||= fresh();
+  let unsaved = !wizard && changed(), second = false, saving = false, left = false; // left: si esce apposta, senza avviso
+  const open = new Set(); // sezioni aperte
+  const sheet = openSheet({
+    label: wizard ? "Importa contatti" : contact ? "Modifica contatto" : "Nuovo contatto", tall: true,
+    html: `<div class="ui-sheet-top"></div><form class="ui-list" id="address-form" autocomplete="off"></form>`,
+    onClose: () => {
+      refreshArchive();
+      if (wizard || saving || left) return;
+      if (changed()) showActionToast("Contatto non salvato", "Riprendi", () => openContactForm(contact));
+      else delete drafts[key];
+    }
+  });
+  const form = sheet.querySelector("form"), onScreen = () => _sheet?.el.contains(form);
+  const draw = () => {
+    redraw(sheet.querySelector(".ui-sheet-top"), wizard
+      ? `${sheetHeadHtml(`Contatto ${wizard.index + 1} di ${wizard.contacts.length}`, { sub: `${wizard.saved} salvati, ${wizard.skipped} saltati` })}
+        <div class="ui-pair"><button type="button" class="ui-btn" id="wizard-skip">Salta</button><button type="button" class="ui-btn ui-btn--main" id="contact-save">Salva e prossimo</button></div>`
+      : sheetHeadHtml(contact ? "Modifica contatto" : "Nuovo contatto", { back: Boolean(contact), action: `<button type="button" class="ui-btn ui-btn--main" id="contact-save">Salva</button>` }));
+    redraw(form, contactFormHtml(f, { contact, wizard, unsaved, second, open }));
+  };
+  const pickOnMap = (options, moved) => openMapPicker({ lat: f.lat, lng: f.lng, ...options, onPick: point => {
+    fillContact(f, point, moved);
+    if (point.weeklyHours) open.add("hours");
+    draw();
+    showToast(!point.place ? "Posizione aggiornata" : point.weeklyHours ? "Dati e orari compilati da Maps" : "Dati compilati: su Maps non ci sono gli orari");
+  } });
+  const complete = () => pickOnMap({ query: [f.activity || f.customer, f.fullAddress || f.location].filter(Boolean).join(" ") }, false);
+  const next = done => {
+    wizard[done ? "saved" : "skipped"]++;
+    wizard.index++;
+    if (wizard.index >= wizard.contacts.length) { endImport("Importazione finita"); return; }
+    f = wizard.contacts[wizard.index];
+    second = false;
+    open.clear();
+    draw();
+    sheet.scrollTop = 0;
+  };
+
+  const save = async () => {
+    const need = (name, message) => { showToast(message); form.elements[name].focus(); };
+    if (!f.customer.trim()) return need("customer", "Manca il nome");
+    if (!f.fullAddress.trim()) return need("fullAddress", "Manca l'indirizzo");
+    if (f.email.trim() && !/^\S+@\S+\.\S+$/.test(f.email.trim())) return need("email", "L'email non sembra completa");
+    const spot = Boolean(f.lat && f.lng), data = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
+    Object.assign(data, deriveHoursFromWeekly(f.weeklyHours), {
+      id: contact?.id, lat: spot ? Number(f.lat) : null, lng: spot ? Number(f.lng) : null,
+      placeId: data.fullAddress === contact?.fullAddress ? contact.placeId : null // il luogo di Google vale finché l'indirizzo è quello
+    });
+    // Indirizzo riscritto a mano ma GPS rimasto quello di prima: il navigatore usa il GPS, quindi continuerebbe a
+    // portare al vecchio posto.
+    if (spot && contact && Number(contact.lat) === data.lat && Number(contact.lng) === data.lng && data.fullAddress !== (contact.fullAddress || "").trim()
+        && confirm("L'indirizzo è cambiato, ma la posizione sulla mappa è ancora quella di prima.\n\nOK = la aggiorno al nuovo indirizzo\nAnnulla = tengo il punto attuale")) {
+      data.lat = data.lng = null; // senza coordinate le ricalcola il server
+    }
+    saving = true;
+    sheet.querySelector("#contact-save").disabled = true;
+    const saved = await saveContact(data);
+    saving = false;
+    if (!saved) { if (onScreen()) sheet.querySelector("#contact-save").disabled = false; return; }
+    if (!wizard) delete drafts[key];
+    if (!onScreen()) return; // chiuso mentre salvava
+    if (wizard) { next(true); return; }
+    left = true;
+    if (contact) { openContact(saved.id); showToast("Contatto salvato"); }
+    else { closeSheet(); showActionToast("Contatto salvato", "Apri", () => openContact(saved.id)); }
+  };
+
+  bindSteppers(form, k => f[k], (k, value) => { f[k] = value; });
+  form.addEventListener("input", e => {
+    const { name, value } = e.target;
+    if (e.target.closest(".wh-days-wrap")) syncHours();
+    else if (name === "lat" || name === "lng") f[name] = value === "" ? null : Number(value);
+    else if (name in f) f[name] = value;
+    if (name === "lat" || name === "lng") form.querySelector("#contact-spot").textContent = contactSpot(f);
+  });
+  const syncHours = () => { f.weeklyHours = readWeeklyHours(form); form.querySelector('[data-part="hours"] small').textContent = f.weeklyHours ? "indicati" : "non indicati"; };
+  form.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) e.target.blur(); }); // chiude la tastiera
+  // Email e telefono scritti nelle note vanno anche nei loro campi, se sono vuoti
+  form.addEventListener("focusout", e => {
+    if (e.target.name !== "notes") return;
+    const found = (key, pattern, message) => {
+      const text = !f[key].trim() && pattern.exec(f.notes)?.[0].trim();
+      if (text) { f[key] = form.elements[key].value = text; showToast(message); }
+    };
+    found("email", /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/, "Email trovata nelle note");
+    found("phone", /(?:\+39[\s.-]?)?(?:0\d{1,4}[\s.-]?\d{4,8}|3\d{2}[\s.-]?\d{6,7})/, "Telefono trovato nelle note");
+  });
+  form.addEventListener("toggle", e => { if (e.target.isConnected) open[e.target.open ? "add" : "delete"](e.target.dataset.part); }, true);
+  sheet.addEventListener("click", e => {
+    const hit = selector => e.target.closest(selector);
+    if (hoursClick(e)) syncHours();
+    else if (hit("[data-sheet-back]")) openContact(contact.id);
+    else if (hit("#contact-save")) save();
+    else if (hit("#wizard-skip")) next(false);
+    else if (hit("#contact-drop")) { f = drafts[key] = fresh(); unsaved = second = false; draw(); }
+    else if (hit("#contact-find, #complete-with-maps-btn")) complete();
+    else if (hit("#open-map-picker")) pickOnMap({ pointOnly: true }, true);
+    else if (hit("#use-current-pos")) currentPosition(({ latitude, longitude }) => { fillContact(f, { lat: latitude, lng: longitude }); if (onScreen()) draw(); });
+    else if (hit("#contact-second")) { second = true; draw(); form.elements.phone2.focus(); }
+    else if (hit("[data-prefer]")) { f.phonePreferred = hit("[data-prefer]").dataset.prefer; draw(); }
+    else if (hit("[data-type]")) { f.addressType = hit("[data-type]").dataset.type; draw(); }
+    else if (hit("#contact-rest, #contact-lunch")) {
+      const sw = hit(".ui-switch"), k = sw.id === "contact-rest" ? "isRestStop" : "isLunchStop";
+      f[k] = !f[k];
+      sw.setAttribute("aria-checked", f[k]);
+    }
+  });
+  draw();
+}
+
+function currentPosition(done) {
+  if (!navigator.geolocation) { showToast("Questo dispositivo non dà la posizione"); return; }
+  showToast("Leggo la posizione…", 10000);
+  navigator.geolocation.getCurrentPosition(pos => { done(pos.coords); showToast("Posizione aggiornata"); },
+    () => showToast("Non riesco a leggere la posizione: controlla il permesso GPS"), { enableHighAccuracy: true, timeout: 10000 });
 }
 
 // ── tappe fatte ───────────────────────────────────────────────────────────────
@@ -4405,9 +4744,12 @@ function doneOf(id) {
 }
 
 function dropMarks(id) { delete _marks.routes[id]; keepMarks(); }
-// L'elenco chiesto dopo l'invio li contiene già
+// L'elenco chiesto dopo l'invio li contiene già; non per i giri cambiati intanto, che nell'elenco sono i nostri
 function dropSentMarks(asked) {
-  for (const marks of Object.values(_marks.routes)) for (const key of Object.keys(marks)) if (marks[key].sent && marks[key].sent < asked) delete marks[key];
+  const { changed } = listOf("savedRoutes");
+  for (const [id, marks] of Object.entries(_marks.routes)) {
+    if (!changed.has(id)) for (const key of Object.keys(marks)) if (marks[key].sent && marks[key].sent < asked) delete marks[key];
+  }
 }
 
 async function sendMarks() {
@@ -4479,10 +4821,15 @@ function routeLabel(r) {
   const [, name, again = ""] = (isAutoName(r.name) && /^(.+) — [^—(]+( \(\d+\))?$/.exec(r.name)) || [0, r.name];
   if (name && ![who[0], where[0], "Percorso"].includes(name)) return name + again;
   const names = who.length > 1 ? who : where.length > 1 ? where : [who[0] || where[0] || "Giro"];
-  const few = names.length > 2 ? `${names[0]}, ${names[1]} e ${n === 3 ? "un'altra" : `altre ${n - 2}`}` : names.join(" e ");
+  const few = names.length > 2 ? `${names[0]}, ${names[1]} e ${n === 3 ? "un'altra" : `altre\u00a0${n - 2}`}` : names.join(" e ");
   return who.length === 1 && where.length > 1 ? `${who[0]}: ${few}` : few; // più sedi dello stesso cliente
 }
-const routeFacts = r => [/^\d\d:\d\d$/.test(r.dayStart) && `Parti alle ${r.dayStart}`, tappe(stopCount(r)), kmText(Number(r.totalKm || 0))].filter(Boolean).join(" · ");
+const routeFactsHtml = r => [tappe(stopCount(r)), kmText(Number(r.totalKm || 0)), isTime(r.dayStart) && (isTime(r.dayEnd) ? spanHtml(r.dayStart, r.dayEnd) : `parti alle ${r.dayStart}`)].filter(Boolean).join(" · ");
+// Un giro in un elenco: giorno, nome, tappe, chilometri e orari
+const routeRowHtml = (attr, r) => `<button type="button" class="ui-row" ${attr}>
+  ${dayBoxHtml(r.scheduledDate)}
+  <span class="ui-row-text"><b>${escapeHtml(routeLabel(r))}</b><small>${routeFactsHtml(r)}</small></span>
+  <span class="ui-row-end">${I.chevron(18)}</span></button>`;
 
 function nextStopHtml(result, key, done, keys) {
   const { rows, legs, summary } = result, i = rows.findIndex(r => !r.type && stopKeyOf(r) === key), row = rows[i];
@@ -4511,7 +4858,7 @@ function nextStopHtml(result, key, done, keys) {
         <span class="oggi-what oggi-more">
           <span>${escapeHtml(row.address || row.fullAddress || "")}</span>
           ${from === 0 && !last ? `<small>Parti alle ${escapeHtml(summary.dayStart)}${road && `: ${road} di strada`}</small>` : road ? `<small>Strada ${road}</small>` : ""}
-          <small>${escapeHtml(workText(result, row))}</small>
+          <small>${workHtml(result, row)}</small>
           ${sky ? `<small>Meteo all'arrivo ${escapeHtml(sky)}</small>` : ""}
           ${stopWarningsHtml(row, weather)}
           ${row.addressChangedInArchive ? `<small class="giro-warn">Indirizzo cambiato in archivio: gli orari sono da ricalcolare</small>` : ""}
@@ -4556,13 +4903,7 @@ function nextRoutesHtml() {
   return `<section class="ui-group">
     <h2 class="ui-lab">Prossimi giri</h2>
     <div class="ui-card">
-      ${next.slice(0, 4).map(r => {
-        const [week, day, month] = new Date(`${r.scheduledDate}T12:00:00`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" }).split(" ");
-        return `<button type="button" class="ui-row" data-next-route="${r.id}">
-          <span class="oggi-day"><small>${week}</small><b>${day}</b><small>${month}</small></span>
-          <span class="ui-row-text"><b>${escapeHtml(routeLabel(r))}</b><small>${routeFacts(r)}</small></span>
-          <span class="ui-row-end">${I.chevron(18)}</span></button>`;
-      }).join("")}
+      ${next.slice(0, 4).map(r => routeRowHtml(`data-next-route="${r.id}"`, r)).join("")}
       ${next.length > 4 ? `<button type="button" class="ui-link" data-tab-jump="saved">Vedi tutti i giri salvati</button>` : ""}
     </div>
   </section>`;
@@ -4576,8 +4917,8 @@ function todayHtml() {
       ${nextRoutesHtml()}`;
   }
   if (!entry?.payload) { // cambiato giorno con l'app aperta, o elenco mai arrivato
-    if (!_routesLoading && !fresh && !state.routesFailed) refreshSavedRoutesInBackground();
-    if (_routesLoading) return `<p class="ui-empty">Carico il giro di oggi…</p>`;
+    if (!listLoading("savedRoutes") && !fresh && !state.routesFailed) refreshSavedRoutesInBackground();
+    if (listLoading("savedRoutes")) return `<p class="ui-empty">Carico il giro di oggi…</p>`;
     return `<p class="ui-empty">Il giro di oggi non è arrivato: controlla la connessione e riprova.</p>
       <button type="button" class="ui-btn ui-btn--main" id="today-retry">${I.refresh(17)} Riprova</button>`;
   }
@@ -4616,7 +4957,7 @@ function openTodayPicker() {
     <div class="ui-card">${todayRoutes().map(r => {
       const done = doneOf(r.id), n = r.payload ? stopKeys(flatRoute(r)).filter(key => done[key]).length : 0;
       return `<button type="button" class="ui-row" data-pick="${r.id}" aria-pressed="${r === now}">
-        <span class="ui-row-text"><b>${escapeHtml(routeLabel(r))}</b><small>${routeFacts(r)}${routeFinished(r) ? " · finito" : n ? ` · ${n === 1 ? "1 fatta" : `${n} fatte`}` : ""}</small></span>
+        <span class="ui-row-text"><b>${escapeHtml(routeLabel(r))}</b><small>${routeFactsHtml(r)}${routeFinished(r) ? " · finito" : n ? ` · ${n === 1 ? "1 fatta" : `${n} fatte`}` : ""}</small></span>
         ${r === now ? `<span class="ui-added">${I.check(18)}</span>` : ""}</button>`;
     }).join("")}</div>` });
   sheet.addEventListener("click", e => {
@@ -4644,19 +4985,15 @@ function onTodayClick(e) {
 }
 
 // Ridisegna solo se è cambiato qualcosa: passa di qui anche ogni minuto, perché alcune scritte dipendono dall'ora
-let _todayHtml = "";
 function refreshToday() {
-  const root = document.getElementById("oggi"), html = root && todayHtml();
-  if (!root || html === _todayHtml) return;
-  _todayHtml = html;
-  redraw(root, html);
+  const root = document.getElementById("oggi");
+  if (root) redrawIfNew(root, todayHtml());
 }
 setInterval(() => { if (state.user && state.activeTab === "today" && !document.hidden) { updateGreeting(); refreshToday(); refreshTodayWeather(); } }, 60000);
 
 function renderToday() {
   app.innerHTML = `<section class="ui oggi" id="oggi"></section>`;
   document.getElementById("oggi").addEventListener("click", onTodayClick);
-  _todayHtml = "";
   refreshToday();
   refreshTodayWeather();
 }
@@ -4742,7 +5079,7 @@ function asShown(result) {
   let stops = 0;
   return { ...result, legs, rows: result.rows.map((row, i) => {
     if (!row.type && row.stopPart !== "afternoon") stops++;
-    return { ...row, stopNumber: row.stopNumber || stops, driveMinutes: legs[i].minutes, km: legs[i].km,
+    return { ...row, stopNumber: Number(row.stopNumber) || stops, driveMinutes: legs[i].minutes, km: legs[i].km,
       arrivalTime: time(legs[i].time), serviceStartTime: time(row.serviceStartTime), serviceEndTime: time(row.serviceEndTime) };
   }) };
 }
@@ -4767,19 +5104,23 @@ function weatherHtml(w) {
   return `<p>Meteo all'arrivo ${w.sourceUrl ? `<a href="${escapeHtml(w.sourceUrl)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>` : escapeHtml(text)}</p>`;
 }
 
-// Orario della sede nel giorno del giro; toccandolo si apre tutta la settimana, coi giorni uguali insieme.
+// Orari della settimana, coi giorni uguali insieme e quello di `date` in evidenza
+function weekHoursHtml({ weeklyHours }, date) {
+  const dow = new Date((date || toISODate()) + "T12:00:00").getDay(), groups = [];
+  for (const d of [1, 2, 3, 4, 5, 6, 0]) {
+    const day = weeklyHours[d] || weeklyHours[String(d)] || {}, text = day.closed ? "chiuso" : hoursHtml(day) || "non indicato";
+    if (groups.at(-1)?.text === text) groups.at(-1).days.push(d); else groups.push({ text, days: [d] });
+  }
+  return `<dl>${groups.map(({ days, text }) =>
+    `<div${days.includes(dow) ? ' class="on"' : ""}><dt>${DAYS_IT[days[0]]}${days.length > 1 ? `–${DAYS_IT[days.at(-1)]}` : ""}</dt><dd>${text}</dd></div>`).join("")}</dl>`;
+}
+// Orario della sede nel giorno del giro; toccandolo si apre tutta la settimana.
 function siteHoursHtml(row, date) {
   const hours = stopDayHours(row, date);
   const today = hours.closed ? `<span class="ui-warn">Chiuso ${hours.day}</span>`
-    : hours.text ? `Orario di ${hours.day.replace(/^(il|la) /, "")}: ${hours.text}` : "Orari di apertura non indicati";
+    : hours.html ? `Orario di ${hours.day.replace(/^(il|la) /, "")}: ${hours.html}` : "Orari di apertura non indicati";
   if (!row.weeklyHours) return `<p class="giro-line">${today}</p>`;
-  const dow = new Date((date || toISODate()) + "T12:00:00").getDay(), groups = [];
-  for (const d of [1, 2, 3, 4, 5, 6, 0]) {
-    const day = row.weeklyHours[d] || row.weeklyHours[String(d)] || {}, text = day.closed ? "chiuso" : hoursText(day) || "non indicato";
-    if (groups.at(-1)?.text === text) groups.at(-1).days.push(d); else groups.push({ text, days: [d] });
-  }
-  return `<details class="giro-hours"><summary class="giro-line"><span>${today}</span>${I.chevron(14)}</summary><dl>${groups.map(({ days, text }) =>
-    `<div${days.includes(dow) ? ' class="on"' : ""}><dt>${DAYS_IT[days[0]]}${days.length > 1 ? `–${DAYS_IT[days.at(-1)]}` : ""}</dt><dd>${text}</dd></div>`).join("")}</dl></details>`;
+  return `<details class="giro-hours"><summary class="giro-line"><span>${today}</span>${I.chevron(14)}</summary>${weekHoursHtml(row, date)}</details>`;
 }
 
 // Che cosa si fa in una tappa e fino a che ora
@@ -4792,6 +5133,8 @@ function workText(result, row) {
     : wait > 0 ? `Lavoro ${start}–${end} (${work})` : `Lavoro ${work}, fino alle ${end}`;
   return `${wait >= 20 ? `Aspetti ${durationShort(wait)}. ` : ""}${text}${row.stopPart === "morning" ? `, in tutto ${durationShort(totalDurationOf(result.rows, row))}` : ""}`;
 }
+
+const workHtml = (result, row) => escapeHtml(workText(result, row)).replace(/(\d\d:\d\d)–(\d\d:\d\d)/, (_, from, to) => spanHtml(from, to));
 
 // Telefoni ed email della tappa. Il numero da solo lo chiama già il pulsante: qui servono i nomi e il secondo.
 function contactLinesHtml(result, row) {
@@ -4815,7 +5158,7 @@ const callButtonsHtml = (phone, key) => `
   ${phone ? `<a class="ui-btn" href="tel:${escapeHtml(phone.number)}">${I.phone(17)} Chiama</a>` : `<button type="button" class="ui-btn off" data-no-phone>${I.phone(17)} Chiama</button>`}
   <button type="button" class="ui-btn${phone ? "" : " off"}" ${phone ? `data-wa="${escapeHtml(key)}"` : "data-no-phone"}>${I.whatsapp(17)} WhatsApp</button>`;
 // `wa.me/?text=` e `tel:` senza numero danno un errore su molti telefoni: meglio dire che cosa manca
-const noPhoneToast = () => showToast("Nessun numero per questa tappa: aggiungilo al contatto in Archivio");
+const noPhoneToast = () => showToast("Nessun numero per questa tappa: aggiungilo al contatto, in Archivio");
 
 function giroListHtml(result) { // `result` da asShown
   const g = state.giro, { rows, legs, finalLeg, summary, scheduledDate: date } = result, done = doneOf(result.id);
@@ -4845,7 +5188,7 @@ function giroListHtml(result) { // `result` da asShown
       <span class="ui-row-text">
         <b>${row.stopNumber}. ${escapeHtml(row.customer)}</b>
         <span>${row.location ? escapeHtml(row.location) : `<i class="archive-missing">sede non indicata</i>`}</span>
-        <small>${escapeHtml(workText(result, row))}</small>
+        <small>${workHtml(result, row)}</small>
         ${stopWarningsHtml(row, weather)}
         ${doneAt && !again ? `<small class="giro-done">${I.check(15)} Fatta alle ${escapeHtml(doneAt)}</small>` : ""}
         ${g.stops[key] && !again ? `<small class="giro-edited">Modificata, da ricalcolare</small>` : ""}
@@ -5113,8 +5456,8 @@ function openGiroMenu() {
   const paint = () => { sheet.querySelector("#giro-menu-apply").hidden = !pendingWords().length; };
   const run = {
     add: openAddStopSheet, order: showGiroOrder, when: openSettingsSheet, notes: openNotesSheet, costs: openCostsSheet,
-    rename: () => { closeSheet(); renameGiro(); },
-    copy: () => { closeSheet(); duplicateGiro(); },
+    rename: () => { closeSheet(); renameRoute(state.result); },
+    copy: () => { closeSheet(); copyRoute(state.result.id); },
     print: () => { closeSheet(); printRoute(); },
     log: () => { closeSheet(); copyRouteLog(); }
   };
@@ -5211,10 +5554,8 @@ function openPauseSheet(i) {
   if (!row?.type) return;
   const lunch = row.type === "lunch", filled = row.placeAssigned && row.customer, auto = !lunch && !row.userPicked, form = giroForm();
   const sheet = openSheet({ label: lunch ? "Pranzo" : "Sosta", onClose: refreshGiro, html: `
-    <div class="ui-sheet-head">
-      <div><h2>${lunch ? "Pranzo" : "Sosta"}${filled ? `, ${escapeHtml(row.customer)}` : ""}</h2><p>${escapeHtml(row.serviceStartTime)}–${escapeHtml(row.serviceEndTime)}${filled && row.address ? ` · ${escapeHtml(row.address)}` : ""}</p></div>
-      <button type="button" class="ui-ico" data-sheet-close aria-label="Chiudi">${I.close(18)}</button>
-    </div>
+    ${sheetHeadHtml(`${lunch ? "Pranzo" : "Sosta"}${filled ? `, ${escapeHtml(row.customer)}` : ""}`,
+      { sub: `${escapeHtml(row.serviceStartTime)}–${escapeHtml(row.serviceEndTime)}${filled && row.address ? ` · ${escapeHtml(row.address)}` : ""}` })}
     <div class="ui-card ui-opts">
       ${filled ? `<a href="${stopNavUrl(row, state.navigatorPref)}" target="_blank" rel="noopener">${I.navigate(18)}<span class="ui-row-text"><b>Naviga</b></span></a>` : ""}
       ${state.googleMapsKey ? optHtml("place", I.map(18), filled ? "Cambia posto sulla mappa" : "Scegli dove sulla mappa") : ""}
@@ -5299,29 +5640,32 @@ function openCostsSheet() {
   draw();
 }
 
-async function renameGiro() {
-  const route = state.result, name = window.prompt("Nuovo nome giro:", route.name || "")?.trim();
-  if (!name || name === route.name) return;
+// Rinomina un giro salvato, dall'elenco o da aperto
+async function renameRoute({ id, name: old }) {
+  const name = window.prompt("Nuovo nome del giro:", old || "")?.trim();
+  if (!name || name === old) return;
   try {
-    await api(`/api/routes/${route.id}`, { method: "PUT", body: JSON.stringify({ name }) });
-    route.name = name;
-    refreshSavedRoutesInBackground();
+    await finishRemoval(); // il giro appena eliminato potrebbe avere questo nome
+    await api(`/api/routes/${id}`, { method: "PUT", body: JSON.stringify({ name }) });
+    patchSaved(id, { name });
+    if (sameId(state.result?.id, id)) state.result.name = name;
+    refreshSaved();
     refreshGiro();
+    refreshToday();
+    refreshSavedRoutesInBackground();
     showToast("Nome cambiato");
   } catch (err) { showToast(err.message); }
 }
 
-// Copia un giro salvato e risponde con la copia
-async function duplicateRoute(id) {
-  const raw = await api(`/api/routes/${id}`);
-  const { id: _id, ...rest } = _routeRecordToFlat(raw);
-  const copy = await api("/api/routes", { method: "POST", body: JSON.stringify({ ...rest, name: `${raw.name || "Giro"} (copia)` }) });
-  await refreshSavedRoutes();
-  return copy;
-}
-async function duplicateGiro() {
+// Copia un giro salvato, nella stessa cartella
+async function copyRoute(id) {
+  showToast("Duplico il giro…", 10000);
   try {
-    const copy = await duplicateRoute(state.result.id);
+    const raw = await api(`/api/routes/${id}`), folderId = savedRoute(id)?.folderId ?? null;
+    const { id: _id, ...rest } = _routeRecordToFlat(raw);
+    const copy = await api("/api/routes", { method: "POST", body: JSON.stringify({ ...rest, name: `${raw.name || "Giro"} (copia)` }) });
+    if (folderId != null) await api(`/api/routes/${copy.id}/folder`, { method: "PUT", body: JSON.stringify({ folderId }) });
+    refreshSavedRoutesInBackground();
     showActionToast("Giro duplicato", "Apri la copia", () => openSavedRoute(copy.id));
   } catch (err) { showToast(err.message); }
 }
@@ -5379,6 +5723,13 @@ function redraw(view, html) {
   const again = active && [...active.attributes].filter(a => a.name === "id" || a.name.startsWith("data-")).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
   view.innerHTML = html;
   if (again) view.querySelector(again)?.focus({ preventScroll: true });
+}
+
+// Solo se è cambiato qualcosa: senza motivo si perderebbero scorrimento e selezioni
+function redrawIfNew(view, html) {
+  if (view._html === html) return;
+  view._html = html;
+  redraw(view, html);
 }
 
 // Ridisegna la parte che cambia: elenco, mappa o ordine, più la barra delle modifiche in sospeso
@@ -5860,7 +6211,6 @@ function render() {
   else if (state.activeTab === "archive") renderArchive();
   else if (state.activeTab === "result") renderResult();
   else if (state.activeTab === "multiday") renderResultMultiDay();
-  else if (state.activeTab === "google-contacts") renderGoogleContactsTab();
 }
 
 // ── tappe nuove ───────────────────────────────────────────────────────────────
@@ -5883,14 +6233,16 @@ async function manualStop({ customer, location, address, minutes, phone, weeklyH
   return saved && addressToStop(saved);
 }
 
-// Mette un contatto in archivio. Uno alla volta: con un doppio tocco se ne salvava due.
+// Salva un contatto in archivio: nuovo, o con l'id quello che c'è già. Uno alla volta: con un doppio tocco se ne
+// salvava due. Risponde null, dopo averlo detto, se non ci riesce.
 let _savingContact = false;
-async function saveContact(contact) {
+async function saveContact({ id, ...contact }) {
   if (_savingContact) return null;
   _savingContact = true;
   try {
-    const saved = await api("/api/addresses", { method: "POST", body: JSON.stringify(contact) });
-    state.allAddresses = [saved, ...state.allAddresses];
+    const saved = await api(id ? `/api/addresses/${id}` : "/api/addresses", { method: id ? "PUT" : "POST", body: JSON.stringify(contact) });
+    if (!saved?.id) throw new Error("Questo contatto non c'è più: è stato eliminato");
+    setInList("allAddresses", saved.id, saved);
     return saved;
   } catch (err) {
     showToast(err.message);
@@ -6123,7 +6475,7 @@ function buildReplanPayload(route, changes = {}) {
 // manca o un indirizzo non si trova, il giro a schermo e le modifiche in attesa restano com'erano.
 async function runReplan(payload, { spinner = "Ricalcolo il giro…", done = "Giro ricalcolato" } = {}) {
   if (state.planning) return null;
-  if (!payload.stops.length) { showToast("Il giro resterebbe senza tappe: per cancellarlo usa Elimina in Giri salvati", 4500); return null; }
+  if (!payload.stops.length) { showToast("Il giro resterebbe senza tappe: per cancellarlo, in “Salvati” tocca i tre puntini accanto al giro", 5000); return null; }
   state.planning = true;
   showSpinner(spinner);
   try {
@@ -6196,34 +6548,22 @@ async function openSavedRoute(id) {
   if (reopenGiro(id)) return;
   showToast("Carico giro…");
   try {
-    showRouteResult(normalizeSavedRoute(_routeRecordToFlat(await api(`/api/routes/${id}`))));
+    const route = await api(`/api/routes/${id}`);
+    if (isGone("savedRoutes", id)) return; // eliminato mentre si caricava
+    showRouteResult(normalizeSavedRoute(_routeRecordToFlat(route)));
     hideToast(); // a giro aperto "Carico giro…" copriva ancora i pulsanti in basso
   } catch (err) {
     showToast(err.message);
   }
 }
 
-// Il campo data scatta a ogni cifra battuta e a ogni tocco sul calendario: si ricalcola quando la
-// scelta è ferma, o appena si esce dal campo. Se il ricalcolo non riesce il campo torna alla data
-// del giro.
-let _dateTimer = null;
-function onDateSettled(input, currentDate, run) {
-  clearTimeout(_dateTimer);
-  input.onblur = async () => {
-    clearTimeout(_dateTimer);
-    input.onblur = null;
-    const date = input.value;
-    const ok = /^20\d\d-\d\d-\d\d$/.test(date) && date !== currentDate() && await run(date);
-    if (!ok) input.value = currentDate();
-  };
-  _dateTimer = setTimeout(input.onblur, 1200);
-}
-
 // Cambia la data di un giro salvato, senza toccare quello che si sta componendo in "Percorso".
 async function rescheduleSavedRoute(id, scheduledDate) {
+  const spinner = "Ricalcolo per la nuova data…";
+  if (sameId(state.result?.id, id) && pendingWords().length) return replanFromResult({ scheduledDate }, { spinner }); // è quello aperto: valgono anche le sue modifiche
   try {
     const route = _routeRecordToFlat(await api(`/api/routes/${id}`));
-    return await runReplan(buildReplanPayload(route, { scheduledDate }), { spinner: "Ricalcolo per la nuova data…" });
+    return await runReplan(buildReplanPayload(route, { scheduledDate }), { spinner });
   } catch (err) {
     showToast(err.message);
     return null;
@@ -6409,7 +6749,7 @@ async function mdCreateRoutes() {
     }
     await refreshFolders();
     await refreshSavedRoutes();
-    state.savedFolderId = folder?.id ?? null;
+    Object.assign(state, savedListStart(folder?.id ?? null));
     state.planOpen = false; // i giri ci sono: "Percorso" torna al modulo, il piano si riapre da lì
     showToast(`${created} giri creati nella cartella "${name}"`);
     setActiveTab("saved");
@@ -6551,12 +6891,57 @@ function mdPointerDown(e) {
   window.addEventListener("pointercancel", finish);
 }
 
-// ── contact import ────────────────────────────────────────────────────────────
+// ── importare contatti ────────────────────────────────────────────────────────
+// Da un file (.vcf o .csv) o da Google. I contatti si rivedono uno alla volta nel loro modulo; interrompendo, quelli
+// già salvati restano e si può riprendere da dove si era.
+
+function startImport(contacts) {
+  if (!contacts.length) { showToast("Non ho trovato contatti da importare"); return; }
+  state.importWizard = { contacts: contacts.map(contactFields), index: 0, saved: 0, skipped: 0 };
+  openImport();
+}
+const openImport = () => openContactForm(null, state.importWizard);
+function endImport(message) {
+  const { saved, skipped } = state.importWizard;
+  state.importWizard = null;
+  closeSheet();
+  refreshArchive();
+  showToast(`${message}: ${saved} ${saved === 1 ? "salvato" : "salvati"}, ${skipped} ${skipped === 1 ? "saltato" : "saltati"}`, 4000);
+}
+function stopImport() {
+  const wizard = state.importWizard;
+  state.importWizard = null;
+  refreshArchive();
+  showActionToast(`Importazione interrotta: ${wizard.saved} ${wizard.saved === 1 ? "salvato" : "salvati"}`, "Riprendi", () => { state.importWizard = wizard; openImport(); });
+}
+
+// Contatto da importare già presente: stesso nome e, se indicato, stesso indirizzo.
+function inArchive(contact) {
+  const name = plainText(contact.customer).trim(), where = plainText(contact.fullAddress).trim();
+  return Boolean(name) && state.allAddresses.some(a => {
+    const { customer, fullAddress } = searchTexts(a);
+    return customer === name && (!where || !fullAddress || fullAddress === where);
+  });
+}
+
+async function importFromFile(file) {
+  showSpinner("Leggo il file…");
+  let contacts = null;
+  try {
+    const bytes = await file.arrayBuffer();
+    let text = new TextDecoder().decode(bytes);
+    if (text.includes("\ufffd")) text = new TextDecoder("windows-1252").decode(bytes); // gli accenti dei file di Excel
+    contacts = /^\s*BEGIN:VCARD/i.test(text) ? parseVcf(text) : parseCsv(text);
+  } catch { /* lo dice il messaggio qui sotto */ }
+  hideSpinner();
+  if (contacts) startImport(contacts); else showToast("Non riesco a leggere questo file");
+}
 
 function parseVcf(text) {
   // Unfold lines (RFC 6350: CRLF + space/tab = continuation)
   const unfolded = text
     .replace(/\r\n/g, "\n").replace(/\r/g, "\n")
+    .replace(/^[^\n:]*QUOTED-PRINTABLE[^\n:]*:(?:.*=\n)+/gim, m => m.replaceAll("=\n", "")) // i telefoni Android vanno a capo così
     .replace(/\n[ \t]/g, "");
 
   function decodeQP(str) {
@@ -6565,6 +6950,9 @@ function parseVcf(text) {
       String.fromCharCode(parseInt(h, 16))
     );
   }
+  // Campi divisi da ";"; virgole, punti e virgola e a capo dentro il testo sono scritti "\,", "\;" e "\n"
+  const fields = value => value.replaceAll("\\;", "\u0001").split(";").map(v =>
+    v.replaceAll("\u0001", ";").replace(/\\n/gi, "\n").replace(/\\(.)/g, "$1").trim());
 
   const contacts = [];
   const blocks = unfolded.split(/^BEGIN:VCARD$/im);
@@ -6600,12 +6988,11 @@ function parseVcf(text) {
       if (!props[propName]) props[propName] = [];
       props[propName].push({ value: value.trim(), types: typeTokens });
     }
+    const first = name => fields(props[name]?.[0]?.value || "");
 
-    const fn = props["FN"]?.[0]?.value || "";
-    if (!fn) continue;
-
-    // ORG → location (first component only)
-    const org = (props["ORG"]?.[0]?.value || "").split(";")[0].trim();
+    // ORG → attività (first component only)
+    const activity = first("ORG")[0], [surname, given = ""] = first("N"), customer = first("FN").join("; ") || `${given} ${surname}`.trim() || activity;
+    if (!customer) continue;
 
     // Phones: prefer CELL, then any, extract up to 2
     const allTels = (props["TEL"] || []).map(t => {
@@ -6619,143 +7006,73 @@ function parseVcf(text) {
     const p1 = allTels.find(t => t.type === "cell") || allTels[0] || null;
     const p2 = allTels.find(t => t !== p1) || null;
 
-    // Address: prefer WORK, then HOME, then any
+    // Address: prefer WORK, then HOME, then any. PO Box; Extended; Street; City; Region; Postal; Country
     const adrs = props["ADR"] || [];
-    const workAdr = adrs.find(a => a.types.includes("WORK")) || adrs[0] || null;
-    let fullAddress = "";
-    if (workAdr) {
-      const parts = workAdr.value.split(";");
-      // ADR: PO Box; Extended; Street; City; Region; Postal; Country
-      const street = parts[2]?.trim() || "";
-      const city   = parts[3]?.trim() || "";
-      const postal = parts[5]?.trim() || "";
-      fullAddress = [street, `${postal} ${city}`.trim()].filter(Boolean).join(", ");
-    }
-
-    const email = (props["EMAIL"]?.[0]?.value || "").toLowerCase();
+    const [, , street = "", city = "", , postal = ""] = fields((adrs.find(a => a.types.includes("WORK")) || adrs[0])?.value || "");
 
     contacts.push({
-      customer:   fn,
-      activity:   org,
-      location:   "",
-      fullAddress,
-      phone:      p1?.num  || "",
-      phoneType:  p1?.type || "cell",
-      phone2:     p2?.num  || "",
-      phone2Type: p2?.type || "fisso",
-      email,
-      addressType: "customer"
+      customer, activity: activity === customer ? "" : activity, location: city,
+      fullAddress: [street.replace(/\s*\n\s*/g, ", "), `${postal} ${city}`.trim()].filter(Boolean).join(", "),
+      phone: p1?.num, phoneType: p1?.type,
+      phone2: p2?.num, phone2Type: p2?.type,
+      email: first("EMAIL")[0].toLowerCase(),
+      notes: first("NOTE").join("; ")
     });
   }
 
   return contacts;
 }
 
-function parseCsv(text) {
-  // Handles quoted fields with embedded commas
-  function splitCsvLine(line) {
-    const result = [];
-    let cur = "", inQ = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') { inQ = !inQ; }
-      else if (ch === "," && !inQ) { result.push(cur.trim()); cur = ""; }
-      else cur += ch;
-    }
-    result.push(cur.trim());
-    return result;
+// Righe e colonne di un file .csv: separato da virgole, da punti e virgola (Excel in italiano) o da tabulazioni; fra
+// virgolette un campo può contenere anche il separatore e gli a capo.
+function csvRows(text) {
+  const [head] = text.split(/\r?\n/, 1), sep = [",", ";", "\t"].reduce((a, b) => head.split(b).length > head.split(a).length ? b : a);
+  const rows = [[""]];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], row = rows.at(-1);
+    if (c === '"' && quoted && text[i + 1] === '"') { row[row.length - 1] += c; i++; }
+    else if (c === '"') quoted = !quoted;
+    else if (quoted || (c !== sep && c !== "\n" && c !== "\r")) row[row.length - 1] += c;
+    else if (c === sep) row.push("");
+    else if (c === "\n") rows.push([""]);
   }
+  return rows.map(row => row.map(v => v.trim())).filter(row => row.some(Boolean));
+}
 
-  const lines = text.split(/\r?\n/).filter(Boolean);
-  if (lines.length < 2) return [];
-  const headers = splitCsvLine(lines[0]).map(h => h.toLowerCase().replace(/["\s]/g, ""));
-  return lines.slice(1).flatMap(line => {
-    const vals = splitCsvLine(line);
-    const row = Object.fromEntries(headers.map((h, i) => [h, vals[i] || ""]));
-    const customer = row.name || row.nome || row.customer || row.cliente || row["firstname"] || "";
+// Nomi delle colonne riconosciuti, in italiano e in inglese (Google, Outlook), senza spazi né accenti
+const CSV_COLUMNS = {
+  customer: ["name", "nome", "customer", "cliente", "nominativo", "contatto", "nomecliente", "firstname", "givenname"],
+  surname: ["cognome", "lastname", "familyname", "surname"],
+  activity: ["activity", "attivita", "company", "azienda", "ditta", "societa", "ragionesociale", "organization", "organizationname", "organization1name"],
+  location: ["location", "sede", "citta", "city", "comune", "localita", "paese", "cittauff", "cittaab", "businesscity", "homecity", "address1city"],
+  fullAddress: ["address", "indirizzo", "fulladdress", "indirizzocompleto", "via", "street", "viauff", "viaab", "businessstreet", "homestreet", "address1formatted"],
+  postal: ["cap", "zip", "postalcode", "capuff", "capab", "businesspostalcode", "homepostalcode"],
+  phones: ["phone", "tel", "telefono", "cellulare", "cell", "mobile", "mobilephone", "numero", "telefono1", "phone1", "phone1value", "phone2", "tel2", "telefono2",
+    "telefonofisso", "fisso", "telefonouff", "telefonoab", "businessphone", "workphone", "homephone", "phone2value"],
+  email: ["email", "mail", "postaelettronica", "indirizzopostaelettronica", "emailaddress", "email1value"],
+  notes: ["notes", "note", "annotazioni"]
+};
+
+function parseCsv(text) {
+  const [head = [], ...rows] = csvRows(text), names = head.map(h => plainText(h).replace(/[^a-z0-9]/g, ""));
+  const columns = Object.entries(CSV_COLUMNS).map(([key, known]) => [key, known.map(n => names.indexOf(n)).filter(i => i >= 0)]);
+  return rows.flatMap(row => {
+    const all = Object.fromEntries(columns.map(([key, at]) => [key, at.map(i => row[i]).filter(Boolean)]));
+    const v = Object.fromEntries(columns.map(([key]) => [key, all[key][0] || ""]));
+    const customer = [v.customer, v.surname].filter(Boolean).join(" ") || v.activity;
     if (!customer) return [];
+    const { activity, location, email, notes, postal } = v, town = [postal, location].filter(Boolean).join(" ");
+    const [phone, phone2] = [...new Set(all.phones)].sort((a, b) => (detectPhoneType(b) === "cell") - (detectPhoneType(a) === "cell")); // prima il cellulare
     return [{
-      customer,
-      location: row.company || row.azienda || row.sede || row.location || "",
-      fullAddress: row.address || row.indirizzo || row.full_address || "",
-      phone: row.phone || row.tel || row.telefono || row["mobilephone"] || row["mobile"] || "",
-      phoneType: "cell",
-      phone2: row.phone2 || row.tel2 || row["homephone"] || row["workphone"] || "",
-      phone2Type: "fisso",
-      email: row.email || "",
-      addressType: "customer"
+      customer, activity: activity === customer ? "" : activity, location, email, notes,
+      fullAddress: [v.fullAddress, !plainText(v.fullAddress).includes(plainText(location)) && town].filter(Boolean).join(", "),
+      phone, phoneType: detectPhoneType(phone), phone2, phone2Type: detectPhoneType(phone2)
     }];
   });
 }
 
-function startImportWizard(contacts) {
-  if (!contacts.length) { showToast("Nessun contatto trovato nel file"); return; }
-  state.importWizard = { contacts, index: 0, saved: 0, skipped: 0 };
-  loadWizardContact(0);
-  setActiveTab("archive");
-  renderArchive();
-}
-
-// Contatto da importare già presente: stesso nome e, se indicato, stesso indirizzo.
-function inArchive(contact) {
-  const norm = s => String(s || "").trim().toLowerCase();
-  if (!norm(contact.customer)) return false;
-  return state.allAddresses.some(a => norm(a.customer) === norm(contact.customer)
-    && (!norm(contact.fullAddress) || !norm(a.fullAddress) || norm(a.fullAddress) === norm(contact.fullAddress)));
-}
-
-function loadWizardContact(index) {
-  const c = state.importWizard.contacts[index];
-  state.addressForm = {
-    ...emptyForm,
-    customer:   c.customer   || "",
-    activity:   c.activity   || "",
-    location:   c.location   || "",
-    fullAddress: c.fullAddress || "",
-    phone:      c.phone      || "",
-    phoneType:  c.phoneType  || "cell",
-    phone2:     c.phone2     || "",
-    phone2Type: c.phone2Type || "fisso",
-    email:      c.email      || "",
-    addressType: c.addressType || "customer"
-  };
-}
-
-function advanceWizard(wasSaved = true) {
-  const w = state.importWizard;
-  if (w && wasSaved) w.saved++;
-  const next = w ? w.index + 1 : 0;
-  if (!w || next >= w.contacts.length) {
-    const summary = w ? `${w.saved} salvati, ${w.skipped} saltati` : "";
-    state.importWizard = null;
-    state.addressForm = { ...emptyForm };
-    refreshAllData().then(() => renderArchive());
-    showToast(`Importazione completata — ${summary}`);
-    return;
-  }
-  w.index = next;
-  loadWizardContact(next);
-  renderArchive();
-  // Scroll form into view on mobile
-  setTimeout(() => document.getElementById("address-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
-}
-
-async function importFromContactPicker() {
-  document.querySelector("#vcf-input")?.click();
-}
-
-async function importFromVcf(file) {
-  showSpinner("Lettura file…");
-  try {
-    const text = await file.text();
-    const contacts = file.name.toLowerCase().endsWith(".csv") ? parseCsv(text) : parseVcf(text);
-    hideSpinner();
-    startImportWizard(contacts);
-  } catch {
-    hideSpinner();
-    showToast("Errore lettura file");
-  }
-}
+// ── dalla rubrica di Google ──
 
 let _gsiLoadPromise = null;
 
@@ -6773,42 +7090,14 @@ function loadGsiScript() {
 }
 
 function mapGoogleConnection(conn) {
-  const name = conn.names?.[0];
-  const org = conn.organizations?.[0];
-  const email = conn.emailAddresses?.[0]?.value || "";
-  const phones = conn.phoneNumbers || [];
-  const addr = conn.addresses?.[0];
-
-  const customer = name ? [name.givenName, name.familyName].filter(Boolean).join(" ") : "";
-  const activity = org?.name || "";
-
-  let phone = "", phoneType = "mobile", phoneName = "";
-  let phone2 = "", phone2Type = "mobile", phone2Name = "";
-
-  if (phones[0]) {
-    phone = phones[0].value || "";
-    phoneType = phones[0].type === "home" ? "fisso" : phones[0].type === "other" ? "altro" : "mobile";
-    phoneName = phones[0].formattedType || "";
-  }
-  if (phones[1]) {
-    phone2 = phones[1].value || "";
-    phone2Type = phones[1].type === "home" ? "fisso" : phones[1].type === "other" ? "altro" : "mobile";
-    phone2Name = phones[1].formattedType || "";
-  }
-
-  let fullAddress = "", street = "", city = "", postalCode = "", province = "";
-  if (addr) {
-    street = [addr.streetAddress, addr.extendedAddress].filter(Boolean).join(", ");
-    city = addr.city || "";
-    postalCode = addr.postalCode || "";
-    province = addr.region || "";
-    fullAddress = [street, postalCode, city, province].filter(Boolean).join(" ").trim()
-      || addr.formattedValue || "";
-  }
-
-  return { customer, activity, location: "", fullAddress, street, city, postalCode, province,
-    country: "Italia", phone, phoneType, phoneName, phone2, phone2Type, phone2Name,
-    email, notes: "", lat: null, lng: null };
+  const name = conn.names?.[0], addr = conn.addresses?.[0], [one, two] = conn.phoneNumbers || [];
+  const activity = conn.organizations?.[0]?.name || "", type = p => p?.type === "other" ? "altro" : detectPhoneType(p?.value);
+  return {
+    customer: [name?.givenName, name?.familyName].filter(Boolean).join(" ") || activity, activity, location: addr?.city || "",
+    fullAddress: [addr?.streetAddress, addr?.extendedAddress, [addr?.postalCode, addr?.city].filter(Boolean).join(" "), addr?.region].filter(Boolean).join(", ") || addr?.formattedValue || "",
+    phone: one?.value || "", phoneType: type(one), phone2: two?.value || "", phone2Type: type(two),
+    email: conn.emailAddresses?.[0]?.value || ""
+  };
 }
 
 async function fetchGoogleConnections(token) {
@@ -6821,7 +7110,7 @@ async function fetchGoogleConnections(token) {
     if (pageToken) url.searchParams.set("pageToken", pageToken);
 
     const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-    if (!response.ok) throw new Error(`People API error ${response.status}`);
+    if (!response.ok) throw new Error(`errore ${response.status}`);
     const data = await response.json();
     for (const conn of data.connections || []) allConnections.push(conn);
     pageToken = data.nextPageToken || "";
@@ -6829,270 +7118,65 @@ async function fetchGoogleConnections(token) {
   return allConnections;
 }
 
-function showGoogleContactsSelector(rawContacts) {
-  const existing = new Set(state.addresses.map(a => a.customer.toLowerCase().trim()));
-  state.googleContactsData = {
-    contacts: rawContacts.map(c => ({ ...c, _dup: existing.has(c.customer.toLowerCase().trim()), _selected: false })),
-    search: "",
-    allSelected: false
-  };
-  state.activeTab = "google-contacts";
-  render();
-}
-
-function renderGoogleContactsTab() {
-  const data = state.googleContactsData;
-  if (!data) { setActiveTab("archive"); return; }
-
-  const { contacts, search, allSelected } = data;
-  const q = search.trim().toLowerCase();
-  const filtered = q
-    ? contacts.filter(c => (c.customer + c.phone + c.email + c.fullAddress + c.activity).toLowerCase().includes(q))
-    : contacts;
-
-  const selectedCount = contacts.filter(c => c._selected).length;
-
-  app.innerHTML = `
-    <section class="grid" style="display:flex;flex-direction:column;height:100%;">
-      <div class="panel" style="display:flex;flex-direction:column;flex:1;min-height:0;">
-        <div class="section-head">
-          <button class="btn ghost" id="gc-back">← Indietro</button>
-          <h2 style="flex:1;text-align:center;">Contatti Google</h2>
-          <span class="stop-meta" style="white-space:nowrap;">${contacts.length} totali</span>
-        </div>
-
-        <div style="display:flex;gap:8px;padding:10px 0;flex-wrap:wrap;align-items:center;">
-          <input id="gc-search" placeholder="Cerca per nome, telefono, email…"
-            value="${escapeHtml(search)}" style="flex:1;min-width:160px;" autocomplete="off" />
-          <button class="btn" id="gc-toggle-all" style="white-space:nowrap;">
-            ${allSelected ? "Deseleziona tutti" : "Seleziona tutti"}
-          </button>
-        </div>
-
-        <div class="stop-meta" style="padding:2px 0 8px;">
-          ${selectedCount > 0 ? `<b>${selectedCount}</b> selezionati` : "Nessun contatto selezionato"}
-          ${q ? ` · ${filtered.length} risultati` : ""}
-        </div>
-
-        <div style="flex:1;overflow-y:auto;display:grid;gap:6px;padding-bottom:4px;">
-          ${filtered.length === 0
-            ? `<div class="empty">Nessun risultato</div>`
-            : filtered.map(c => {
-                const idx = contacts.indexOf(c);
-                return `
-                <label class="import-contact-row${c._dup ? " import-dup" : ""}${c._selected ? " import-selected" : ""}"
-                  style="cursor:pointer;">
-                  <input type="checkbox" class="gc-cb" data-idx="${idx}"
-                    ${c._selected ? "checked" : ""}
-                    style="width:18px;min-height:18px;height:18px;flex-shrink:0;" />
-                  <div style="min-width:0;flex:1;">
-                    <div style="font-weight:700;font-size:0.9rem;">
-                      ${escapeHtml(c.customer || c.email || c.phone)}
-                      ${c.activity ? `<span style="font-weight:400;color:var(--muted)"> — ${escapeHtml(c.activity)}</span>` : ""}
-                      ${c._dup ? ' <span class="badge" style="font-size:0.7rem;vertical-align:middle;">già presente</span>' : ""}
-                    </div>
-                    ${c.phone ? `<div class="stop-meta">${phoneIcon(c.phoneType)} ${escapeHtml(c.phone)}${c.phone2 ? ` · ${escapeHtml(c.phone2)}` : ""}</div>` : ""}
-                    ${c.email ? `<div class="stop-meta">${I.email(12)} ${escapeHtml(c.email)}</div>` : ""}
-                    ${c.fullAddress ? `<div class="stop-meta">${I.location(12)} ${escapeHtml(c.fullAddress)}</div>` : ""}
-                  </div>
-                </label>`;
-              }).join("")}
-        </div>
-
-        <div style="padding-top:12px;border-top:1px solid var(--line);display:flex;gap:8px;">
-          <button class="btn" id="gc-back-btn">Annulla</button>
-          <button class="btn primary" id="gc-confirm-btn" style="flex:1;"
-            ${selectedCount === 0 ? "disabled" : ""}>
-            Importa ${selectedCount > 0 ? selectedCount : ""} selezionati →
-          </button>
-        </div>
-      </div>
-    </section>`;
-}
-
-async function importFromGoogleContacts() {
-  if (!state.googleClientId) { showToast("Google Client ID non configurato"); return; }
-
-  const loaded = await loadGsiScript();
-  if (!loaded) { showToast("Impossibile caricare Google Sign-In"); return; }
-
-  return new Promise(resolve => {
-    const client = google.accounts.oauth2.initTokenClient({
-      client_id: state.googleClientId,
-      scope: "https://www.googleapis.com/auth/contacts.readonly",
-      callback: async tokenResponse => {
-        if (tokenResponse.error) { showToast("Accesso Google negato"); resolve(); return; }
-        showSpinner("Importazione contatti Google…");
-        try {
-          const connections = await fetchGoogleConnections(tokenResponse.access_token);
-          hideSpinner();
-          if (!connections.length) { showToast("Nessun contatto trovato"); resolve(); return; }
-          const contacts = connections
-            .map(mapGoogleConnection)
-            .filter(c => c.customer || c.phone || c.email);
-          showGoogleContactsSelector(contacts);
-        } catch (err) {
-          hideSpinner();
-          showToast("Errore importazione: " + err.message);
-        }
-        resolve();
-      }
-    });
-    client.requestAccessToken({ prompt: "consent" });
-  });
-}
-
-// ── save address form ─────────────────────────────────────────────────────────
-
-// Contenuto del modulo contatto. Scritto nello stato a ogni modifica (syncForms): cercare,
-// selezionare, eliminare o tornare da un'altra scheda ridisegna l'archivio, e prima cancellava il
-// contatto che si stava scrivendo.
-function readAddressForm(form) {
-  const v = readForm(form);
-  return {
-    customer: v.customer, activity: v.activity || "", location: v.location, fullAddress: v.fullAddress,
-    addressType: v.addressType || "customer",
-    phone: v.phone || "", phoneType: v.phoneType || "cell", phoneName: v.phoneName || "",
-    phone2: v.phone2 || "", phone2Type: v.phone2Type || "fisso", phone2Name: v.phone2Name || "",
-    phonePreferred: v.phonePreferred || "phone",
-    email: v.email || "", notes: v.notes,
-    weeklyHours: readWeeklyHours(form),
-    defaultDuration: hhmmToMins(snapTime5(v.defaultDuration)) || 45,
-    lat: v.lat ? Number(v.lat) : null, lng: v.lng ? Number(v.lng) : null,
-    isRestStop: form.elements.isRestStop?.checked ?? false,
-    isLunchStop: form.elements.isLunchStop?.checked ?? false
-  };
-}
-
-function syncAddressForm(form = document.getElementById("address-form")) {
-  if (form) state.addressForm = { ...state.addressForm, ...readAddressForm(form) };
-}
-
-// Scrive valori nel modulo contatto e lo ridisegna, senza toccare il resto di ciò che è a schermo.
-function patchAddressForm(changes) {
-  syncAddressForm();
-  state.addressForm = { ...state.addressForm, ...changes };
-  const top = getScroll();
-  renderArchive();
-  setScroll(top);
-}
-
-// Sul telefono il modulo sta sotto l'elenco: "Nuovo" e "Modifica" ci portano, "Annulla" e "Salva"
-// riportano dove si era.
-function openAddressForm(contact) {
-  state.archiveReturnTo = getScroll();
-  // Contatti di vecchia data: gli orari valgono per tutti i giorni ma non sono nella tabella
-  // settimanale, e il primo salvataggio li cancellava.
-  const old = contact && !contact.weeklyHours && (contact.openMorning || contact.openAfternoon);
-  const everyDay = old && {
-    closed: false, continuous: Boolean(!contact.closeMorning && !contact.openAfternoon && contact.closeAfternoon),
-    openMorning: contact.openMorning || "", closeMorning: contact.closeMorning || "",
-    openAfternoon: contact.openAfternoon || "", closeAfternoon: contact.closeAfternoon || ""
-  };
-  state.addressForm = { ...emptyForm, ...contact, ...(old ? { weeklyHours: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [d, everyDay])) } : {}) };
-  renderArchive();
-  requestAnimationFrame(() => document.getElementById("address-form")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-}
-
-function closeAddressForm() {
-  state.addressForm = { ...emptyForm };
-  render();
-  if (state.archiveReturnTo != null) setScroll(state.archiveReturnTo);
-  state.archiveReturnTo = null;
-}
-
-async function saveAddressForm(form) {
-  // Guardia anti doppio-submit: un secondo tap su "Salva" mentre il primo è ancora in corso
-  // (tipico con server lento) NON deve creare un doppione. Rimane attiva per tutta la durata,
-  // incluso il refresh finale, così la scheda non si duplica mai per una modifica.
-  if (state._savingAddress) return false;
-  state._savingAddress = true;
-  try {
-    const payload = readAddressForm(form);
-    // Derive legacy fields from Mon or first working day for backward compat
-    Object.assign(payload, deriveHoursFromWeekly(payload.weeklyHours));
-    const id = state.addressForm.id;
-    const before = id ? addressById(id) : null;
-    // Indirizzo riscritto a mano ma GPS rimasto quello di prima: il navigatore usa il GPS, quindi
-    // continuerebbe a portare al vecchio posto.
-    const sameSpot = before && before.lat != null && Number(before.lat) === payload.lat && Number(before.lng) === payload.lng;
-    if (sameSpot && payload.fullAddress.trim() !== (before.fullAddress || "").trim()
-        && confirm("L'indirizzo è cambiato, ma la posizione sulla mappa è ancora quella di prima.\n\nOK = la aggiorno al nuovo indirizzo\nAnnulla = tengo il punto attuale")) {
-      payload.lat = null; payload.lng = null; // senza coordinate le ricalcola il server
+async function importFromGoogle() {
+  if (!await loadGsiScript()) { showToast("L'accesso a Google non si apre: controlla la connessione"); return; }
+  google.accounts.oauth2.initTokenClient({
+    client_id: state.googleClientId,
+    scope: "https://www.googleapis.com/auth/contacts.readonly",
+    callback: async ({ error, access_token: token }) => {
+      if (error) { showToast("Accesso a Google negato"); return; }
+      showSpinner("Leggo la rubrica di Google…");
+      let contacts = null;
+      try {
+        contacts = (await fetchGoogleConnections(token)).map(mapGoogleConnection).filter(c => c.customer || c.phone || c.email)
+          .map(c => ({ ...c, customer: c.customer || c.email || c.phone })).sort((a, b) => a.customer.localeCompare(b.customer, "it"));
+      } catch (err) { showToast(`Rubrica di Google non letta: ${err.message}`, 5000); }
+      hideSpinner();
+      if (contacts?.length) openGooglePicker(contacts);
+      else if (contacts) showToast("Nella rubrica di Google non ci sono contatti");
     }
-    await api(id ? `/api/addresses/${id}` : "/api/addresses", { method: id ? "PUT" : "POST", body: JSON.stringify(payload) });
-    // Prima ricarica i dati (l'id resta valido durante l'attesa), POI azzera e ridisegna:
-    // così, se durante il refresh lento arriva un altro submit, resta una PUT, mai una POST.
-    await refreshAllData();
-    if (!state.importWizard) closeAddressForm();
-    showToast("Contatto salvato");
-    return true;
-  } finally {
-    state._savingAddress = false;
-  }
+  }).requestAccessToken({ prompt: "consent" });
 }
 
-// ── coordinate helpers ────────────────────────────────────────────────────────
-
-async function useCurrentPosition() {
-  if (!navigator.geolocation) { showToast("GPS non disponibile su questo dispositivo"); return; }
-  showToast("Lettura GPS…");
-  navigator.geolocation.getCurrentPosition(
-    pos => {
-      setCoordFields(pos.coords.latitude, pos.coords.longitude);
-      showToast(`Posizione acquisita: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
-    },
-    () => showToast("Impossibile ottenere la posizione. Controlla i permessi GPS."),
-    { enableHighAccuracy: true, timeout: 10000 }
-  );
-}
-
-
-// "Completa con Maps" nella scheda contatto: cerca il luogo che si sta scrivendo e ne riempie i campi
-// vuoti. La ricerca è per nome, vicino al punto se è già noto: prima, con le coordinate, si leggeva
-// solo l'indirizzo e gli orari del locale non arrivavano mai.
-function completeWithMaps() {
-  syncAddressForm();
-  const a = state.addressForm;
-  openMapPicker({
-    lat: a.lat, lng: a.lng, query: [a.activity || a.customer, a.fullAddress || a.location].filter(Boolean).join(" "),
-    onPick: point => point.place ? applyPlaceToForm(point.place) : setCoordFields(point.lat, point.lng, point.address)
+// Quali contatti importare: si parte da nessuno, quelli già in archivio sono segnati
+function openGooglePicker(contacts) {
+  const picked = new Set(), texts = new Map(contacts.map(c => [c, plainText([c.customer, c.activity, c.phone, c.phone2, c.email, c.fullAddress].join(" "))]));
+  let text = "", pages = 1;
+  const sheet = openSheet({ label: "Contatti di Google", tall: true, html: `
+    <div class="ui-sheet-top">
+      ${sheetHeadHtml("Contatti di Google", { action: `<button type="button" class="ui-btn ui-btn--main" id="gc-confirm">Importa</button>` })}
+      ${searchBoxHtml("gc-search", "Nome, telefono o email")}
+    </div>
+    <div class="ui-group" id="gc-list"></div>` });
+  const found = () => contacts.filter(c => plainText(text).split(/\s+/).every(w => texts.get(c).includes(w)));
+  const draw = () => {
+    const list = found(), shown = list.slice(0, pages * MAX_SUGGESTIONS), more = list.length - shown.length, all = list.length && list.every(c => picked.has(c));
+    const go = sheet.querySelector("#gc-confirm");
+    go.disabled = !picked.size;
+    go.textContent = picked.size ? `Importa (${picked.size})` : "Importa";
+    redraw(sheet.querySelector("#gc-list"), `
+      ${list.length ? `<button type="button" class="ui-link ui-link--left" id="gc-all">${all ? "Deseleziona" : "Seleziona"} tutti (${list.length})</button>` : ""}
+      <div class="ui-card">
+        ${shown.map(c => `<button type="button" class="ui-row" data-google="${contacts.indexOf(c)}" aria-pressed="${picked.has(c)}">
+          <span class="ui-check">${picked.has(c) ? I.check(15) : ""}</span>
+          <span class="ui-row-text"><b>${escapeHtml(c.customer)}</b><small>${[c.activity !== c.customer && c.activity, c.phone, c.email, c.fullAddress].filter(Boolean).map(escapeHtml).join(" · ") || "senza altri dati"}</small>
+            ${inArchive(c) ? `<small class="giro-warn">Già in archivio</small>` : ""}</span>
+        </button>`).join("") || `<p class="ui-none">Nessun contatto trovato.</p>`}
+        ${more ? `<button type="button" class="ui-link" id="gc-more">Mostra altri (${more})</button>` : ""}
+      </div>`);
+  };
+  sheet.addEventListener("click", e => {
+    const row = e.target.closest("[data-google]"), c = contacts[row?.dataset.google];
+    if (c) { if (!picked.delete(c)) picked.add(c); draw(); }
+    else if (e.target.closest("#gc-all")) { const list = found(), all = list.every(x => picked.has(x)); list.forEach(x => picked[all ? "delete" : "add"](x)); draw(); }
+    else if (e.target.closest("#gc-more")) { pages++; draw(); }
+    else if (e.target.closest("#gc-confirm")) startImport(contacts.filter(x => picked.has(x)));
   });
+  bindSearchBox(sheet, sheet.querySelector("#gc-search"), sheet.querySelector("#gc-list"), typed => { text = typed; pages = 1; draw(); });
+  draw();
 }
 
-function applyPlaceToForm(place, { moved = false } = {}) {
-  if (!document.getElementById("address-form")) return;
-  syncAddressForm();
-  const form = state.addressForm;
-  const spot = place.geometry?.location;
-  const next = {};
-  const fill = (key, value) => { if (value && !String(form[key] ?? "").trim()) next[key] = value; };
-  fill("customer", place.name);
-  if (form.customer && form.customer !== place.name) fill("activity", place.name);
-  fill("location", placeTown(place));
-  if (moved && place.formatted_address) next.fullAddress = place.formatted_address;
-  else fill("fullAddress", place.formatted_address);
-  const phone = place.formatted_phone_number || place.international_phone_number || "";
-  fill("phone", phone);
-  if (next.phone) next.phoneType = detectPhoneType(phone);
-  if (spot && (moved || form.lat == null || form.lat === "" || form.lng == null || form.lng === "")) {
-    next.lat = Number(spot.lat().toFixed(6));
-    next.lng = Number(spot.lng().toFixed(6));
-  }
-  const hours = googlePeriodsToWeeklyHours(place.opening_hours?.periods);
-  if (hours) next.weeklyHours = { ...hours, ...(form.weeklyHours || {}) }; // i giorni già compilati restano
-  patchAddressForm(next);
-  showToast(hours ? "Dati e orari compilati da Maps" : "Dati compilati — nessun orario disponibile su Maps");
-}
-
-// Coordinate scelte a mano (posizione attuale, punto toccato sulla mappa)
-function setCoordFields(lat, lng, address = "") {
-  syncAddressForm();
-  patchAddressForm({
-    lat: Number(Number(lat).toFixed(6)), lng: Number(Number(lng).toFixed(6)),
-    ...(address && !state.addressForm.fullAddress ? { fullAddress: address } : {})
-  });
-}
+// ── scegliere sulla mappa ─────────────────────────────────────────────────────
 
 // Mappa a tutto schermo per scegliere un punto: tocco, trascinamento, attività o ricerca. Chiama
 // `onPick({ label, address, lat, lng, weeklyHours, phone, place })` SOLO se qualcosa è stato scelto:
@@ -7131,17 +7215,12 @@ function openMapPicker({ lat, lng, query = "", breakType = "", saveAs = "", poin
     const point = await choice;
     if (!modal.isConnected) return;
     if (!point.address && !(pointOnly && !save)) { showToast("In quel punto non trovo un indirizzo: scegline uno vicino"); return; }
-    if (save) {
-      try {
-        const saved = await api("/api/addresses", { method: "POST", body: JSON.stringify({
-          customer: point.label || point.address, fullAddress: point.address, addressType: saveAs, lat: point.lat, lng: point.lng,
-          weeklyHours: point.weeklyHours, ...deriveHoursFromWeekly(point.weeklyHours),
-          phone: point.phone, phoneType: detectPhoneType(point.phone) || "cell",
-          defaultDuration: state.settings.defaultStopDuration || 45
-        }) });
-        state.allAddresses = [saved, ...state.allAddresses];
-      } catch (err) { showToast(err.message); return; }
-    }
+    if (save && !await saveContact({
+      customer: point.label || point.address, fullAddress: point.address, addressType: saveAs, lat: point.lat, lng: point.lng,
+      weeklyHours: point.weeklyHours, ...deriveHoursFromWeekly(point.weeklyHours),
+      phone: point.phone, phoneType: detectPhoneType(point.phone) || "cell",
+      defaultDuration: state.settings.defaultStopDuration || 45
+    })) return;
     close();
     onPick(point);
     if (save) showToast("Luogo salvato in archivio");
@@ -7296,28 +7375,14 @@ function openBreakPicker(rowIdx) {
 
 // ── events ────────────────────────────────────────────────────────────────────
 
-// I moduli scrivono SUBITO ogni modifica nello stato, prima di qualunque altro gestore: così
-// aggiungere o togliere una tappa, aprire la mappa o cambiare scheda non cancella ciò che si è
-// appena scritto.
-function syncFormOf(el) {
-  const form = el.closest?.("form");
-  if (form?.id === "address-form") syncAddressForm(form);
-}
-
+// Ogni schermata e ogni pannello ha i suoi gestori: qui stanno solo i comandi comuni e quelli del piano di più giorni.
 function bindEvents() {
   document.getElementById("menu-btn")?.addEventListener("click", () => openMenu());
   document.getElementById("route-back").addEventListener("click", goBack);
   document.getElementById("route-share").addEventListener("click", () => shareRoute(state.result.id));
   document.querySelector(".tabs").addEventListener("click", e => {
     const b = e.target.closest("[data-tab]");
-    if (b) {
-      // Reset archive state when leaving archive tab
-      if (b.dataset.tab !== "archive") {
-        state.addressSearch = "";
-        state.archiveShowAll = false;
-      }
-      openTab(b.dataset.tab);
-    }
+    if (b) openTab(b.dataset.tab);
   });
 
   // Scatti di 5 minuti su TUTTI i campi orario. Si arrotonda quando il campo si CHIUDE (blur) e
@@ -7333,77 +7398,6 @@ function bindEvents() {
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }, true);
 
-  app.addEventListener("input", e => syncFormOf(e.target));
-  app.addEventListener("change", e => syncFormOf(e.target));
-
-  app.addEventListener("input", e => {
-    // google contacts search
-    if (e.target.id === "gc-search" && state.googleContactsData) {
-      const q = e.target.value;
-      const cursor = e.target.selectionStart;
-      state.googleContactsData.search = q;
-      render();
-      const inp = document.getElementById("gc-search");
-      if (inp) { inp.focus(); inp.setSelectionRange(cursor, cursor); }
-      return;
-    }
-    // saved routes: ricerca per nome — aggiorna solo la lista (input resta montato → focus stabile)
-    if (e.target.id === "saved-search-name") {
-      state.savedSearch.name = e.target.value;
-      updateSavedList();
-      return;
-    }
-    // saved routes: ricerca per tappa
-    if (e.target.id === "saved-search-stop") {
-      state.savedSearch.stop = e.target.value;
-      updateSavedList();
-      return;
-    }
-    // archive search — aggiorna solo la lista, MAI l'input: niente scroll-jump
-    if (e.target.id === "archive-search") {
-      const q = e.target.value;
-      state.addressSearch = q;
-      state.addresses = q ? rankAddressMatches(state.allAddresses, q) : [];
-      const listEl = document.querySelector(".archive-list");
-      if (listEl) listEl.innerHTML = buildArchiveListHTML();
-      else renderArchive();
-      // Conferma con server dopo 400 ms; aggiorna lista solo se i risultati cambiano
-      clearTimeout(state._archiveSearchTimer);
-      const prevIds = state.addresses.map(a => a.id).join(",");
-      state._archiveSearchTimer = setTimeout(() => {
-        refreshAddresses().then(() => {
-          const newIds = state.addresses.map(a => a.id).join(",");
-          if (newIds !== prevIds) {
-            const el = document.querySelector(".archive-list");
-            if (el) el.innerHTML = buildArchiveListHTML();
-          }
-        });
-      }, 400);
-    }
-  });
-
-  app.addEventListener("change", e => {
-    // saved routes: filtri data / condivisione — aggiorna solo la lista
-    if (e.target.id === "saved-search-from") { state.savedSearch.dateFrom = e.target.value; updateSavedList(); return; }
-    if (e.target.id === "saved-search-to") { state.savedSearch.dateTo = e.target.value; updateSavedList(); return; }
-    if (e.target.id === "saved-search-shared") { state.savedSearch.shared = e.target.value; updateSavedList(); return; }
-    // saved routes: sposta un giro in una cartella (o toglilo) — sincronizzato
-    const moveSel = e.target.closest("[data-move-route]");
-    if (moveSel) {
-      const id = moveSel.dataset.moveRoute;
-      const val = moveSel.value;
-      (async () => {
-        try {
-          await api(`/api/routes/${id}/folder`, { method: "PUT", body: JSON.stringify({ folderId: val || null }) });
-          await refreshSavedRoutes();
-          renderSaved(); // il giro può lasciare la vista corrente: re-render completo
-          showToast(val ? "Spostato nella cartella" : "Tolto dalla cartella");
-        } catch (err) { showToast(err.message); }
-      })();
-      return;
-    }
-  });
-
   app.addEventListener("pointerdown", mdPointerDown);
 
   app.addEventListener("click", async e => {
@@ -7415,146 +7409,6 @@ function bindEvents() {
       const log = state.resultMultiDay?.debug;
       if (!log?.length) { showToast("Nessuna diagnostica disponibile"); return; }
       navigator.clipboard.writeText(log.join("\n")).then(() => showToast("Diagnostica copiata")).catch(() => showToast("Errore copia"));
-      return;
-    }
-
-    // show all archive contacts
-    if (e.target.closest("#show-all-addresses")) {
-      state.archiveShowAll = true;
-      await refreshAllData();
-      renderArchive();
-      return;
-    }
-
-    // hide / reset archive
-    if (e.target.closest("#hide-all-addresses")) {
-      state.archiveShowAll = false;
-      state.addressSearch = "";
-      state.addresses = [];
-      renderArchive();
-      return;
-    }
-
-    if (e.target.closest("#refresh-routes")) {
-      const [routesOk, foldersOk] = await Promise.all([refreshSavedRoutes(), refreshFolders()]);
-      if (state.activeTab === "saved") renderSaved();
-      showToast(routesOk && foldersOk ? "Aggiornato" : "Elenco non aggiornato: controlla la connessione e riprova");
-      return;
-    }
-
-    // cartelle: crea
-    if (e.target.closest("#folder-create")) {
-      const name = window.prompt("Nome della nuova cartella:");
-      if (name && name.trim()) {
-        try {
-          await api("/api/folders", { method: "POST", body: JSON.stringify({ name: name.trim() }) });
-          await refreshFolders();
-          renderSaved();
-        } catch (err) { showToast(err.message); }
-      }
-      return;
-    }
-    // cartelle: apri
-    const folderOpenBtn = e.target.closest("[data-folder-open]");
-    if (folderOpenBtn) {
-      state.savedFolderId = folderOpenBtn.dataset.folderOpen;
-      renderSaved();
-      return;
-    }
-    // cartelle: torna alla radice
-    if (e.target.closest("#saved-folder-back")) {
-      state.savedFolderId = null;
-      renderSaved();
-      return;
-    }
-    // cartelle: rinomina
-    const folderRenBtn = e.target.closest("[data-folder-rename]");
-    if (folderRenBtn) {
-      const fld = folderById(folderRenBtn.dataset.folderRename);
-      if (!fld) return;
-      const name = window.prompt("Nuovo nome cartella:", fld.name);
-      if (name && name.trim()) {
-        try {
-          await api(`/api/folders/${fld.id}`, { method: "PUT", body: JSON.stringify({ name: name.trim() }) });
-          await refreshFolders();
-          renderSaved();
-        } catch (err) { showToast(err.message); }
-      }
-      return;
-    }
-    // cartelle: elimina (i giri NON vengono cancellati → tornano "senza cartella")
-    const folderDelBtn = e.target.closest("[data-folder-delete]");
-    if (folderDelBtn) {
-      const fld = folderById(folderDelBtn.dataset.folderDelete);
-      if (!fld) return;
-      const n = routesInFolder(fld.id).length;
-      if (!confirm(`Eliminare la cartella "${fld.name}"?${n ? ` I ${n} giri torneranno "senza cartella".` : ""}`)) return;
-      try {
-        await api(`/api/folders/${fld.id}`, { method: "DELETE" });
-        if (String(state.savedFolderId) === String(fld.id)) state.savedFolderId = null;
-        await refreshFolders();
-        await refreshSavedRoutes(); // i giri hanno perso l'assegnazione
-        renderSaved();
-        showToast("Cartella eliminata");
-      } catch (err) { showToast(err.message); }
-      return;
-    }
-    // ricerca: azzera filtri
-    if (e.target.closest("#saved-search-clear")) {
-      state.savedSearch = { name: "", dateFrom: "", dateTo: "", stop: "", shared: "all" };
-      renderSaved();
-      return;
-    }
-
-    const shareRouteBtn = e.target.closest("[data-share-route]");
-    if (shareRouteBtn) {
-      await shareRoute(shareRouteBtn.dataset.shareRoute);
-      return;
-    }
-
-    const renameRoute = e.target.closest("[data-rename-route]");
-    if (renameRoute) {
-      const id = renameRoute.dataset.renameRoute;
-      const current = state.savedRoutes.find(r => String(r.id) === String(id))?.name || "";
-      const name = window.prompt("Nuovo nome giro:", current)?.trim();
-      if (!name) return;
-      try {
-        await api(`/api/routes/${id}`, { method: "PUT", body: JSON.stringify({ name }) });
-        if (String(state.result?.id) === String(id)) state.result.name = name;
-        await refreshSavedRoutes();
-        renderSaved();
-      } catch (err) { showToast(err.message); }
-      return;
-    }
-
-    const deleteRoute = e.target.closest("[data-delete-route]");
-    if (deleteRoute) {
-      if (!confirm("Eliminare questo giro?")) return;
-      const id = deleteRoute.dataset.deleteRoute;
-      try {
-        await api(`/api/routes/${id}`, { method: "DELETE" });
-        // Se era aperto, un ricalcolo lo avrebbe fatto riapparire.
-        if (String(state.result?.id) === String(id)) Object.assign(state, { result: null, giroTab: null });
-        dropMarks(id);
-        await refreshSavedRoutes();
-        renderSaved();
-      } catch (err) { showToast(err.message); }
-      return;
-    }
-
-    const duplicate = e.target.closest("[data-duplicate-route]");
-    if (duplicate) {
-      try {
-        await duplicateRoute(duplicate.dataset.duplicateRoute);
-        renderSaved();
-        showToast("Giro duplicato");
-      } catch (err) { showToast(err.message); }
-      return;
-    }
-
-    const openRoute = e.target.closest("[data-open-route]");
-    if (openRoute) {
-      await openSavedRoute(openRoute.dataset.openRoute);
       return;
     }
 
@@ -7571,311 +7425,9 @@ function bindEvents() {
     const mdDownBtn = e.target.closest("[data-md-down]");
     if (mdDownBtn) { mdMove(mdDownBtn.getAttribute("data-md-down"), "down"); return; }
     if (e.target.closest("#md-recalc")) { await planMultiDayRecalc(); return; }
-    const checkOpening = e.target.closest("[data-check-opening]");
-    if (checkOpening) {
-      const id = checkOpening.dataset.checkOpening;
-      const statusEl = document.getElementById(`opening-status-${id}`);
-      if (!statusEl) return;
-      if (statusEl.style.display !== "none") { statusEl.style.display = "none"; return; }
-      statusEl.style.display = "block";
-      statusEl.textContent = "⏳ Verifica in corso…";
-      try {
-        const data = await api(`/api/addresses/${id}/opening`); // senza data = adesso, in Italia
-        const status = data.isOpen === true ? "🟢 Aperto ora" : data.isOpen === false ? "🔴 Chiuso ora" : "⚫ Orari non indicati su Google";
-        statusEl.innerHTML = `<span class="opening-badge">${status}</span>${data.dayText ? `<span class="opening-hours-today">${escapeHtml(data.dayText)}</span>` : ""}`;
-      } catch (err) {
-        statusEl.textContent = err.message || "Orari non disponibili";
-      }
-      return;
-    }
-
-    const editAddr = e.target.closest("[data-edit-address]");
-    if (editAddr) {
-      const addr = state.allAddresses.find(a => String(a.id) === editAddr.dataset.editAddress) || state.addresses.find(a => String(a.id) === editAddr.dataset.editAddress);
-      if (!addr || addr.id == null) { showToast("Contatto non trovato, riprova"); return; } // niente form senza id → niente doppione al salvataggio
-      openAddressForm(addr);
-      return;
-    }
-
-    // Costs: add operator
-    if (e.target.closest("#rv-add-operator")) {
-      const r = state.resultCostRates || defaultCostRates();
-      const ops = [...(r.operators || [{ workHourRate: r.workHourRate ?? 22 }])];
-      if (ops.length < 8) ops.push({ workHourRate: ops[ops.length - 1]?.workHourRate ?? state.settings.workHourRate ?? 22 });
-      state.resultCostRates = { ...r, operators: ops };
-      renderResult();
-      return;
-    }
-    // Costs: remove operator
-    const removeOp = e.target.closest("[data-remove-operator]");
-    if (removeOp) {
-      const idx = Number(removeOp.dataset.removeOperator);
-      const r = state.resultCostRates || defaultCostRates();
-      const ops = [...(r.operators || [])];
-      if (ops.length > 1) ops.splice(idx, 1);
-      state.resultCostRates = { ...r, operators: ops };
-      renderResult();
-      return;
-    }
-
-    // Archive: start select mode (carica tutti i contatti se non già visibili)
-    if (e.target.closest("#archive-start-select")) {
-      if (!state.archiveShowAll && !state.addressSearch) {
-        state.archiveShowAll = true;
-        await refreshAllData();
-      }
-      state.archiveSelectMode = true;
-      state.archiveSelected = new Set();
-      state.archiveDeletePending = null;
-      renderArchive();
-      return;
-    }
-    // Archive: cancel select mode
-    if (e.target.closest("#archive-cancel-select")) {
-      state.archiveSelectMode = false;
-      state.archiveSelected = new Set();
-      renderArchive();
-      return;
-    }
-    // Archive: select all
-    if (e.target.closest("#archive-select-all")) {
-      if (state.archiveSelected.size === state.addresses.length) {
-        state.archiveSelected = new Set();
-      } else {
-        state.archiveSelected = new Set(state.addresses.map(a => String(a.id)));
-      }
-      renderArchive();
-      return;
-    }
-    // Archive: bulk delete selected
-    if (e.target.closest("#archive-delete-selected")) {
-      const ids = [...state.archiveSelected];
-      if (!ids.length) return;
-      if (!confirm(`Eliminare ${ids.length === 1 ? "il contatto selezionato" : `i ${ids.length} contatti selezionati`}? Non si può annullare.`)) return;
-      showSpinner(`Eliminazione ${ids.length} contatt${ids.length === 1 ? "o" : "i"}…`);
-      try {
-        // Pochi alla volta: con molti contatti insieme il database rifiutava una parte delle richieste.
-        const failed = [];
-        for (let i = 0; i < ids.length; i += 5) {
-          await Promise.all(ids.slice(i, i + 5).map(id => api(`/api/addresses/${id}`, { method: "DELETE" }).catch(err => failed.push({ id, err }))));
-        }
-        await refreshAllData();
-        state.archiveSelected = new Set(failed.map(f => f.id));
-        state.archiveSelectMode = failed.length > 0;
-        const done = ids.length - failed.length;
-        showToast(failed.length ? `${done} eliminati, ${failed.length} no: ${failed[0].err.message}` : `${done} contatt${done === 1 ? "o eliminato" : "i eliminati"}`, failed.length ? 5000 : undefined);
-      } finally {
-        hideSpinner();
-        renderArchive();
-      }
-      return;
-    }
-    // Archive: toggle card in select mode
-    const selCard = e.target.closest("[data-select-address]");
-    if (selCard && state.archiveSelectMode) {
-      const id = String(selCard.dataset.selectAddress);
-      if (state.archiveSelected.has(id)) state.archiveSelected.delete(id);
-      else state.archiveSelected.add(id);
-      renderArchive();
-      return;
-    }
-    // Archive: single delete (first click → pending confirm)
-    const delAddr = e.target.closest("[data-delete-address]");
-    if (delAddr) {
-      state.archiveDeletePending = String(delAddr.dataset.deleteAddress);
-      renderArchive();
-      return;
-    }
-    // Archive: confirm single delete
-    const confirmDel = e.target.closest("[data-confirm-delete-address]");
-    if (confirmDel) {
-      const id = confirmDel.dataset.confirmDeleteAddress;
-      try {
-        await api(`/api/addresses/${id}`, { method: "DELETE" });
-        state.archiveDeletePending = null;
-        await refreshAllData();
-        renderArchive();
-        showToast("Contatto eliminato");
-      } catch (err) {
-        state.archiveDeletePending = null;
-        showToast("Errore: " + err.message);
-        renderArchive();
-      }
-      return;
-    }
-    // Archive: cancel single delete
-    if (e.target.closest("[data-cancel-delete-address]")) {
-      state.archiveDeletePending = null;
-      renderArchive();
-      return;
-    }
-
-    const vcalNav = e.target.closest("[data-vcal-nav]");
-    if (vcalNav) {
-      const [addrId, y, m] = vcalNav.dataset.vcalNav.split(":");
-      state.visitCalendar[addrId] = { year: Number(y), month: Number(m) };
-      const calContainer = vcalNav.closest(".visit-history-details");
-      if (calContainer) {
-        const body = calContainer.querySelector(".visit-cal-body");
-        if (body) body.innerHTML = renderVisitCalendar(addrId);
-      }
-      return;
-    }
-
-    const visitRow = e.target.closest("[data-load-route]");
-    if (visitRow) {
-      await openSavedRoute(visitRow.dataset.loadRoute);
-      return;
-    }
-
-    if (e.target.closest("#new-address")) { openAddressForm(null); return; }
-    if (e.target.closest("#cancel-address")) { closeAddressForm(); return; }
-
-    if (e.target.closest("#use-current-pos")) { useCurrentPosition(); return; }
-    if (e.target.closest("#open-map-picker")) {
-      syncAddressForm();
-      openMapPicker({
-        lat: state.addressForm.lat, lng: state.addressForm.lng, pointOnly: true,
-        onPick: ({ lat, lng, address, place }) => {
-          if (place) { applyPlaceToForm(place, { moved: true }); return; }
-          setCoordFields(lat, lng, address);
-          showToast("Posizione aggiornata");
-        }
-      });
-      return;
-    }
-
-    if (e.target.closest("#complete-with-maps-btn")) { completeWithMaps(); return; }
-    if (hoursClick(e)) { syncFormOf(e.target); return; }
-
-    if (e.target.closest("#import-contacts")) {
-      await importFromContactPicker();
-      return;
-    }
-
-    if (e.target.closest("#import-google-contacts")) {
-      await importFromGoogleContacts();
-      return;
-    }
-
-    if (e.target.closest("#gc-back") || e.target.closest("#gc-back-btn")) {
-      state.googleContactsData = null;
-      setActiveTab("archive");
-      return;
-    }
-
-    if (e.target.closest("#gc-toggle-all")) {
-      const data = state.googleContactsData;
-      if (!data) return;
-      data.allSelected = !data.allSelected;
-      data.contacts.forEach(c => { c._selected = data.allSelected; });
-      render();
-      return;
-    }
-
-    if (e.target.closest("#gc-confirm-btn")) {
-      const data = state.googleContactsData;
-      if (!data) return;
-      const selected = data.contacts.filter(c => c._selected).map(c => { const copy = { ...c }; delete copy._dup; delete copy._selected; return copy; });
-      if (!selected.length) { showToast("Nessun contatto selezionato"); return; }
-      state.googleContactsData = null;
-      startImportWizard(selected);
-      return;
-    }
-
-    if (e.target.classList.contains("gc-cb")) {
-      const data = state.googleContactsData;
-      if (!data) return;
-      const idx = Number(e.target.dataset.idx);
-      data.contacts[idx]._selected = e.target.checked;
-      data.allSelected = data.contacts.every(c => c._selected);
-      // aggiorna solo contatore e pulsante senza re-render completo
-      const countEl = document.querySelector(".stop-meta b");
-      const confirmBtn = document.querySelector("#gc-confirm-btn");
-      const toggleBtn = document.querySelector("#gc-toggle-all");
-      const selectedCount = data.contacts.filter(c => c._selected).length;
-      if (countEl?.closest(".stop-meta")) {
-        const meta = document.querySelector("[style*='padding:2px']");
-        if (meta) meta.innerHTML = selectedCount > 0 ? `<b>${selectedCount}</b> selezionati` : "Nessun contatto selezionato";
-      }
-      if (confirmBtn) { confirmBtn.disabled = selectedCount === 0; confirmBtn.textContent = `Importa ${selectedCount > 0 ? selectedCount : ""} selezionati →`; }
-      if (toggleBtn) toggleBtn.textContent = data.allSelected ? "Deseleziona tutti" : "Seleziona tutti";
-      return;
-    }
-
   });
 
-  // Auto-detect phone/email from notes
-  app.addEventListener("blur", e => {
-    if (e.target.id !== "contact-notes") return;
-    const text = e.target.value || "";
-    const emailField = document.querySelector("#address-form [name=email]");
-    const phoneField = document.querySelector("#address-form [name=phone]");
-    if (emailField && !emailField.value) {
-      const emailMatch = text.match(/[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/);
-      if (emailMatch) { emailField.value = emailMatch[0]; showToast("Email trovata nelle note"); }
-    }
-    if (phoneField && !phoneField.value) {
-      const phoneMatch = text.match(/(?:\+39[\s.-]?)?(?:0\d{1,4}[\s.\-]?\d{4,8}|3\d{2}[\s.\-]?\d{6,7})/);
-      if (phoneMatch) { phoneField.value = phoneMatch[0].trim(); showToast("Telefono trovato nelle note"); }
-    }
-  }, true);
-
-  app.addEventListener("change", e => {
-    if (e.target.id === "vcf-input") {
-      const file = e.target.files?.[0];
-      if (file) importFromVcf(file).catch(() => showToast("Errore lettura file"));
-    }
-
-    const reschedule = e.target.closest("[data-reschedule-route]");
-    if (reschedule) {
-      const id = reschedule.dataset.rescheduleRoute;
-      onDateSettled(reschedule, () => state.savedRoutes.find(r => String(r.id) === String(id))?.scheduledDate || "", date => rescheduleSavedRoute(id, date));
-    }
-  });
-
-  app.addEventListener("submit", async e => {
-    e.preventDefault();
-    if (e.target.id === "address-form") {
-      try {
-        const saved = await saveAddressForm(e.target);
-        if (saved && state.importWizard) advanceWizard(true);
-      } catch (err) { showToast(err.message); }
-    }
-  });
-
-  app.addEventListener("click", e => {
-    if (e.target.id === "wizard-skip") {
-      state.importWizard.skipped++;
-      advanceWizard(false);
-    }
-    if (e.target.id === "wizard-abort") {
-      const w = state.importWizard;
-      state.importWizard = null;
-      state.addressForm = { ...emptyForm };
-      renderArchive();
-      showToast(`Importazione interrotta — ${w.saved} contatti salvati`);
-    }
-  });
-
-  // Lazy rendering storico visite: il contenuto del calendario viene generato
-  // solo quando l'utente apre il <details>, non per tutti i contatti insieme.
-  // Usa capture perché toggle non fa bubble.
-  app.addEventListener("toggle", e => {
-    const det = e.target;
-    if (!det.classList?.contains("visit-history-details")) return;
-    const addrId = det.dataset.calAddr;
-    if (!addrId) return;
-    if (det.open) {
-      if (state.visitCalendar[addrId] === undefined) state.visitCalendar[addrId] = {};
-      const body = det.querySelector(".visit-cal-body");
-      if (body && !body.querySelector(".vcal, .visit-history-empty")) {
-        body.innerHTML = renderVisitCalendar(addrId);
-      }
-    } else {
-      delete state.visitCalendar[addrId];
-    }
-  }, true);
+  app.addEventListener("submit", e => e.preventDefault());
 }
 
 // ── auth screen ───────────────────────────────────────────────────────────────
@@ -8025,7 +7577,7 @@ async function onLoginOk(user) {
   _bonificaOutbox().then((sent) => {
     if (!sent) return;
     // dopo l'invio delle modifiche offline, ricarica le liste (gli id possono cambiare)
-    Promise.all([refreshAddressesForRoute(), refreshSavedRoutes(), refreshMultiDayPlans(), refreshFolders()])
+    Promise.all([refreshContacts(), refreshSavedRoutes(), refreshMultiDayPlans(), refreshFolders()])
       .then(() => render()).catch(() => {});
   }).catch(() => {});
   // RECUPERO era local-first: se l'account sul server è VUOTO ma questo dispositivo
@@ -8217,14 +7769,15 @@ function onAppResume() {
   if (newDay || (_hiddenSince && Date.now() - _hiddenSince >= 5 * 60000)) {
     _swRegistration?.update().catch(() => {});
     refreshSavedRoutesInBackground();
-    refreshAddressesForRoute().then(refreshToday);
+    refreshContacts().then(refreshToday);
   }
   if (state.activeTab === "today") { updateGreeting(); refreshToday(); refreshTodayWeather(); }
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { _hiddenSince = Date.now(); return; }
+  if (document.hidden) { _hiddenSince = Date.now(); finishRemoval(); return; }
   onAppResume();
 });
+window.addEventListener("pagehide", () => finishRemoval());
 window.addEventListener("pageshow", e => { if (e.persisted) onAppResume(); });
 
 // La versione nuova parte al ricaricamento: lo si propone, senza farlo da soli, perché si
