@@ -55,6 +55,10 @@ Se dimentichi questo passaggio, gli utenti continuano a vedere la versione vecch
 - **Push direttamente su `main`** — deploy automatico su Vercel, visibile a tutti gli utenti.
 - Esiste anche il branch `dev` (anteprima Vercel separata), ma si usa **solo quando l'utente chiede esplicitamente** di lavorare in staging prima di rilasciare.
 - Non creare PR a meno che l'utente non lo chieda esplicitamente.
+- **Vercel è sul piano gratuito (Hobby)**: da un repository PRIVATO pubblica solo i commit il cui autore è il titolare
+  dell'account (documentazione Vercel, "Troubleshoot project collaboration"); da uno pubblico accetta qualunque autore,
+  com'è stato finora. Se il repository diventa privato: commit a nome del titolare, con il suo consenso, e controllare
+  subito che il primo rilascio arrivi davvero online (stato `BLOCKED` = rifiutato).
 
 ### 5. Stile UI — preferenze dell'utente
 - L'app ha uno stile coerente e minimalista. **Non introdurre** card con titolo in grande, sfondi pesanti o badge decorativi non presenti altrove nell'app.
