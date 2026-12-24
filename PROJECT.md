@@ -71,42 +71,8 @@ Regola: mantenere il progetto sincronizzato su GitHub. Vercel deve pubblicare da
 
 ## Architettura attuale
 
-```text
-public/
-  index.html               # shell PWA, carica script in ordine preciso
-  app.js                   # logica principale, state, render, eventi
-  styles.css
-  cache-fix.css
-  order-feature.css
-  map-feature.css
-  startup-guard.js         # intercetta fetch /api/routes e /api/addresses lista
-  map-enhancer.js          # intercetta fetch /api/plan e /api/routes/:id, inietta mappa Leaflet
-  order-enhancer.js        # intercetta fetch, permette riordino manuale tappe
-  route-actions-enhancer.js # aggiunge pulsanti rinomina/elimina ai giri salvati
-  contact-tools.js         # import contatti da .vcf/.csv, seed da Excel
-  archive-filter-enhancer.js # filtri cliente/citta nell'archivio
-  service-worker.js        # PWA offline, cache v18
-  manifest.webmanifest
-  seed-addresses.json
-server/
-  index.js                 # HTTP server, routing API (no Express)
-  db.js                    # SQLite/Postgres, CRUD, supporto prefisso RouteOrg_
-  planner.js               # ottimizzazione percorso, permutazioni
-  mapService.js            # routing MapQuest/ORS/fallback
-  weatherService.js        # meteo Open-Meteo/OpenWeatherMap
-  env.js                   # caricamento .env
-```
-
-## Ordine caricamento script in index.html (importante)
-
-```text
-startup-guard.js → map-enhancer.js → order-enhancer.js →
-route-actions-enhancer.js → contact-tools.js → archive-filter-enhancer.js →
-app.js (module)
-```
-
-Ogni enhancer wrappa `window.fetch` in questo ordine. Il chain e:
-app.js → archive-filter → contact-tools → route-actions → order-enhancer → map-enhancer → startup-guard → native fetch
+L'architettura aggiornata è in `CLAUDE.md`. Gli script separati della prima versione (`*-enhancer.js`, `*-lite.js`, `*-guard.js`,
+`contact-tools.js`) non esistono più: tutta la logica dell'app è in `public/app.js`.
 
 ## API principali
 

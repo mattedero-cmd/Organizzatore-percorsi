@@ -123,7 +123,7 @@ const stops = NAMES.map((n, k) => ({
   fullAddress: `${n}, TN`, lat: COORD[k + 1].lat, lng: COORD[k + 1].lng,
   durationMinutes: DUR, ...(ORARI[n] ?? DEF),
 }));
-const home = { label: "Casa", address: "Vigolo Vattaro", lat: COORD[0].lat, lng: COORD[0].lng };
+const home = { label: "Casa", address: "Casa", lat: COORD[0].lat, lng: COORD[0].lng };
 const SETTINGS = { maxReturnTime: "18:30", lunchBreakEnabled: true, lunchBreakMinutes: 60,
   restIntervalMin: 120, restDurationMin: 15, driveMarkupMinPerHour: 10,
   kmRate: 0.65, driveHourRate: 22, workHourRate: 60 };

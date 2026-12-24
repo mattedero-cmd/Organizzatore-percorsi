@@ -10,7 +10,7 @@
 ## A cosa serve
 Dato un insieme di tappe troppo grande per una sola giornata, suddividerle in più giornate.
 Scelte concordate con l'utente (NON cambiare senza chiederlo):
-- **Base unica**: ogni giornata parte e rientra a casa (Altopiano della Vigolana). Niente pernotti.
+- **Base unica**: ogni giornata parte e rientra a casa. Niente pernotti.
 - **Capienza giornata**: finestra `startTime → maxReturnTime` (impostazioni), pranzo e soste incluse.
 - **Numero di giornate**: automatico.
 
@@ -57,7 +57,7 @@ lontana alla più vicina; i resti vicini si accorpano alla fine.**
 
 ## v5.118 — le tre correzioni dalla Diagnostica reale 2026-09-06 (5 giornate → 3)
 
-> Giro di 17 tappe, casa Altopiano della Vigolana. L'utente: «può essere diviso in 3 giornate e
+> Giro di 17 tappe, da casa a casa. L'utente: «può essere diviso in 3 giornate e
 > 100 km in meno». Il motore ne produceva **5 e 997 km**, di cui tre quasi vuote (chiuse alle 08:59,
 > 07:18 e 10:38, con 571/672/472 minuti di margine). Dopo le correzioni: **3 giornate e 940 km**.
 
