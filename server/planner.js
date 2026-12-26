@@ -52,6 +52,7 @@ function normalizeStop(stop, index, dayOfWeek = null) {
   let closeAfternoon = stop.closeAfternoon || "";
   let continuous = false;
   let closedToday = false;
+  let knowsAfternoon = false; // orario continuato, o pomeriggio scritto almeno in un giorno: dove manca è chiuso, non un dato da aggiungere
 
   const wh = stop.weeklyHours;
   if (wh && dayOfWeek !== null) {
@@ -63,6 +64,7 @@ function normalizeStop(stop, index, dayOfWeek = null) {
       closeMorning = continuous ? "" : (day.closeMorning || "");
       openAfternoon = continuous ? "" : (day.openAfternoon || "");
       closeAfternoon = day.closeAfternoon || day.closeMorning || "";
+      knowsAfternoon = Object.values(wh).some((d) => d && !d.closed && (d.openAfternoon || d.continuous));
     }
   }
 
@@ -82,6 +84,7 @@ function normalizeStop(stop, index, dayOfWeek = null) {
     closeAfternoon,
     continuous,
     closedToday,
+    knowsAfternoon,
     weeklyHours: wh || null,
     lat: stop.lat ?? null,
     lng: stop.lng ?? null,
@@ -121,7 +124,7 @@ function openingWindows(stop) {
     const start = parseTime(stop.openMorning);
     const end = closingMinutes(stop.closeAfternoon, start);
     if (start !== null && end !== null && end > start) {
-      windows.push({ label: "Orario continuato", start, end });
+      windows.push({ start, end });
     }
     return windows;
   }
@@ -132,10 +135,10 @@ function openingWindows(stop) {
   const afternoonEnd = closingMinutes(stop.closeAfternoon, afternoonStart);
 
   if (morningStart !== null && morningEnd !== null && morningEnd > morningStart) {
-    windows.push({ label: "Mattina", start: morningStart, end: morningEnd });
+    windows.push({ start: morningStart, end: morningEnd });
   }
   if (afternoonStart !== null && afternoonEnd !== null && afternoonEnd > afternoonStart) {
-    windows.push({ label: "Pomeriggio", start: afternoonStart, end: afternoonEnd });
+    windows.push({ start: afternoonStart, end: afternoonEnd });
   }
   return windows.sort((a, b) => a.start - b.start);
 }
@@ -167,8 +170,7 @@ function fixedWindowOf(stop) {
 export function limitWindows(stop, hours) {
   const lim = userLimits(stop);
   if (!lim) return hours;
-  const label = "Disponibilità";
-  if (lim.both) return [{ label, start: lim.from, end: lim.to, userFrom: true, userTo: true }];
+  if (lim.both) return [{ start: lim.from, end: lim.to, userFrom: true, userTo: true }];
   const clipped = (stop.ignoreHours ? [] : hours)
     .map((w) => ({
       ...w,
@@ -180,13 +182,13 @@ export function limitWindows(stop, hours) {
     .filter((w) => w.end > w.start);
   if (clipped.length) return clipped;
   return lim.from !== null
-    ? [{ label, start: lim.from, end: DAY_END, userFrom: true }]
-    : [{ label, start: 0, end: lim.to, userTo: true }];
+    ? [{ start: lim.from, end: DAY_END, userFrom: true }]
+    : [{ start: 0, end: lim.to, userTo: true }];
 }
 
 function getWindows(stop) {
   const fixed = fixedWindowOf(stop);
-  if (fixed) return [{ label: "Orario fisso", ...fixed, userFrom: true, userTo: true }];
+  if (fixed) return [{ ...fixed, userFrom: true, userTo: true }];
   return limitWindows(stop, openingWindows(stop));
 }
 
@@ -274,7 +276,7 @@ function scheduleStop(arrival, stop, opts = {}) {
   if (stop.closedToday && !stop.ignoreHours) {
     const serviceStart = Math.max(arrival, limits?.from ?? arrival);
     return { split: false, serviceStart, serviceEnd: serviceStart + stop.durationMinutes, waitMinutes: serviceStart - arrival,
-      warnings: [{ msg: "sede chiusa in questo giorno", level: "error" }] };
+      warnings: [{ msg: CLOSED_DAY, level: "error" }] };
   }
 
   if (windows.length === 0) {
@@ -301,12 +303,14 @@ function scheduleStop(arrival, stop, opts = {}) {
 
       // Work overflows this window — try split across next window
       let nextWin = windows[wi + 1];
-      // If no explicit next window but lunch is enabled, infer afternoon start after lunch
-      if (!nextWin && !win.userTo && lunchEnabled && lunchOpen !== null && win.end <= (lunchClose ?? lunchOpen + lunchDuration)) {
+      // If no explicit next window but lunch is enabled, infer afternoon start after lunch — solo per chi non ha orari di
+      // pomeriggio in nessun giorno: a chi chiude il mercoledì pomeriggio si finiva il lavoro alle 14 a porte chiuse.
+      if (!nextWin && !win.userTo && !stop.knowsAfternoon && lunchEnabled && lunchOpen !== null && win.end <= (lunchClose ?? lunchOpen + lunchDuration)) {
         const inferredAfternoonStart = lunchClose ?? lunchOpen + lunchDuration;
         nextWin = { start: inferredAfternoonStart, end: inferredAfternoonStart + 240, inferred: true };
       }
       if (nextWin && serviceStart < win.end) {
+        const known = nextWin.inferred ? [...warnings, { msg: "orario del pomeriggio non indicato", level: "info" }] : warnings;
         const morningWork = win.end - serviceStart;
         const afternoonWork = stop.durationMinutes - morningWork;
         const splitFits = afternoonWork > 0 && nextWin.start + afternoonWork <= nextWin.end;
@@ -320,7 +324,7 @@ function scheduleStop(arrival, stop, opts = {}) {
           afternoonEnd: nextWin.start + afternoonWork,
           afternoonWork,
           waitMinutes,
-          warnings
+          warnings: known
         });
         // Substantial morning slice that fits across both windows → split.
         if (morningWork >= 45 && splitFits) return buildSplit();
@@ -328,7 +332,7 @@ function scheduleStop(arrival, stop, opts = {}) {
         // (avoids leaving a useless sliver in the morning).
         if (afternoonOnlyFits) {
           return { split: false, serviceStart: nextWin.start, serviceEnd: nextWin.start + stop.durationMinutes,
-            waitMinutes: nextWin.start - arrival, warnings: [...warnings, { msg: "intervento spostato al pomeriggio", level: "info" }] };
+            waitMinutes: nextWin.start - arrival, warnings: [...known, { msg: "intervento spostato al pomeriggio", level: "info" }] };
         }
         // The afternoon alone can't hold the whole job → split anyway, even with a thin
         // morning slice: it's the only way to respect the closing hours, and the closure
@@ -339,7 +343,7 @@ function scheduleStop(arrival, stop, opts = {}) {
       overflowStart ??= serviceStart;
       warnings.push(win.userTo
         ? { msg: "intervento oltre l'orario massimo richiesto", level: "error" }
-        : { msg: `intervento oltre chiusura ${win.label.toLowerCase()}`, level: "error" });
+        : { msg: `intervento oltre la chiusura delle ${formatTime(win.end)}`, level: "error" });
     }
   }
 
@@ -426,10 +430,12 @@ function insertStops(order, added, scoreOf) {
   }, order);
 }
 
-async function buildLegMatrix(nodes, driveMarkupMinPerHour = 10) {
+// Tragitti fra i punti del giro. Con l'ordine già deciso (`path`, gli indici dei punti nell'ordine di visita) bastano
+// quelli fra un punto e il successivo: chiederli tutti, nei due sensi, per dieci tappe faceva 132 richieste invece di 11.
+async function buildLegMatrix(nodes, driveMarkupMinPerHour = 10, path = null) {
   const matrix = new Map();
-  const pairs = [];
-  for (let from = 0; from < nodes.length; from += 1) {
+  const pairs = path ? path.slice(1).map((to, i) => ({ from: path[i], to })) : [];
+  for (let from = 0; !path && from < nodes.length; from += 1) {
     for (let to = 0; to < nodes.length; to += 1) {
       if (from === to) continue;
       pairs.push({ from, to });
@@ -561,20 +567,20 @@ function evaluateOrder(order, context) {
       ignoreHours: stop.ignoreHours || false,
       breakOrigin: stop.breakOrigin || null,
       userPicked: stop.userPicked || false,
-      departureTime: formatTime(departure),
+      departureTime: departure,
       driveMinutes: leg.driveMinutes,
       baseDriveMinutes: leg.baseDriveMinutes ?? leg.driveMinutes,
       driveBufferMinutes: leg.driveBufferMinutes ?? 0,
       km: Number(leg.km.toFixed(1)),
-      arrivalTime: formatTime(arrival),
+      arrivalTime: arrival,
       targetArrivalTime: index === 0 && targetArrival !== null ? formatTime(targetArrival) : "",
       legSource: leg.source
     };
 
     if (scheduled.split) {
       const fwProps = scheduled.fixedWindow ? { fixedWindow: true, lunchIncluded: !!scheduled.lunchIncluded } : {};
-      rows.push({ ...baseRow, ...fwProps, stopPart: "morning", serviceStartTime: formatTime(scheduled.morningStart), durationMinutes: scheduled.morningWork, serviceEndTime: formatTime(scheduled.morningEnd), warnings: rowWarnings });
-      rows.push({ ...baseRow, ...fwProps, stopPart: "afternoon", departureTime: formatTime(scheduled.morningEnd), driveMinutes: 0, baseDriveMinutes: 0, driveBufferMinutes: 0, km: 0, arrivalTime: formatTime(scheduled.afternoonStart), serviceStartTime: formatTime(scheduled.afternoonStart), durationMinutes: scheduled.afternoonWork, serviceEndTime: formatTime(scheduled.afternoonEnd), warnings: [], targetArrivalTime: "" });
+      rows.push({ ...baseRow, ...fwProps, stopPart: "morning", serviceStartTime: scheduled.morningStart, durationMinutes: scheduled.morningWork, serviceEndTime: scheduled.morningEnd, warnings: rowWarnings });
+      rows.push({ ...baseRow, ...fwProps, stopPart: "afternoon", departureTime: scheduled.morningEnd, driveMinutes: 0, baseDriveMinutes: 0, driveBufferMinutes: 0, km: 0, arrivalTime: scheduled.afternoonStart, serviceStartTime: scheduled.afternoonStart, durationMinutes: scheduled.afternoonWork, serviceEndTime: scheduled.afternoonEnd, warnings: [], targetArrivalTime: "" });
       totalWaitMinutes += scheduled.waitMinutes;
       if (!scheduled.lunchIncluded) {
         totalWaitMinutes += (scheduled.afternoonStart - scheduled.morningEnd);
@@ -583,7 +589,7 @@ function evaluateOrder(order, context) {
     } else {
       const effDur = scheduled.effectiveDuration ?? stop.durationMinutes;
       const fwProps = scheduled.fixedWindow ? { fixedWindow: true } : {};
-      rows.push({ ...baseRow, ...fwProps, serviceStartTime: formatTime(scheduled.serviceStart), durationMinutes: effDur, serviceEndTime: formatTime(scheduled.serviceEnd), warnings: rowWarnings });
+      rows.push({ ...baseRow, ...fwProps, serviceStartTime: scheduled.serviceStart, durationMinutes: effDur, serviceEndTime: scheduled.serviceEnd, warnings: rowWarnings });
       totalWaitMinutes += scheduled.waitMinutes;
       currentTime = scheduled.serviceEnd;
     }
@@ -619,8 +625,6 @@ function evaluateOrder(order, context) {
   return {
     rows,
     finalLeg: {
-      departureTime: formatTime(finalDeparture),
-      arrivalTime: formatTime(finalArrival),
       driveMinutes: finalLeg.driveMinutes,
       baseDriveMinutes: finalLeg.baseDriveMinutes ?? finalLeg.driveMinutes,
       driveBufferMinutes: finalLeg.driveBufferMinutes ?? 0,
@@ -635,8 +639,8 @@ function evaluateOrder(order, context) {
       totalWorkHours: minutesToHours(totalWorkMinutes),
       totalWaitMinutes,
       totalDayMinutes: Math.max(0, finalArrival - dayStart),
-      dayStart: formatTime(dayStart),
-      dayEnd: formatTime(finalArrival),
+      dayStart,
+      dayEnd: finalArrival,
       costKm: Number(costKm.toFixed(2)),
       costDrive: Number(costDrive.toFixed(2)),
       costWork: Number(costWork.toFixed(2)),
@@ -765,20 +769,20 @@ function shiftRowTimes(row, minutes) {
   // dynamicSplit rows are created inside insertBreaks and need full shifting like normal rows.
   if (row.fixedWindow && !row.dynamicSplit) {
     // First/only part of a fixed-window stop: shift only the travel leg (dep + arr), keep service times fixed.
-    const newArr = parseTime(row.arrivalTime) + minutes;
+    const newArr = row.arrivalTime + minutes;
     const moved = {
       ...row,
-      departureTime: formatTime(parseTime(row.departureTime) + minutes),
-      arrivalTime: formatTime(newArr)
+      departureTime: row.departureTime + minutes,
+      arrivalTime: newArr
     };
     // Le pause precedenti hanno mangiato tutto l'anticipo: l'appuntamento non può iniziare
     // prima dell'arrivo.
-    if (newArr > parseTime(row.serviceStartTime)) {
+    if (newArr > row.serviceStartTime) {
       const lateMsg = "arrivo dopo l'orario fisso impostato";
-      moved.serviceStartTime = formatTime(newArr);
+      moved.serviceStartTime = newArr;
       // Mattina di un appuntamento spezzato dal pranzo: finisce comunque all'ora del pranzo.
-      if (row.stopPart) moved.durationMinutes = Math.max(0, parseTime(row.serviceEndTime) - newArr);
-      else moved.serviceEndTime = formatTime(newArr + Number(row.durationMinutes));
+      if (row.stopPart) moved.durationMinutes = Math.max(0, row.serviceEndTime - newArr);
+      else moved.serviceEndTime = newArr + Number(row.durationMinutes);
       if (!(row.warnings || []).some(w => (w.msg || w) === lateMsg)) {
         moved.warnings = [...(row.warnings || []), { msg: lateMsg, level: "error" }];
       }
@@ -787,11 +791,9 @@ function shiftRowTimes(row, minutes) {
   }
   // Stops with opening-hour wait time: shift arrival but re-anchor service start to max(newArrival, origServiceStart).
   // This prevents breaks inserted before the stop from pushing the service into closed hours.
-  const origArr = parseTime(row.arrivalTime);
-  const origSvc = parseTime(row.serviceStartTime);
-  if (origSvc != null && origArr != null && origSvc > origArr) {
-    const newArr = origArr + minutes;
-    const newSvc = Math.max(newArr, origSvc);
+  if (row.serviceStartTime > row.arrivalTime) {
+    const newArr = row.arrivalTime + minutes;
+    const newSvc = Math.max(newArr, row.serviceStartTime);
     const newEnd = newSvc + Number(row.durationMinutes);
     let warnings = row.warnings || [];
     // Se dopo lo spostamento l'arrivo cade comunque prima dell'apertura (attesa residua),
@@ -803,22 +805,25 @@ function shiftRowTimes(row, minutes) {
     }
     return {
       ...row,
-      departureTime: formatTime(parseTime(row.departureTime) + minutes),
-      arrivalTime: formatTime(newArr),
-      serviceStartTime: formatTime(newSvc),
-      serviceEndTime: formatTime(newEnd),
+      departureTime: row.departureTime + minutes,
+      arrivalTime: newArr,
+      serviceStartTime: newSvc,
+      serviceEndTime: newEnd,
       warnings
     };
   }
   return {
     ...row,
-    departureTime: formatTime(parseTime(row.departureTime) + minutes),
-    arrivalTime: formatTime(parseTime(row.arrivalTime) + minutes),
-    serviceStartTime: formatTime(parseTime(row.serviceStartTime) + minutes),
-    serviceEndTime: formatTime(parseTime(row.serviceEndTime) + minutes)
+    departureTime: row.departureTime + minutes,
+    arrivalTime: row.arrivalTime + minutes,
+    serviceStartTime: row.serviceStartTime + minutes,
+    serviceEndTime: row.serviceEndTime + minutes
   };
 }
 
+// Pause della giornata. Fin qui gli orari delle righe sono minuti, e dopo mezzanotte continuano a crescere (1500 = l'una di
+// notte del giorno dopo): riletti da "HH:MM" ripartivano da zero, e un giro finito di notte restava senza pranzo e senza
+// soste. Come "HH:MM" li scrive solo planRoute, alla fine.
 async function insertBreaks(rows, options) {
   const {
     lunchBreakEnabled, lunchBreakMinutes = 45,
@@ -947,7 +952,7 @@ async function insertBreaks(rows, options) {
   // null = orari sconosciuti o ignorati, appuntamento fisso, oppure fuori orario già in partenza.
   const closesAt = (r) => {
     if (r.type || r.breakOrigin || r.ignoreHours || r.closedToday || r.fixedWindow) return null;
-    const from = parseTime(r.serviceStartTime ?? r.arrivalTime), to = parseTime(r.serviceEndTime);
+    const from = r.serviceStartTime, to = r.serviceEndTime;
     return getWindows(r).find((w) => w.start <= from && to <= w.end)?.end ?? null;
   };
 
@@ -956,16 +961,16 @@ async function insertBreaks(rows, options) {
   // dell'orario fisso (sezione 2), riusabile anche dal fallback automatico.
   const splitStopForLunch = async (splitIdx, lunchMin) => {
     const row = rows[splitIdx];
-    const svcStart = parseTime(row.serviceStartTime ?? row.arrivalTime);
-    const svcEnd = parseTime(row.serviceEndTime);
+    const svcStart = row.serviceStartTime;
+    const svcEnd = row.serviceEndTime;
     // `departureTime` è la partenza VERSO la tappa: la tiene la mattina (che contiene la guida);
     // il pomeriggio riparte dal pranzo. Erano invertite: una sosta lungo la strada finiva
     // segnata dopo le 12:30 e la distanza minima sosta-pranzo si misurava dall'ora sbagliata.
     const morningRow = { ...row, stopPart: "morning", dynamicSplit: true, lunchIncluded: true,
-      durationMinutes: lunchMin - svcStart, serviceEndTime: formatTime(lunchMin) };
+      durationMinutes: lunchMin - svcStart, serviceEndTime: lunchMin };
     const afternoonRow = { ...row, stopPart: "afternoon", dynamicSplit: true, lunchIncluded: true,
-      durationMinutes: svcEnd - lunchMin, arrivalTime: formatTime(lunchMin), serviceStartTime: formatTime(lunchMin),
-      serviceEndTime: formatTime(svcEnd), departureTime: formatTime(lunchMin), driveMinutes: 0, baseDriveMinutes: 0, driveBufferMinutes: 0, km: 0,
+      durationMinutes: svcEnd - lunchMin, arrivalTime: lunchMin, serviceStartTime: lunchMin,
+      serviceEndTime: svcEnd, departureTime: lunchMin, driveMinutes: 0, baseDriveMinutes: 0, driveBufferMinutes: 0, km: 0,
       warnings: [] };
     rows.splice(splitIdx, 1, morningRow, afternoonRow);
     const lunchEntry = await makeLunchEntry(splitIdx + 1, morningRow, afternoonRow, lunchMin);
@@ -978,12 +983,7 @@ async function insertBreaks(rows, options) {
   // pranzo. Se la giornata finisce prima dell'apertura della finestra, o inizia dopo la sua
   // chiusura (o comunque non si sovrappone), NON va inserita — nemmeno se il pranzo è
   // selezionato o ha un orario fisso. (Es. giornata 08:50–10:30 con finestra 11:30–14:00.)
-  const _lunchFirstStop = rows.find(r => !r.type);
-  const _lunchLastStop = [...rows].reverse().find(r => !r.type);
-  const _dayStart = _lunchFirstStop ? parseTime(_lunchFirstStop.arrivalTime ?? _lunchFirstStop.serviceStartTime) : null;
-  const _dayEnd = _lunchLastStop ? parseTime(_lunchLastStop.serviceEndTime) : null;
-  const dayTouchesLunch = _dayStart != null && _dayEnd != null
-    && Math.max(_dayStart, LUNCH_OPEN) < Math.min(_dayEnd, LUNCH_CLOSE);
+  const dayTouchesLunch = Math.max(rows[0].arrivalTime, LUNCH_OPEN) < Math.min(rows.at(-1).serviceEndTime, LUNCH_CLOSE);
 
   // 0. POSIZIONE SCELTA DALL'UTENTE (riordino manuale): il pranzo va PRIMA di una tappa
   //    precisa. È una scelta esplicita sull'ORDINE, quindi vince su tutto e vale anche se la
@@ -993,7 +993,7 @@ async function insertBreaks(rows, options) {
   if (lunchBreakEnabled && lunchBeforeStopUid) {
     const idx = rows.findIndex(r => !r.type && (r.stopUid === lunchBeforeStopUid || r.uid === lunchBeforeStopUid));
     if (idx >= 0) {
-      const dep = parseTime(rows[idx].departureTime) ?? parseTime(rows[idx].arrivalTime) ?? LUNCH_OPEN;
+      const dep = rows[idx].departureTime;
       const entry = await makeLunchEntry(idx, rows[idx - 1] ?? null, rows[idx], dep);
       entry.userPlaced = true;   // esente dal filtro "mai come prima attività": l'ha chiesto l'utente
       insertions.push(entry);
@@ -1009,7 +1009,7 @@ async function insertBreaks(rows, options) {
     // 1. Fixed-window stop spanning lunch: insert lunch at fixed time (no timeShift)
     for (let i = 0; i < rows.length; i++) {
       if (rows[i].lunchIncluded && rows[i].stopPart === "morning") {
-        const lunchAt = parseTime(rows[i].serviceEndTime);
+        const lunchAt = rows[i].serviceEndTime;
         const lunchEntry = await makeLunchEntry(i + 1, rows[i], rows[i + 1] ?? null, lunchAt);
         lunchEntry.lunchForFixed = true;
         lunchEntry.fixedLunchAt = lunchAt;
@@ -1033,14 +1033,14 @@ async function insertBreaks(rows, options) {
       const closureAfter = (i) => {
         const m = rows[i], p = rows[i + 1];
         if (m?.stopPart !== "morning" || p?.stopPart !== "afternoon" || p.dynamicSplit || p.stopUid !== m.stopUid) return null;
-        const from = parseTime(m.serviceEndTime), to = parseTime(p.serviceStartTime);
-        return from != null && to != null && to - from >= lunchBreakMinutes ? { from, to } : null;
+        const from = m.serviceEndTime, to = p.serviceStartTime;
+        return to - from >= lunchBreakMinutes ? { from, to } : null;
       };
 
       // Tappa in corso all'ora del pranzo
       const at = rows.findIndex(r => r.stopPart !== "afternoon"
-        && parseTime(r.serviceStartTime ?? r.arrivalTime) < fixedMin && fixedMin < parseTime(r.serviceEndTime));
-      const rowEnd = at >= 0 ? parseTime(rows[at].serviceEndTime) : null;
+        && r.serviceStartTime < fixedMin && fixedMin < r.serviceEndTime);
+      const rowEnd = at >= 0 ? rows[at].serviceEndTime : null;
       if (at >= 0 && closureAfter(at)) {
         // Il cliente chiude a pranzo poco dopo: si finisce la mattina e si mangia nella chiusura
         // (prima la mattina veniva spezzata e un pezzo di lavoro finiva a cliente chiuso).
@@ -1053,7 +1053,7 @@ async function insertBreaks(rows, options) {
         // il resto si fa a cliente aperto. Prima si spezzava sempre, anche per 5 minuti, e la
         // seconda parte poteva finire dentro la chiusura senza nessun avviso.
         const row = rows[at];
-        const begun = parseTime(row.serviceStartTime ?? row.arrivalTime);
+        const begun = row.serviceStartTime;
         const closes = closesAt(row);
         const fitsAfterLunch = closes == null || rowEnd + lunchBreakMinutes <= closes;
         const justBegun = fixedMin - begun <= SHORT_SLICE;
@@ -1070,31 +1070,28 @@ async function insertBreaks(rows, options) {
       } else {
         // fixedMin falls in a gap between stops
         let insertIdx = 0;
-        for (let i = 0; i < rows.length; i++) {
-          const end = parseTime(rows[i].serviceEndTime);
-          if (end != null && end <= fixedMin) insertIdx = i + 1;
-        }
+        for (let i = 0; i < rows.length; i++) if (rows[i].serviceEndTime <= fixedMin) insertIdx = i + 1;
         const closure = closureAfter(insertIdx - 1);
         if (closure) {
           // Durante la chiusura del cliente: si finisce di mangiare prima della riapertura.
           await addFixedLunch(insertIdx, Math.min(fixedMin, closure.to - lunchBreakMinutes), { noTimeShift: true });
         } else if (rows[insertIdx]?.fixedWindow && !rows[insertIdx].stopPart
-            && parseTime(rows[insertIdx].serviceStartTime) < fixedMin + lunchBreakMinutes) {
+            && rows[insertIdx].serviceStartTime < fixedMin + lunchBreakMinutes) {
           // Subito dopo c'è un appuntamento a orario fisso che il pranzo farebbe saltare: si
           // mangia nell'attesa prima, se basta, altrimenti appena finito l'appuntamento.
           const appt = rows[insertIdx];
-          const startsAt = parseTime(appt.serviceStartTime), arr = parseTime(appt.arrivalTime);
+          const startsAt = appt.serviceStartTime, arr = appt.arrivalTime;
           const before = await makeLunchEntry(insertIdx, rows[insertIdx - 1] ?? null, appt, startsAt - lunchBreakMinutes);
           const needed = lunchBreakMinutes + (before.detourMin || 0);
           if (startsAt - arr >= needed) insertions.push(Object.assign(before, { lunchForFixed: true, fixedLunchAt: startsAt - needed, noTimeShift: true }));
-          else await addFixedLunch(insertIdx + 1, parseTime(appt.serviceEndTime));
+          else await addFixedLunch(insertIdx + 1, appt.serviceEndTime);
         } else if (closesAt(rows[insertIdx] ?? {}) != null && !rows[insertIdx].stopPart
-            && parseTime(rows[insertIdx].serviceEndTime) <= LUNCH_CLOSE + 30
-            && Math.max(parseTime(rows[insertIdx].serviceStartTime), parseTime(rows[insertIdx].arrivalTime) + lunchBreakMinutes)
+            && rows[insertIdx].serviceEndTime <= LUNCH_CLOSE + 30
+            && Math.max(rows[insertIdx].serviceStartTime, rows[insertIdx].arrivalTime + lunchBreakMinutes)
               + Number(rows[insertIdx].durationMinutes) > closesAt(rows[insertIdx]) + CLOSE_TOLERANCE) {
           // Mangiando prima si troverebbe chiuso il prossimo cliente: prima lui, poi il pranzo.
           L(`  → pranzo dopo "${rows[insertIdx].customer}", che altrimenti si troverebbe chiuso`);
-          await addFixedLunch(insertIdx + 1, parseTime(rows[insertIdx].serviceEndTime));
+          await addFixedLunch(insertIdx + 1, rows[insertIdx].serviceEndTime);
         } else if (insertIdx === rows.length && fixedMin >= finalArrival) {
           // Dopo l'ultima tappa e già rientrati: a quell'ora la giornata è finita, niente pausa.
           L(`  → pranzo alle ${formatTime(fixedMin)} non inserito: rientro già alle ${formatTime(finalArrival)}`);
@@ -1109,16 +1106,16 @@ async function insertBreaks(rows, options) {
     if (!placed) {
       L(`--- PRANZO finestra [${formatTime(LUNCH_OPEN)}-${formatTime(LUNCH_CLOSE)}] ---`);
       for (let i = 0; i < rows.length; i++) {
-        const dep = parseTime(rows[i].departureTime);
+        const dep = rows[i].departureTime;
         L(`  row[${i}] "${rows[i].customer}" dep=${formatTime(dep)} ${dep >= LUNCH_OPEN && dep <= LUNCH_CLOSE ? "IN_FINESTRA ✓" : "fuori"}`);
         if (dep >= LUNCH_OPEN && dep <= LUNCH_CLOSE) {
-          const svcEnd = parseTime(rows[i].serviceEndTime);
+          const svcEnd = rows[i].serviceEndTime;
           const nextRow = rows[i + 1];
           const isSplitPair = rows[i].stopPart === "morning"
             && nextRow?.stopPart === "afternoon" && nextRow.addressId === rows[i].addressId;
-          const gapStart = isSplitPair ? parseTime(rows[i].serviceEndTime) : null;
-          const gapEnd   = isSplitPair ? parseTime(nextRow.arrivalTime) : null;
-          const gapMin   = (gapStart != null && gapEnd != null) ? gapEnd - gapStart : 0;
+          const gapStart = isSplitPair ? rows[i].serviceEndTime : null;
+          const gapEnd   = isSplitPair ? nextRow.arrivalTime : null;
+          const gapMin   = isSplitPair ? gapEnd - gapStart : 0;
           if (isSplitPair && gapMin >= lunchBreakMinutes) {
             // Tappa spezzata per chiusura: il pranzo va nel GAP di chiusura (fra mattina e
             // pomeriggio), non prima della tappa — così si lavora il mattino, si mangia
@@ -1129,7 +1126,7 @@ async function insertBreaks(rows, options) {
             const gapLunchClose   = gapStart + maxTravelOneWay;
             L(`  → tappa spezzata "${rows[i].customer}": pranzo nel gap chiusura ${formatTime(gapStart)}-${formatTime(gapEnd)} (${gapMin}min)`);
             insertions.push(await makeLunchEntry(i + 1, rows[i], nextRow, gapStart, gapLunchClose, gapMaxDetourKm));
-          } else if (!rows[i].stopPart && svcEnd != null && svcEnd >= LUNCH_OPEN && svcEnd <= LUNCH_CLOSE) {
+          } else if (!rows[i].stopPart && svcEnd >= LUNCH_OPEN && svcEnd <= LUNCH_CLOSE) {
             // Tappa non spezzata che finisce in finestra: fai PRIMA l'intervento e mangia
             // DOPO (vicino alla tappa). Evita di deviare a mangiare per poi tornare a
             // lavorare e che le pause spingano la tappa nella sua chiusura.
@@ -1144,7 +1141,7 @@ async function insertBreaks(rows, options) {
         }
       }
       if (!placed && rows.length > 0) {
-        const lastEnd = parseTime(rows[rows.length - 1].serviceEndTime);
+        const lastEnd = rows[rows.length - 1].serviceEndTime;
         L(`  fallback: lastEnd=${formatTime(lastEnd)} ${lastEnd >= LUNCH_OPEN && lastEnd <= LUNCH_CLOSE ? "IN_FINESTRA" : "fuori → nessun pranzo"}`);
         if (lastEnd >= LUNCH_OPEN && lastEnd <= LUNCH_CLOSE) {
           insertions.push(await makeLunchEntry(rows.length, rows[rows.length - 1], null, lastEnd));
@@ -1159,15 +1156,14 @@ async function insertBreaks(rows, options) {
       const idealMin = Math.round((LUNCH_OPEN + LUNCH_CLOSE) / 2); // ~12:45
       for (let i = 0; i < rows.length; i++) {
         if (rows[i].stopPart === "afternoon" || rows[i].type) continue;
-        const svcStart = parseTime(rows[i].serviceStartTime ?? rows[i].arrivalTime);
-        const svcEnd = parseTime(rows[i].serviceEndTime);
-        const arrival = parseTime(rows[i].arrivalTime ?? rows[i].serviceStartTime);
-        if (svcStart == null || svcEnd == null) continue;
+        const svcStart = rows[i].serviceStartTime;
+        const svcEnd = rows[i].serviceEndTime;
+        const arrival = rows[i].arrivalTime;
 
         // 0) ATTESA prima della tappa che cade nella finestra pranzo (es. si arriva mentre il
         //    cliente è chiuso per pranzo e si aspetta la riapertura) → si mangia NELL'attesa,
         //    senza spostare la tappa. Copre anche il caso "inizia in finestra con attesa".
-        if (arrival != null && (svcStart - arrival) >= lunchBreakMinutes && arrival < LUNCH_CLOSE && svcStart > LUNCH_OPEN) {
+        if ((svcStart - arrival) >= lunchBreakMinutes && arrival < LUNCH_CLOSE && svcStart > LUNCH_OPEN) {
           // orario pranzo: ~12:45 se ci sta, comunque dentro l'attesa e concluso prima dell'inizio tappa
           let lunchAt = Math.max(arrival, Math.min(idealMin, LUNCH_CLOSE - lunchBreakMinutes));
           lunchAt = Math.max(arrival, Math.min(lunchAt, svcStart - lunchBreakMinutes));
@@ -1224,9 +1220,8 @@ async function insertBreaks(rows, options) {
         if (morRow.stopPart !== "morning") continue;
         if (aftRow.stopPart !== "afternoon") continue;
         if (morRow.addressId !== aftRow.addressId) continue;
-        const gapStart = parseTime(morRow.serviceEndTime);
-        const gapEnd   = parseTime(aftRow.arrivalTime);
-        if (gapStart == null || gapEnd == null) continue;
+        const gapStart = morRow.serviceEndTime;
+        const gapEnd   = aftRow.arrivalTime;
         const gapMin = gapEnd - gapStart;
         L(`  gap split "${morRow.customer}": ${formatTime(gapStart)}-${formatTime(gapEnd)} (${gapMin}min disponibili)`);
         if (gapMin > lunchBreakMinutes + 10) {
@@ -1250,9 +1245,8 @@ async function insertBreaks(rows, options) {
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         if (row.stopPart) continue; // gestisce solo righe non-split
-        const arrMin = parseTime(row.arrivalTime);
-        const svcMin = parseTime(row.serviceStartTime);
-        if (arrMin == null || svcMin == null) continue;
+        const arrMin = row.arrivalTime;
+        const svcMin = row.serviceStartTime;
         const waitMin = svcMin - arrMin;
         if (waitMin < lunchBreakMinutes + 10) continue;
         // L'attesa deve sovrapporsi alla finestra pranzo
@@ -1271,7 +1265,7 @@ async function insertBreaks(rows, options) {
         if (entry) {
           // Place the lunch at the right time within the drive-to-stop leg:
           // driveOffset = how many minutes after the previous stop's departure the lunch starts
-          entry.driveOffset = lunchAt - parseTime(row.departureTime);
+          entry.driveOffset = lunchAt - row.departureTime;
           insertions.push(entry);
           placed = true;
         }
@@ -1285,9 +1279,7 @@ async function insertBreaks(rows, options) {
   // Orario effettivo della pausa pranzo (per le regole no-break ±pranzo)
   const lunchIns = insertions.find(ins => ins.type === "lunch");
   const lunchTime = lunchIns != null
-    ? (lunchIns.fixedLunchAt ??
-       parseTime(rows[lunchIns.beforeIndex]?.departureTime ?? "") ??
-       parseTime(rows[lunchIns.beforeIndex - 1]?.serviceEndTime ?? ""))
+    ? lunchIns.fixedLunchAt ?? rows[lunchIns.beforeIndex]?.departureTime ?? rows[lunchIns.beforeIndex - 1]?.serviceEndTime
     : null;
 
   const isValidBreakTime = (t) => {
@@ -1373,9 +1365,9 @@ async function insertBreaks(rows, options) {
       for (const ins of breaks) {
         if (ins.beforeIndex === i && !ins.noTimeShift) delay += ins.duration + (ins.lunchForFixed ? ins.detourMin || 0 : ins.travelMinutes || 0);
       }
-      const arr = parseTime(rows[i].arrivalTime), svc = parseTime(rows[i].serviceStartTime);
+      const arr = rows[i].arrivalTime, svc = rows[i].serviceStartTime;
       delay = rows[i].stopPart === "afternoon" && !rows[i].dynamicSplit ? 0
-        : Math.max(0, delay - (arr != null && svc != null ? Math.max(0, svc - arr) : 0));
+        : Math.max(0, delay - Math.max(0, svc - arr));
     }
     return delay;
   };
@@ -1387,7 +1379,7 @@ async function insertBreaks(rows, options) {
   const wouldMissClosing = (beforeIndex) => rows.some((r, k) => {
     const closes = k >= beforeIndex && !r.stopPart ? closesAt(r) : null;
     if (closes == null) return false;
-    const end = parseTime(r.serviceEndTime);
+    const end = r.serviceEndTime;
     return end + lateAt(k, insertions) <= closes
       && end + lateAt(k, [...insertions, { beforeIndex, duration: REST_DUR }]) > closes;
   });
@@ -1406,7 +1398,7 @@ async function insertBreaks(rows, options) {
     // Reset cumulative, advance time, skip rest-stop logic for this row.
     if (row.breakOrigin) {
       cumulative = 0;
-      prevServiceEnd = parseTime(row.serviceEndTime) || prevServiceEnd;
+      prevServiceEnd = row.serviceEndTime;
       lastLat = row.lat ?? lastLat;
       lastLng = row.lng ?? lastLng;
       continue;
@@ -1443,21 +1435,21 @@ async function insertBreaks(rows, options) {
     }
 
     cumulative += workMin;
-    prevServiceEnd = parseTime(row.serviceEndTime) || prevServiceEnd;
+    prevServiceEnd = row.serviceEndTime;
     L(`  post-work: cumul=${cumulative} prevEnd=${formatTime(prevServiceEnd)}`);
 
     // Gap tra mattina e pomeriggio (tappa spezzata per chiusura pranzo)
     // Se pranzo già piazzato oppure gap troppo breve per pranzo, usa il gap per una sosta
     const nextRow = rows[i + 1];
     if (row.stopPart === "morning" && nextRow?.stopPart === "afternoon" && nextRow.addressId === row.addressId) {
-      const gapStart = parseTime(row.serviceEndTime);
-      const gapEnd   = parseTime(nextRow.arrivalTime);
-      const gapMin   = (gapStart != null && gapEnd != null) ? gapEnd - gapStart : 0;
+      const gapStart = row.serviceEndTime;
+      const gapEnd   = nextRow.arrivalTime;
+      const gapMin   = gapEnd - gapStart;
       const lunchAlreadyPlaced = insertions.some(ins => ins.type === "lunch");
       const lunchPlannedInGap  = lunchAlreadyPlaced && insertions.find(ins => ins.type === "lunch")?.beforeIndex === i + 1;
       L(`  gap split: ${formatTime(gapStart)}-${formatTime(gapEnd)} (${gapMin}min) pranzo=${lunchAlreadyPlaced ? "già piazzato" : "non ancora"}`);
       if (!lunchPlannedInGap && gapMin >= REST_DUR + 5) {
-        const breakTime = gapStart != null ? gapStart : prevServiceEnd;
+        const breakTime = gapStart;
         const valid = isValidBreakTime(breakTime);
         L(`  gap break: gapMin=${gapMin}min breakTime=${formatTime(breakTime)} valid=${valid}`);
         if (valid) {
@@ -1515,7 +1507,7 @@ async function insertBreaks(rows, options) {
   // driveOffset, la sua posizione nella tratta si ricava dall'ora.
   const offsetInLeg = (ins) => {
     if (!ins.lunchForFixed) return ins.driveOffset || 0;
-    const legStart = parseTime(rows[ins.beforeIndex]?.departureTime ?? rows[ins.beforeIndex - 1]?.serviceEndTime ?? "");
+    const legStart = rows[ins.beforeIndex]?.departureTime ?? rows[ins.beforeIndex - 1]?.serviceEndTime;
     return legStart == null ? 0 : ins.fixedLunchAt - legStart;
   };
   const sortInsertions = () => insertions.sort((a, b) => a.beforeIndex - b.beforeIndex || offsetInLeg(a) - offsetInLeg(b));
@@ -1547,14 +1539,14 @@ async function insertBreaks(rows, options) {
         // Pranzo a orario fisso: all'ora indicata, ma mai prima che sia finito quello che lo
         // precede (le soste inserite prima possono aver fatto tardi: si accavallavano).
         const anchored = rows[i - 1]?.fixedWindow && rows[i - 1]?.stopPart === "morning" && !rows[i - 1]?.dynamicSplit;
-        const prevEnd = toAfternoon?.row ? parseTime(toAfternoon.row.arrivalTime)
-          : result.length ? parseTime(result.at(-1).serviceEndTime) : null;
+        const prevEnd = toAfternoon?.row ? toAfternoon.row.arrivalTime
+          : result.length ? result.at(-1).serviceEndTime : null;
         refDep = anchored || prevEnd == null ? brk.fixedLunchAt : Math.max(brk.fixedLunchAt, prevEnd);
         brkEnd = refDep + brk.duration;
       } else {
         const baseDep = i < rows.length
-          ? parseTime(rows[i].departureTime) + timeShift
-          : parseTime(rows[rows.length - 1].serviceEndTime) + timeShift;
+          ? rows[i].departureTime + timeShift
+          : rows[rows.length - 1].serviceEndTime + timeShift;
         refDep = baseDep + (brk.driveOffset || 0);
         brkEnd = refDep + travelMin + brk.duration;
       }
@@ -1571,10 +1563,10 @@ async function insertBreaks(rows, options) {
         addressId: brk.addressId ?? null,
         placeAssigned: brk.placeAssigned === true,
         userPicked: brk.userPicked === true, // locale pranzo scelto a mano: persiste per il replan/riapertura
-        departureTime: formatTime(refDep),
-        arrivalTime: formatTime(refDep + travelMin),
-        serviceStartTime: formatTime(refDep + travelMin),
-        serviceEndTime: formatTime(brkEnd),
+        departureTime: refDep,
+        arrivalTime: refDep + travelMin,
+        serviceStartTime: refDep + travelMin,
+        serviceEndTime: brkEnd,
         durationMinutes: brk.duration,
         warnings: brk.warnings || [],
         driveMinutes: travelMin + detourMin,
@@ -1603,9 +1595,9 @@ async function insertBreaks(rows, options) {
       // La tappa che segue non può cominciare finché il pranzo non è finito.
       if (brk.lunchForFixed && followStop && !followStop.fixedWindow
           && !(followStop.stopPart === "afternoon" && !followStop.dynamicSplit)) {
-        const arr = parseTime(followStop.arrivalTime), svc = parseTime(followStop.serviceStartTime);
+        const arr = followStop.arrivalTime, svc = followStop.serviceStartTime;
         const freeAt = brkEnd + detourMin;
-        if (arr != null && svc != null && Math.max(arr + timeShift, svc) < freeAt) timeShift = freeAt - arr;
+        if (Math.max(arr + timeShift, svc) < freeAt) timeShift = freeAt - arr;
       }
     }
     if (i < rows.length) {
@@ -1649,7 +1641,7 @@ async function insertBreaks(rows, options) {
         const cutsMorning = timeShift > 0 && closes != null && r.stopPart === "morning" && !r.dynamicSplit
           && rows[i + 1]?.stopPart === "afternoon" && !rows[i + 1].dynamicSplit && rows[i + 1].stopUid === r.stopUid;
         if (cutsMorning) {
-          const left = parseTime(r.serviceEndTime) - parseTime(shifted.serviceStartTime);
+          const left = r.serviceEndTime - shifted.serviceStartTime;
           const minutes = Number(r.durationMinutes) - Math.max(0, left);
           if (left >= SHORT_SLICE) {
             if (minutes > 0) toAfternoon = { minutes };
@@ -1661,15 +1653,15 @@ async function insertBreaks(rows, options) {
         }
         if (r.stopPart === "afternoon" && toAfternoon) {
           const total = Number(r.durationMinutes) + toAfternoon.minutes;
-          shifted = { ...shifted, durationMinutes: total, serviceEndTime: formatTime(parseTime(r.serviceStartTime) + total) };
+          shifted = { ...shifted, durationMinutes: total, serviceEndTime: r.serviceStartTime + total };
         }
         // Le pause l'hanno spinta dentro la chiusura: si comincia alla riapertura.
         if (timeShift > 0 && closes != null && !r.stopPart) {
-          const from = parseTime(shifted.serviceStartTime), len = Number(r.durationMinutes), wins = getWindows(r);
+          const from = shifted.serviceStartTime, len = Number(r.durationMinutes), wins = getWindows(r);
           const next = wins.some((w) => w.start <= from && from + len <= w.end + CLOSE_TOLERANCE) ? null
             : wins.find((w) => w.start > from && w.start + len <= w.end);
           if (next) {
-            shifted = { ...shifted, serviceStartTime: formatTime(next.start), serviceEndTime: formatTime(next.start + len),
+            shifted = { ...shifted, serviceStartTime: next.start, serviceEndTime: next.start + len,
               warnings: [...(shifted.warnings || []), { msg: "intervento spostato alla riapertura", level: "info" }] };
             retimed = true;
           }
@@ -1677,14 +1669,13 @@ async function insertBreaks(rows, options) {
         // Ripresa pomeridiana a orario assoluto: se quello che la precede finisce più tardi
         // (pranzo più lungo della chiusura, soste del mattino), si riprende solo dopo.
         if (r.stopPart === "afternoon" && !r.dynamicSplit && result.length) {
-          const late = parseTime(result.at(-1).serviceEndTime) - parseTime(r.serviceStartTime);
+          const late = result.at(-1).serviceEndTime - r.serviceStartTime;
           if (late > 0) {
-            const plus = (t) => formatTime(parseTime(t) + late);
-            shifted = { ...shifted, arrivalTime: plus(r.arrivalTime), serviceStartTime: plus(r.serviceStartTime), serviceEndTime: plus(shifted.serviceEndTime) };
+            shifted = { ...shifted, arrivalTime: r.arrivalTime + late, serviceStartTime: r.serviceStartTime + late, serviceEndTime: shifted.serviceEndTime + late };
           }
         }
         // Pausa fatta a metà strada: si riparte quando è finita, non all'inizio della tratta.
-        if (result.length && parseTime(result.at(-1).serviceEndTime) > parseTime(shifted.departureTime)) {
+        if (result.length && result.at(-1).serviceEndTime > shifted.departureTime) {
           shifted = { ...shifted, departureTime: result.at(-1).serviceEndTime };
         }
         const ab = driveAbsorb.get(i) || 0;
@@ -1711,12 +1702,13 @@ async function insertBreaks(rows, options) {
         // Qualunque pausa può portare un intervento fuori dall'orario del cliente: va sempre
         // detto (prima succedeva solo per le tappe con un'attesa davanti).
         if (closes != null) {
-          const from = parseTime(shifted.serviceStartTime), to = parseTime(shifted.serviceEndTime), wins = getWindows(r);
+          const from = shifted.serviceStartTime, to = shifted.serviceEndTime, wins = getWindows(r);
           if (to > from && !wins.some((w) => w.start <= from && to <= w.end)
               && !(shifted.warnings || []).some((w) => /chiusura|orario massimo/.test(w.msg || w))) {
             const msg = wins.some((w) => w.userTo && w.end === closes)
               ? "intervento oltre l'orario massimo richiesto" : "le pause portano l'intervento oltre la chiusura";
-            shifted = { ...shifted, warnings: [...(shifted.warnings || []), { msg, level: "warn" }] };
+            const slight = from < closes && to <= closes + CLOSE_TOLERANCE; // già al lavoro, finisce pochi minuti dopo
+            shifted = { ...shifted, warnings: [...(shifted.warnings || []), { msg, level: "warn", ...(slight && { slight }) }] };
           }
         }
         result.push(shifted);
@@ -1730,17 +1722,13 @@ async function insertBreaks(rows, options) {
       if (r.stopPart === "afternoon") toAfternoon = null;
       if (absoluteAfternoon || fixedSingle || retimed) {
         // Orario rispettato → il ritardo è assorbito; altrimenti resta quello residuo.
-        timeShift = Math.max(0, parseTime(result.at(-1).serviceEndTime) - parseTime(r.serviceEndTime));
+        timeShift = Math.max(0, result.at(-1).serviceEndTime - r.serviceEndTime);
       }
       // After a stop with opening-hour wait time, the wait absorbs part of the accumulated timeShift.
       // Reduce timeShift by the wait time so subsequent stops aren't over-shifted.
       else if (!r.fixedWindow) {
-        const origArr = parseTime(r.arrivalTime);
-        const origSvc = parseTime(r.serviceStartTime);
-        if (origSvc != null && origArr != null && origSvc > origArr) {
-          const waitMin = origSvc - origArr;
-          timeShift = Math.max(0, timeShift - waitMin);
-        }
+        const waitMin = Math.max(0, r.serviceStartTime - r.arrivalTime);
+        timeShift = Math.max(0, timeShift - waitMin);
       }
     }
   }
@@ -1758,15 +1746,15 @@ async function insertBreaks(rows, options) {
   if (mIdx >= 0 && rows[mIdx]?.dynamicSplit && rows[mIdx].stopPart === "morning") {
     const mor = rows[mIdx], aft = rows[mIdx + 1];
     const total = Number(mor.durationMinutes) + Number(aft.durationMinutes);
-    const planned = parseTime(mor.serviceStartTime);
-    const actual = parseTime(shiftRowTimes(mor, applied.shiftBefore[mIdx] || 0).serviceStartTime);
+    const planned = mor.serviceStartTime;
+    const actual = shiftRowTimes(mor, applied.shiftBefore[mIdx] || 0).serviceStartTime;
     const delay = actual - planned;
     if (delay > 0) {
       const morningLen = fixedLunch.fixedLunchAt - actual;
       if (morningLen >= 15) {
         const cut = fixedLunch.fixedLunchAt - delay; // in tempi "senza pause": dopo lo slittamento cade all'ora del pranzo
-        rows[mIdx] = { ...mor, durationMinutes: morningLen, serviceEndTime: formatTime(cut) };
-        rows[mIdx + 1] = { ...aft, durationMinutes: total - morningLen, departureTime: formatTime(cut), arrivalTime: formatTime(cut), serviceStartTime: formatTime(cut) };
+        rows[mIdx] = { ...mor, durationMinutes: morningLen, serviceEndTime: cut };
+        rows[mIdx + 1] = { ...aft, durationMinutes: total - morningLen, departureTime: cut, arrivalTime: cut, serviceStartTime: cut };
         L(`  riallineo il pranzo: ${delay}min di soste prima di "${mor.customer}" → mattina ${morningLen}min, pomeriggio ${total - morningLen}min`);
       } else {
         const { stopPart, dynamicSplit, lunchIncluded, ...whole } = mor;
@@ -1787,6 +1775,12 @@ function targetArrivalOf(payload, timingMode) {
   return timingMode === "arrive_at"
     ? parseTime(payload.firstArrivalTime || payload.firstArrivalRequired || "")
     : null;
+}
+
+// Pausa pranzo: decide la scelta fatta nel giro; se non c'è, quella delle impostazioni.
+export function hasLunch(payload, settings = {}) {
+  const chosen = String(payload.lunchBreak ?? "");
+  return /^(true|on)$/.test(chosen) || (!/^(false|off)$/.test(chosen) && settings.lunchBreakEnabled !== false);
 }
 
 // Data di oggi in Italia: il server gira in UTC, e tra mezzanotte e l'1-2 "oggi" era ieri.
@@ -1849,7 +1843,6 @@ export async function planRoute(payload, settings, restStops = []) {
     }
   }));
 
-  const matrix = await buildLegMatrix(nodes, settings?.driveMarkupMinPerHour ?? 10);
   const startMinutes = parseTime(payload.startTime || payload.start?.time || "");
   const timingMode = payload.timingMode || "first_open_minus";
   const arrivalLeadMinutes = Number(payload.arrivalLeadMinutes ?? 10);
@@ -1877,12 +1870,16 @@ export async function planRoute(payload, settings, restStops = []) {
   if (firstArrivalRequired !== null) locked = Math.max(locked, 1);
   const head = stopsWithNodeIndex.slice(0, locked);
   const reorderable = stopsWithNodeIndex.slice(locked);
+  const manualOrder = Boolean(payload.manualOrder || payload.lockOrder);
+  // Tappe aggiunte a un giro già fatto: l'ordine esistente non si tocca, loro vanno dove conviene
+  // (prima finivano sempre in fondo, anche se erano accanto alla prima).
+  const added = new Set(manualOrder ? payload.insertStopUids || [] : []);
+  const decided = manualOrder && !reorderable.some(s => added.has(s.uid));
+  const matrix = await buildLegMatrix(nodes, settings?.driveMarkupMinPerHour ?? 10,
+    decided ? [0, ...stopsWithNodeIndex.map(s => s.nodeIndex), nodes.length - 1] : null);
 
-  const maxReturnMinutes = parseTime(payload.departureLatest || ""); // "Rientro max" del giro
-  const _lb = payload.lunchBreak;
-  const lunchBreakEnabled = (_lb === false || _lb === "false" || _lb === "off") ? false
-    : (_lb === true || _lb === "true" || _lb === "on") ? true
-    : settings.lunchBreakEnabled !== false;
+  const maxReturnMinutes = closingMinutes(payload.departureLatest, 0); // "Rientro max" del giro: 00:00 = mezzanotte
+  const lunchBreakEnabled = hasLunch(payload, settings);
   const lunchBreakMinutes = Number(payload.lunchBreakMinutes ?? settings.lunchBreakMinutes ?? 45);
   const _parseLunchT = v => { if (v == null) return null; if (typeof v === "number") return v; const [h, m] = String(v).split(":"); return Number(h) * 60 + Number(m || 0); };
   const lunchOpenMin = _parseLunchT(settings?.lunchOpenTime) ?? (11 * 60 + 30);
@@ -1890,12 +1887,8 @@ export async function planRoute(payload, settings, restStops = []) {
   const lunchFixedTime = payload.lunchFixedTime && String(payload.lunchFixedTime).trim() ? payload.lunchFixedTime : null;
   const context = { nodes, matrix, startMinutes, firstArrivalRequired, rates, timingMode, arrivalLeadMinutes, maxReturnMinutes,
                     lunchEnabled: lunchBreakEnabled, lunchOpen: lunchOpenMin, lunchClose: lunchCloseMin, lunchDuration: lunchBreakMinutes };
-  const manualOrder = Boolean(payload.manualOrder || payload.lockOrder);
   const withHead = (partial) => [...head, ...partial];
   const scoreOf = (partial) => evaluateOrder(withHead(partial), context).score;
-  // Tappe aggiunte a un giro già fatto: l'ordine esistente non si tocca, loro vanno dove conviene
-  // (prima finivano sempre in fondo, anche se erano accanto alla prima).
-  const added = new Set(manualOrder ? payload.insertStopUids || [] : []);
   const candidateOrders = manualOrder
     ? [insertStops(reorderable.filter(s => !added.has(s.uid)), reorderable.filter(s => added.has(s.uid)), scoreOf)]
     : reorderable.length <= MAX_EXACT_STOPS
@@ -1920,10 +1913,10 @@ export async function planRoute(payload, settings, restStops = []) {
 
     restStops: activeRestStops,
     restaurantStops: activeRestaurantStops,
-    dayStart: parseTime(best.summary.dayStart),
+    dayStart: best.summary.dayStart,
     // Rientro VERO: col "rientro massimo" al suo posto, "niente pause nell'ultima ora prima di
     // rientrare" non valeva più (sosta a mezz'ora da casa in ogni giro che finiva presto).
-    finalArrival: parseTime(best.finalLeg.arrivalTime),
+    finalArrival: best.summary.dayEnd,
     restIntervalMin: settings?.restIntervalMin ?? 120,
     restMaxDeviationMin: settings?.restMaxDeviationMin ?? 40,
     restDurationMin: settings?.restDurationMin ?? 15,
@@ -1939,13 +1932,20 @@ export async function planRoute(payload, settings, restStops = []) {
     homeLat: end?.lat ?? null,
     homeLng: end?.lng ?? null
   });
+  const homeAt = best.summary.dayEnd + addedMinutes;
   best = {
     ...best,
-    rows: enrichedRows,
+    rows: enrichedRows.map(row => ({
+      ...row,
+      departureTime: formatTime(row.departureTime),
+      arrivalTime: formatTime(row.arrivalTime),
+      serviceStartTime: formatTime(row.serviceStartTime),
+      serviceEndTime: formatTime(row.serviceEndTime)
+    })),
     finalLeg: {
       ...best.finalLeg,
-      departureTime: enrichedRows.at(-1).serviceEndTime, // si riparte quando finisce l'ultima attività
-      arrivalTime: formatTime(parseTime(best.finalLeg.arrivalTime) + addedMinutes)
+      departureTime: formatTime(enrichedRows.at(-1).serviceEndTime), // si riparte quando finisce l'ultima attività
+      arrivalTime: formatTime(homeAt)
     },
     summary: (() => {
       // Solo la guida IN PIÙ delle deviazioni: il tratto verso un locale lungo la strada è già
@@ -1954,7 +1954,6 @@ export async function planRoute(payload, settings, restStops = []) {
       const totalKm = Number((best.summary.totalKm + extraKm).toFixed(1));
       const costKm = Number((best.summary.costKm + extraKm * rates.kmRate).toFixed(2));
       const costDrive = Number((best.summary.costDrive + (extraDrive / 60) * rates.driveHourRate).toFixed(2));
-      const homeAt = parseTime(best.summary.dayStart) + best.summary.totalDayMinutes + addedMinutes;
       const warnings = (best.summary.warnings || []).filter(w => (w.msg || w) !== MAX_RETURN_MSG);
       if (maxReturnMinutes != null && homeAt > maxReturnMinutes) {
         warnings.push({ msg: `rientro alle ${formatTime(homeAt)}, oltre il massimo delle ${formatTime(maxReturnMinutes)}`, level: "warn" });
@@ -1967,8 +1966,10 @@ export async function planRoute(payload, settings, restStops = []) {
         costDrive,
         totalCost: Number((costKm + costDrive + best.summary.costWork).toFixed(2)),
         totalDriveMinutes,
+        breakDriveMinutes: extraDrive,
         totalDriveHours: minutesToHours(totalDriveMinutes),
-        dayEnd: formatTime(parseTime(best.summary.dayEnd) + addedMinutes),
+        dayStart: formatTime(best.summary.dayStart),
+        dayEnd: formatTime(homeAt),
         totalDayMinutes: best.summary.totalDayMinutes + addedMinutes
       };
     })()
@@ -2049,86 +2050,31 @@ export async function planRoute(payload, settings, restStops = []) {
   };
 }
 
-// Valutazione "solo tempi" di una giornata con ordine BLOCCATO, per il multi-giorno.
-// Riusa la STESSA logica di scheduling del motore reale (normalizeStop → buildLegMatrix con cache
-// → evaluateOrder → scheduleStop: orari di apertura, chiusure, tolleranza, spezzare interventi)
-// ma SALTA insertBreaks: niente lookup Places per ristoranti/soste, così può essere chiamata molte
-// volte come oracolo di fattibilità senza moltiplicare le chiamate. Pranzo e soste sono conteggiati
-// come ALLOWANCE di tempo — coerente col motore reale, dove le pause spostano in avanti l'orario di
-// fine mentre le chiusure sono già valutate da scheduleStop sul programma pre-pause.
-// Restituisce: dayEndMin (fine pre-pause), dayEndWithBreaks (con allowance pause), driveMin e le
-// tappe servite oltre la chiusura (stesse warning del motore reale). I tempi sono quelli reali (cache).
-export async function evaluateDayTiming(payload, settings = {}) {
-  const scheduledDate = payload.scheduledDate || todayInItaly();
-  const dayOfWeek = new Date(scheduledDate + "T12:00:00").getDay();
-  const stops = (payload.stops || []).map((s, i) => normalizeStop(s, i, dayOfWeek));
-  if (!stops.length) return { ok: false, dayEndMin: null, dayEndWithBreaks: null, driveMin: 0, lateStops: [] };
-  const start = payload.start || {};
-  const end = payload.end?.sameAsStart ? start : (payload.end?.address || payload.end?.fullAddress ? payload.end : start);
-  const nodes = [
-    { label: "Partenza", fullAddress: start.address || start.fullAddress, lat: start.lat ?? null, lng: start.lng ?? null },
-    ...stops.map((stop) => ({ label: `${stop.customer} ${stop.location}`.trim(), customer: stop.customer, location: stop.location, fullAddress: stop.fullAddress, lat: stop.lat, lng: stop.lng })),
-    { label: "Arrivo", fullAddress: end.address || end.fullAddress, lat: end.lat ?? null, lng: end.lng ?? null }
-  ];
-  const stopsWithNodeIndex = stops.map((stop, index) => ({ ...stop, nodeIndex: index + 1 }));
-  await Promise.all(stopsWithNodeIndex.map(async (stop) => {
-    if (!stop.lat || !stop.lng) { try { const c = await resolvePlace(stop); stop.lat = c.lat; stop.lng = c.lng; } catch { /* leave null */ } }
-  }));
-  const matrix = await buildLegMatrix(nodes, settings?.driveMarkupMinPerHour ?? 10);
-  const context = {
-    nodes, matrix,
-    startMinutes: parseTime(payload.startTime || payload.start?.time || ""),
-    firstArrivalRequired: targetArrivalOf(payload, payload.timingMode || "first_open_minus"),
-    rates: { kmRate: 0, driveHourRate: 0, workHourRate: 0 },
-    timingMode: payload.timingMode || "first_open_minus",
-    arrivalLeadMinutes: Number(payload.arrivalLeadMinutes ?? 10),
-    maxReturnMinutes: parseTime(payload.departureLatest || ""),
-    lunchEnabled: false, lunchOpen: 0, lunchClose: 0, lunchDuration: 0
-  };
-  // Ordine BLOCCATO: il multi-giorno passa già le tappe nell'ordine far-first da valutare.
-  const evaluated = evaluateOrder(stopsWithNodeIndex, context);
-  const dayEndMin = parseTime(evaluated.summary.dayEnd);
-
-  // Allowance pause (come il motore reale): pranzo se abilitato + soste sui tragitti lunghi.
-  const lunchEnabled = settings.lunchBreakEnabled !== false && payload.lunchBreak !== false;
-  let lunchMin = lunchEnabled ? Number(payload.lunchBreakMinutes ?? settings.lunchBreakMinutes ?? 45) : 0;
-  // PRANZO NELL'ATTESA (v5.105): il motore reale consuma il pranzo dentro un'ATTESA forzata
-  // (arrivo prima dell'apertura pomeridiana, es. Ortisei: arrivi ~13:05, apre 14:45) SENZA
-  // spostare la fine giornata (noTimeShift). Senza questo, l'oracolo sommava pranzo+attesa e
-  // sovrastimava di ~1h (Diagnostica 2026-07-12: oracolo "rientro 18:50" vs planRoute reale
-  // 17:20 sulla giornata Nord+Ortisei). Se il programma contiene un'attesa capiente che
-  // interseca la finestra pranzo, il pranzo NON si aggiunge in coda.
-  if (lunchMin > 0) {
-    const lunchOpen = parseTime(settings.lunchOpenTime || "11:30") ?? 690;
-    const lunchClose = parseTime(settings.lunchCloseTime || "14:00") ?? 840;
-    for (const r of evaluated.rows) {
-      if (r.type) continue;
-      const arr = parseTime(r.arrivalTime), svc = parseTime(r.serviceStartTime);
-      if (arr == null || svc == null) continue;
-      const wait = svc - arr;
-      // stessa regola del planner reale (sez. 3b): attesa ≥ pranzo, arrivo prima della chiusura
-      // della finestra pranzo, inizio servizio dopo la sua apertura → pranzo assorbito.
-      if (wait >= lunchMin && arr < lunchClose && svc > lunchOpen) { lunchMin = 0; break; }
-    }
-  }
-  const restInterval = Number(settings.restIntervalMin ?? 120);
-  const restDur = Number(settings.restDurationMin ?? 15);
-  const restMin = restInterval > 0 ? Math.floor((evaluated.summary.totalDriveMinutes || 0) / restInterval) * restDur : 0;
-  const breakAllowance = lunchMin + restMin;
-
-  const lateStops = [...new Set(
-    evaluated.rows
-      .filter((r) => !r.type && (r.warnings || []).some((w) => /chius|dopo l'orario|finestra|sede chiusa|orario massimo/.test(w.msg || w)
-        && (w.msg || w) !== "arrivo prima della finestra disponibile"))
-      .map((r) => r.location || r.customer || r.label)
-  )];
-
+// Come andrebbe davvero una giornata con queste tappe in quest'ordine: è lo stesso calcolo del giro singolo, pause
+// comprese. Lo usa il piano su più giorni per decidere che cosa sta in un giorno. Prima pranzo e soste erano stimati a
+// parte: con molte ore di lavoro e poca guida le soste vere erano di più, e la giornata finiva dopo il rientro massimo.
+export async function evaluateDayTiming(payload, settings = {}, restStops = []) {
+  const { rows, summary } = await planRoute({ ...payload, manualOrder: true }, settings, restStops);
   return {
-    ok: true,
-    dayEndMin,
-    dayEndWithBreaks: dayEndMin != null ? dayEndMin + breakAllowance : null,
-    breakAllowance,
-    driveMin: evaluated.summary.totalDriveMinutes || 0,
-    lateStops
+    order: uidsOf(rows.filter(r => r.stopUid)),
+    endMin: endMinutes(summary),
+    driveMin: summary.totalDriveMinutes - summary.breakDriveMinutes, // solo fra le tappe: il ristorante non conta
+    late: uidsOf(rows.filter(offHours)), // tutte quelle fuori orario…
+    shut: uidsOf(rows.filter(isShut)), // …fra queste, dove si arriva a porte chiuse…
+    closed: uidsOf(rows.filter(isClosed)) // …e chi quel giorno non apre proprio
   };
+}
+const uidsOf = rows => [...new Set(rows.map(r => r.stopUid))];
+
+// Rientro in minuti dall'inizio del giorno. `dayEnd` è un'ora ("00:57"): riletta come minuti, una giornata che passa la
+// mezzanotte sembrava finire prestissimo e il piano su più giorni ci metteva dentro tutte le tappe.
+export const endMinutes = summary => parseTime(summary.dayStart) + summary.totalDayMinutes;
+
+const isClosed = row => (row.warnings || []).some(w => w.msg === CLOSED_DAY);
+const isShut = row => isClosed(row) || (offHours(row) && row.warnings.some(w => w.msg.startsWith("arrivo dopo")));
+const CLOSED_DAY = "sede chiusa in questo giorno";
+
+// Tappa servita fuori dagli orari del cliente o da quelli richiesti: chiuso, dopo la chiusura, appuntamento mancato.
+export function offHours(row) {
+  return !row.type && (row.warnings || []).some(w => !w.slight && /chius|dopo l'orario|dopo la finestra|oltre la finestra|orario massimo/.test(w.msg || w));
 }

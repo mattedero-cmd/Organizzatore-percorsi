@@ -1,21 +1,12 @@
-// Pianificazione multi-giorno (V5).
-// Dato un insieme di tappe troppo grande per una sola giornata, le raggruppa in
-// più giornate, ciascuna che parte e rientra a casa (base unica), rispettando la
-// finestra oraria giornaliera (startTime → maxReturnTime) e cercando di minimizzare
-// i chilometri totali. Il numero di giornate è automatico.
+// Pianificazione multi-giorno (V5): divide tante tappe in più giornate, ognuna con partenza e rientro a casa dentro
+// la finestra oraria (startTime → maxReturnTime). Il numero di giornate è automatico: meno giornate, poi meno guida.
 //
-// Strategia: cluster-first "farthest seed + nearest accretion".
-// 1. Si parte dalla tappa più lontana da casa (così le zone lontane vengono coperte
-//    e raggruppate con le loro vicine, riducendo i km totali).
-// 2. Si aggiungono via via le tappe non assegnate più vicine al cluster, finché la
-//    stima di durata della giornata resta entro la finestra oraria.
-// 3. Per ogni giornata finalizzata si lancia il planner reale (planRoute) che produce
-//    ordine ottimale, orari, soste, pranzo e costi della singola giornata.
-//
-// La stima di durata (estimateDayMinutes) è volutamente leggera/approssimata e serve
-// solo a decidere la capienza delle giornate; gli orari definitivi vengono da planRoute.
+// 1. Tempi di strada veri fra casa e tutte le tappe (buildLegTimeMatrix).
+// 2. Giornate costruite zona per zona, poi unite e svuotate dove conviene (buildDayClustersOnce).
+// 3. Che cosa sta in un giorno lo decide SEMPRE il motore del giro singolo (evaluateDayTiming): niente stime a parte.
+//    Ogni volta che una stima ha preso il suo posto le giornate sono uscite sbagliate (docs/MULTI_GIORNO.md).
 
-import { planRoute, parseTime, formatTime, evaluateDayTiming, closingMinutes, limitWindows, todayInItaly } from "./planner.js";
+import { planRoute, parseTime, formatTime, closingMinutes, endMinutes, evaluateDayTiming, hasLunch, offHours, todayInItaly } from "./planner.js";
 import { isLocated, resolvePlace, routeBetween } from "./googleMapsService.js";
 
 // Nome leggibile di una tappa per la Diagnostica: la LOCALITÀ (paese) distingue i clienti, mentre
@@ -39,26 +30,32 @@ function addDaysISO(isoDate, n) {
   return `${dt.getFullYear()}-${mm}-${dd}`;
 }
 
-function isWeekendISO(isoDate) {
-  const [y, m, d] = isoDate.split("-").map(Number);
-  const g = new Date(y, m - 1, d).getDay();
-  return g === 0 || g === 6; // 0=Dom, 6=Sab
+// Giorno della settimana, 0 = domenica
+const weekdayOf = isoDate => new Date(isoDate + "T12:00:00").getDay();
+
+// Feste nazionali, chiuse come le domeniche (il 4 ottobre dal 2026, legge 151/2025), più il lunedì di Pasqua.
+const HOLIDAYS = ["01-01", "01-06", "04-25", "05-01", "06-02", "08-15", "10-04", "11-01", "12-08", "12-25", "12-26"];
+function easterMondayISO(year) { // formula di Gauss, valida fino al 2099
+  const a = year % 19, d = (19 * a + 24) % 30, e = (2 * (year % 4) + 4 * (year % 7) + 6 * d + 5) % 7;
+  return addDaysISO(`${year}-03-23`, d + e - (e === 6 && (d === 29 || (d === 28 && a > 10)) ? 7 : 0));
 }
 
-// Data dell'n-esimo GIORNO LAVORATIVO (n=0 → primo giorno lavorativo a partire da isoDate),
-// saltando sabato e domenica. Le banche/clienti sono chiusi nel weekend: senza questo, i piani
-// lunghi sconfinavano nel weekend con tappe servite a sede chiusa.
-function addWorkdaysISO(isoDate, n) {
+function isRestDayISO(isoDate) {
+  return [0, 6].includes(weekdayOf(isoDate)) || HOLIDAYS.includes(isoDate.slice(5)) || isoDate === easterMondayISO(Number(isoDate.slice(0, 4)));
+}
+
+// Data dell'n-esimo GIORNO LAVORATIVO (n=0 → il primo a partire da isoDate). Le banche e i clienti sono chiusi nel fine
+// settimana e nelle feste: senza questo i piani lunghi ci finivano sopra.
+export function addWorkdaysISO(isoDate, n) {
   let d = isoDate;
-  while (isWeekendISO(d)) d = addDaysISO(d, 1);
+  while (isRestDayISO(d)) d = addDaysISO(d, 1);
   let added = 0;
-  while (added < n) { d = addDaysISO(d, 1); if (!isWeekendISO(d)) added++; }
+  while (added < n) { d = addDaysISO(d, 1); if (!isRestDayISO(d)) added++; }
   return d;
 }
 
-function stopDuration(stop) {
-  return Number(stop.durationMinutes || stop.defaultDuration || 45);
-}
+// Giorni lavorativi di fila che bastano a incontrare ogni giorno della settimana, anche con qualche festa in mezzo.
+const ANY_DAY = 10;
 
 // Tempo di guida (min) tra due punti. Se opts.distMin è disponibile (matrice tempi reali
 // su strada da Google), lo usa — essenziale in montagna dove la linea d'aria è fuorviante
@@ -74,53 +71,20 @@ function legMin(a, b, opts = {}) {
   return (km / (opts.speedKmh ?? 50) * 60) * buffer;
 }
 
-// Ordine nearest-neighbor da un punto di partenza, in base ai tempi di guida (legMin).
-function nearestNeighborOrder(points, start, opts = {}) {
-  const remaining = [...points];
-  const order = [];
-  let cur = start;
-  while (remaining.length) {
-    let bestI = 0, bestD = Infinity;
-    for (let i = 0; i < remaining.length; i++) {
-      const d = legMin(cur, remaining[i], opts);
-      if (d < bestD) { bestD = d; bestI = i; }
-    }
-    cur = remaining[bestI];
-    order.push(cur);
-    remaining.splice(bestI, 1);
-  }
-  return order;
-}
-
-// Stima della durata di una giornata (minuti): guida casa→tappe→casa (nearest-neighbor
-// sui tempi reali) + lavoro + pranzo + soste stimate.
-export function estimateDayMinutes(dayStops, home, opts = {}) {
-  const { lunchMin = 0, restIntervalMin = 120, restDurationMin = 15 } = opts;
-  const order = nearestNeighborOrder(dayStops, home, opts);
-  const path = [home, ...order, home];
-  let driveMin = 0;
-  for (let i = 1; i < path.length; i++) driveMin += legMin(path[i - 1], path[i], opts);
-  const workMin = dayStops.reduce((s, st) => s + stopDuration(st), 0);
-  const restMin = restIntervalMin > 0 ? Math.floor(driveMin / restIntervalMin) * restDurationMin : 0;
-  return {
-    driveMin: Math.round(driveMin),
-    workMin,
-    lunchMin,
-    restMin,
-    total: Math.round(driveMin + workMin + lunchMin + restMin),
-  };
-}
-
 // Matrice dei tempi di guida reali (min) tra casa e tutte le tappe, via routeBetween.
-// Assegna un indice _mi a ogni nodo e restituisce distMin(a,b) → minuti (o null se ignoto,
-// così legMin ricade sul fallback haversine). I tempi sono quelli "grezzi" di Google; il
-// buffer traffico viene applicato in legMin.
+// Restituisce distMin(a,b) → minuti (o null se ignoto, così legMin ricade sul fallback haversine).
+// I tempi sono quelli "grezzi" di Google; il buffer traffico viene applicato in legMin.
+// Ogni coppia si chiede in un senso solo, dal più lontano al più vicino a casa (più il rientro da ogni tappa): è il senso in
+// cui si percorrono le giornate, così quasi tutti i tragitti che servono dopo ci sono già.
 async function buildLegTimeMatrix(home, stops) {
-  const nodes = [home, ...stops];
-  nodes.forEach((n, i) => { n._mi = i; });
+  const nodes = [home, ...[...stops].sort((a, b) => haversineKm(home, b) - haversineKm(home, a))];
+  const index = new Map(nodes.map((n, i) => [n, i])); // gli oggetti sono sempre gli stessi: le fasi spostano, non copiano
   const time = new Map();
   const pairs = [];
-  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) pairs.push([i, j]);
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) pairs.push([i, j]);
+    if (i) pairs.push([i, 0]);
+  }
   let cursor = 0, googlePairs = 0;
   const worker = async () => {
     while (cursor < pairs.length) {
@@ -136,7 +100,7 @@ async function buildLegTimeMatrix(home, stops) {
   };
   await Promise.all(Array.from({ length: Math.min(8, pairs.length) }, () => worker()));
   const distMin = (a, b) => {
-    const i = a?._mi, j = b?._mi;
+    const i = index.get(a), j = index.get(b);
     if (i == null || j == null) return null;
     if (i === j) return 0;
     const v = time.get(i < j ? `${i}_${j}` : `${j}_${i}`);
@@ -144,44 +108,6 @@ async function buildLegTimeMatrix(home, stops) {
   };
   return { distMin, realPairs: googlePairs, totalPairs: pairs.length };
 }
-
-// Risolve le finestre di apertura di una tappa per uno specifico giorno della settimana
-// (0=Dom..6=Sab), gestendo weeklyHours, orario continuato, finestra utente e ignoreHours.
-function resolveStopWindows(stop, dayOfWeek) {
-  if (stop.ignoreHours) return { closedToday: false, wins: limitWindows(stop, []) };
-  let openMorning = stop.openMorning || "", closeMorning = stop.closeMorning || "";
-  let openAfternoon = stop.openAfternoon || "", closeAfternoon = stop.closeAfternoon || "";
-  let continuous = false, closedToday = false;
-  const wh = stop.weeklyHours;
-  if (wh && dayOfWeek != null) {
-    const day = wh[String(dayOfWeek)] || wh[dayOfWeek];
-    if (day) {
-      closedToday = !!day.closed;
-      continuous = !!day.continuous;
-      openMorning = day.openMorning || "";
-      closeMorning = continuous ? "" : (day.closeMorning || "");
-      openAfternoon = continuous ? "" : (day.openAfternoon || "");
-      closeAfternoon = day.closeAfternoon || day.closeMorning || "";
-    }
-  }
-  if (closedToday) return { closedToday: true, wins: [] };
-  const wins = [];
-  if (continuous) {
-    const a = parseTime(openMorning), b = closingMinutes(closeAfternoon, a);
-    if (a != null && b != null && b > a) wins.push({ start: a, end: b });
-  } else {
-    const ms = parseTime(openMorning), me = closingMinutes(closeMorning, ms);
-    const as = parseTime(openAfternoon), ae = closingMinutes(closeAfternoon, as);
-    if (ms != null && me != null && me > ms) wins.push({ start: ms, end: me });
-    if (as != null && ae != null && ae > as) wins.push({ start: as, end: ae });
-  }
-  wins.sort((x, y) => x.start - y.start);
-  // Vincolo dell'utente sulla tappa (Dalle / Alle, anche uno solo): stesse regole del giro singolo
-  return { closedToday: false, wins: limitWindows(stop, wins) };
-}
-
-// Tolleranza: va bene finire fino a 10 min dopo la chiusura se si sta già lavorando.
-export const CLOSURE_TOLERANCE_MIN = 10;
 
 // Ordina le tappe di una giornata "far-first": prima il punto più lontano da casa, poi via
 // via il più vicino al precedente (rientro verso casa). Così il lungo viaggio si fa presto,
@@ -202,56 +128,32 @@ function orderDayFarFirst(dayStops, home, opts = {}) {
   return order;
 }
 
-// Fattibilità oraria della giornata, simulata NELL'ORDINE REALE far-first (lo stesso che verrà
-// bloccato nel giro): nessuna tappa deve essere raggiunta dopo la chiusura né finire oltre la
-// chiusura + tolleranza. Così una tappa che cadrebbe dopo la chiusura pomeridiana non viene
-// assegnata a quella giornata (finirà in un altro giorno).
-export function dayHoursFeasible(dayStops, home, opts = {}, dayOfWeek = null) {
-  if (dayStops.some(s => resolveStopWindows(s, dayOfWeek).closedToday)) return false;
-  const ordered = orderDayFarFirst(dayStops, home, opts);
-  const startMin = opts.startMin ?? parseTime("08:00");
-  const restInt = opts.restIntervalMin || 0, restDur = opts.restDurationMin || 0;
-  let t = 0, prev = home, driveAccum = 0;
-  for (let k = 0; k < ordered.length; k++) {
-    const s = ordered[k];
-    const work = stopDuration(s);
-    const wins = resolveStopWindows(s, dayOfWeek).wins;
-    if (k === 0) {
-      // Prima tappa (la più lontana): nel far-first si parte presto per arrivare all'apertura
-      // (calcolo a ritroso). Quindi inizia il servizio all'apertura, non a startMin + guida.
-      t = (wins.length ? Math.max(wins[0].start, startMin) : startMin + legMin(home, s, opts)) + work;
-    } else {
-      const leg = legMin(prev, s, opts);
-      let arrival = t + leg;
-      driveAccum += leg;
-      while (restInt > 0 && driveAccum >= restInt) { arrival += restDur; driveAccum -= restInt; }
-      if (wins.length === 0) {
-        t = arrival + work;
-      } else {
-        // Prima finestra in cui il lavoro CI STA davvero (se l'arrivo è a ridosso della
-        // chiusura mattutina, si passa al pomeriggio — come fa il planner reale).
-        let placed = false;
-        for (const w of wins) {
-          const serviceStart = Math.max(arrival, w.start);
-          if (serviceStart + work <= w.end + CLOSURE_TOLERANCE_MIN) { t = serviceStart + work; placed = true; break; }
-        }
-        if (!placed) return false; // nessuna finestra utile → dopo la chiusura
-      }
-    }
-    prev = s;
-  }
-  return true;
+// Come va davvero una giornata, nell'ordine migliore fra quelli ammessi. L'ordine è "far-first"; se così un orario chiesto
+// dall'utente (Dalle, Alle, appuntamento) non si rispetta, quella tappa entra nel punto in cui si rispetta allungando
+// meno. Messe in fila solo per distanza, un appuntamento alle 9 vicino a casa finiva in una giornata tutta sua.
+async function bestOrder(stops, home, opts, timing) {
+  const plan = orderDayFarFirst(stops, home, opts), first = await timing(plan);
+  const asked = plan.filter(s => s.timeFrom || s.timeTo).map(s => s.uid);
+  if (first.ok || !asked.length) return first;
+  const tries = [first, await timing(plan, asked), await timing([...plan].reverse(), asked)];
+  return tries.sort((a, b) => a.late.length - b.late.length || a.shut.length - b.shut.length || b.ok - a.ok || a.driveMin - b.driveMin)[0];
 }
 
-// Giorno della settimana (0=Dom..6=Sab) della giornata indice `idx` a partire da opts.baseDow.
-function dowForCluster(opts, idx) {
-  return opts.baseDow == null ? null : (((opts.baseDow + idx) % 7) + 7) % 7;
-}
+// Le giornate si fanno dalla più vicina a casa alla più lontana (richiesta dell'utente): il posto fra le altre decide la
+// data, e quindi gli orari di apertura.
+const farthest = (dayStops, home, opts) => Math.max(...dayStops.map(s => legMin(home, s, opts)));
+const placeAmong = (dayStops, others, home, opts) => {
+  const far = farthest(dayStops, home, opts);
+  return others.filter(o => o.length && farthest(o, home, opts) < far).length;
+};
 
 // Raggruppa in gruppi atomici le tappe co-locate: stesso paese (stessa località) OPPURE
 // molto vicine per strada (entro CO_LOCATION_MIN minuti). Non verranno mai divise tra
-// giornate diverse. Single-link.
+// giornate diverse, salvo che in una sola non ci stiano (splitBigGroups). Single-link.
+// La sede è un testo libero: due "Magazzino" a cento chilometri non sono lo stesso paese, quindi la
+// stessa etichetta conta solo entro SAME_TOWN_MIN minuti.
 const CO_LOCATION_MIN = 6;
+const SAME_TOWN_MIN = 30;
 function sameTown(a, b) {
   const la = (a.location || "").trim().toLowerCase();
   const lb = (b.location || "").trim().toLowerCase();
@@ -260,10 +162,29 @@ function sameTown(a, b) {
 function groupColocated(stops, opts = {}) {
   const groups = [];
   for (const s of stops) {
-    const g = groups.find(grp => grp.some(t => sameTown(t, s) || legMin(t, s, opts) <= CO_LOCATION_MIN));
+    const g = groups.find(grp => grp.some(t => legMin(t, s, opts) <= (sameTown(t, s) ? SAME_TOWN_MIN : CO_LOCATION_MIN)));
     if (g) g.push(s); else groups.push([s]);
   }
   return groups;
+}
+
+// Un gruppo che da solo non sta in nessun giorno della settimana (venti clienti nello stesso paese) si divide in
+// parti che ci stanno: ogni tappa va nella prima parte che la regge. Prima restavano tutte in un giorno, fino a notte.
+async function splitBigGroups(groups, home, opts, tryDay) {
+  const fits = async stops => { for (let i = 0; i < ANY_DAY; i++) if ((await tryDay(stops, i)).ok) return true; return false; };
+  const out = [];
+  for (const g of groups) {
+    if (g.length === 1 || await fits(g)) { out.push(g); continue; }
+    const parts = [];
+    for (const s of orderDayFarFirst(g, home, opts)) {
+      let room = null;
+      for (const part of parts) if (await fits([...part, s])) { room = part; break; }
+      if (room) room.push(s); else parts.push([s]);
+    }
+    if (opts.log) opts.log(`"${nameOf(g[0])}": ${g.length} tappe vicine non stanno in un giorno → divise in ${parts.map(p => p.length).join("+")}`);
+    out.push(...parts);
+  }
+  return out;
 }
 
 // Partiziona i GRUPPI co-locati in ZONE (valli/corridoi). Modello dell'utente: prima si individuano
@@ -308,8 +229,7 @@ export function assignZones(groups, home, opts = {}) {
   // FATTIBILITA', mai per direzione o per economia (il criterio di corridoio di v5.014 e' stato
   // revertito). Verifica avversaria v5.119: 21 regressioni su 180 geometrie casuali, fino a +81 km
   // e a una giornata in piu'. Per questo la scelta non e' cablata qui: si costruiscono ENTRAMBI i
-  // piani e si tiene quello con meno giornate (a parita', meno guida). Cosi' il caso reale guadagna
-  // e nessuna geometria puo' peggiorare rispetto al comportamento storico.
+  // piani e vince il migliore (`compare`).
   // NB unita': sono minuti BUFFERATI (legMin applica il markup traffico), non minuti Google grezzi.
   const nearHomeT = z => Math.min(...z.members.map(g => homeT(g)));
   const isNearZone = opts.nearHomeMode === "seed"
@@ -372,10 +292,6 @@ export function assignZones(groups, home, opts = {}) {
 // ~7'/tappa, Primiero+Valsugana ~18'/tappa) dalle deviazioni in un'altra valle (San Candido+Cavalese
 // ~27'/tappa, Sen Jan+Merano ~71'/tappa). Tarabile sulla Diagnostica.
 const MERGE_DETOUR_PER_STOP = 22;
-// Margine di sicurezza (min) sul rientro quando si UNISCONO due giornate: l'oracolo dei tempi è una
-// stima (pranzo/soste come allowance), quindi per le unioni restiamo sotto il limite massimo, così
-// nel piano reale non si finisce per servire una tappa dopo la chiusura.
-const MERGE_RETURN_MARGIN = 15;
 
 // ── UNIONE PARZIALE SUL CORRIDOIO (fillPartial) ───────────────────────────────────────────────
 // Riempie le giornate lontane "povere" (che finiscono molto prima del limite) assorbendo singoli
@@ -447,7 +363,8 @@ function seedGroupOf(dayStops, allGroups, home, opts) {
 
 // Sposta gruppi-prefisso "sul corridoio" dalle zone adiacenti nelle giornate povere lontane.
 // allGroups = groupColocated(stops); ogni giornata è un array PIATTO di tappe.
-async function fillPartial(days, allGroups, home, opts, dayFeasible, endMin) {
+async function fillPartial(days, allGroups, home, opts, check) {
+  const without = (...skip) => days.filter(d => !skip.includes(d));
   const groupsInDay = d => allGroups.filter(g => g.some(s => d.includes(s)));
   // ANTI-PING-PONG: un gruppo assorbito da una giornata povera non può essere ri-rubato da
   // un'altra povera nella stessa fase (Diagnostica reale: Egna faceva Merano→Fassa→Merano).
@@ -458,10 +375,10 @@ async function fillPartial(days, allGroups, home, opts, dayFeasible, endMin) {
   for (const i of order) {
     let P = days[i];
     if (!P || !P.length) continue;
-    let f0 = await dayFeasible(orderDayFarFirst(P, home, opts), i);
-    if (!f0.ok || f0.dayEndWithBreaks == null) continue;
-    let curDriveP = f0.driveMin ?? null;   // guida attuale del ricevente (per il gate di economia)
-    let slack = (endMin ?? f0.dayEndWithBreaks) - f0.dayEndWithBreaks;
+    const f0 = await check(P, without(P));
+    if (!f0.ok) continue;
+    let curDriveP = f0.driveMin;   // guida attuale del ricevente (per il gate di economia)
+    let slack = f0.spare;
     if (slack <= SLACK_MIN) continue;                 // giornata già piena
     const seedG = seedGroupOf(P, allGroups, home, opts);  // FISSO per tutta la fase
     const detourMax = Math.max(CORRIDOR_DETOUR, CORRIDOR_DETOUR_FRACTION * homeMinG(seedG, home, opts));
@@ -488,15 +405,15 @@ async function fillPartial(days, allGroups, home, opts, dayFeasible, endMin) {
     for (const c of cand) {
       if (!days[c.j].some(s => c.g.includes(s))) continue;   // già spostato altrove
       // GATE ANTI-FURTO: il donatore SENZA g deve restare non-vuoto e fattibile.
-      const donorRest = days[c.j].filter(s => !c.g.includes(s));
+      const donor = days[c.j], donorRest = donor.filter(s => !c.g.includes(s)), wider = [...P, ...c.g], rest = without(P, donor);
       if (donorRest.length === 0) { if (opts.log) opts.log(`   ✗ "${nameOf(c.g[0])}": svuoterebbe il donatore → lasciato`); continue; }
-      const fDonor = await dayFeasible(orderDayFarFirst(donorRest, home, opts), c.j);
+      const fDonor = await check(donorRest, [...rest, wider]);
       if (!fDonor.ok) { if (opts.log) opts.log(`   ✗ "${nameOf(c.g[0])}": donatore resterebbe infattibile → lasciato`); continue; }
-      const fDonorFull = await dayFeasible(orderDayFarFirst(days[c.j], home, opts), c.j);   // donatore CON g
+      const fDonorFull = await check(donor, [...rest, P]);   // donatore CON g
       // Prova ad aggiungere g alla giornata povera.
-      const fP = await dayFeasible(orderDayFarFirst([...P, ...c.g], home, opts), i);
-      if (!fP.ok || (endMin != null && fP.dayEndWithBreaks != null && fP.dayEndWithBreaks > endMin - MERGE_RETURN_MARGIN)) {
-        if (opts.log) opts.log(`   ✗ "${nameOf(c.g[0])}": non fattibile nella povera (${fP.dayEndWithBreaks != null ? `rientro ${formatTime(fP.dayEndWithBreaks)}` : "orari"}) → lasciato`);
+      const fP = await check(wider, [...rest, donorRest]);
+      if (!fP.ok) {
+        if (opts.log) opts.log(`   ✗ "${nameOf(c.g[0])}": non fattibile nella povera (rientro ${formatTime(fP.endMin)}) → lasciato`);
         continue;
       }
       // GATE DI ECONOMIA GLOBALE (v5.118): la mossa deve costare al ricevente MENO di quanto fa
@@ -512,19 +429,16 @@ async function fillPartial(days, allGroups, home, opts, dayFeasible, endMin) {
       // dichiarato e' "meno giornate, poi meno km": verifica avversaria v5.119, esiste un giro reale
       // (lo stesso senza tre clienti) in cui il gate costa una giornata intera. Per questo non e'
       // cablato: si prova acceso e spento e vince il piano migliore.
-      const costRecv = (opts.partialGate === false || fP.driveMin == null || curDriveP == null) ? null : fP.driveMin - curDriveP;
-      const gainDonor = (fDonorFull?.driveMin != null && fDonor.driveMin != null) ? fDonorFull.driveMin - fDonor.driveMin : null;
-      // NB: se una delle due misure manca il gate LASCIA PASSARE (comportamento <= v5.117):
-      // una metrica rotta non deve bloccare le mosse.
-      if (costRecv != null && gainDonor != null && costRecv > gainDonor + PARTIAL_GLOBAL_TOLERANCE) {
+      const costRecv = fP.driveMin - curDriveP, gainDonor = fDonorFull.driveMin - fDonor.driveMin;
+      if (opts.partialGate !== false && costRecv > gainDonor + PARTIAL_GLOBAL_TOLERANCE) {
         if (opts.log) opts.log(`   ✗ "${nameOf(c.g[0])}": antieconomico (costa ${Math.round(costRecv)}' al ricevente, ne fa risparmiare ${Math.round(gainDonor)}' al donatore) → lasciato`);
         continue;
       }
-      P = [...P, ...c.g]; days[i] = P; days[c.j] = donorRest;
-      curDriveP = fP.driveMin ?? curDriveP;
+      P = wider; days[i] = P; days[c.j] = donorRest;
+      curDriveP = fP.driveMin;
       moved.add(c.g);   // bloccato: non può essere ri-rubato in questa fase
       if (opts.log) opts.log(`   ✓ "${nameOf(c.g[0])}" spostato da "${nameOf(seedGroupOf(days[c.j].length ? days[c.j] : c.g, allGroups, home, opts)[0])}" → "${nameOf(seedG[0])}"`);
-      slack = endMin != null && fP.dayEndWithBreaks != null ? endMin - fP.dayEndWithBreaks : slack;
+      slack = fP.spare;
       if (slack <= SLACK_MIN) break;                  // povera ora piena
     }
   }
@@ -538,8 +452,8 @@ async function fillPartial(days, allGroups, home, opts, dayFeasible, endMin) {
 // lontana, unendo la più vicina compatibile. Regola utente: «fare prima il seme più lontano e poi unire
 // il più vicino; se necessario spezzare». Esempi: Tione/Riva+Rovereto sì, Primiero+Valsugana sì,
 // San Candido+Cavalese no, Sen Jan+Merano no.
-async function fillDays(daysIn, home, opts, dayFeasible, endMin) {
-  const maxHome = d => Math.max(...d.map(s => legMin(home, s, opts)));
+async function fillDays(daysIn, home, opts, check) {
+  const maxHome = d => farthest(d, home, opts);
   let days = [...daysIn];
   let changed = true;
   while (changed) {
@@ -547,8 +461,7 @@ async function fillDays(daysIn, home, opts, dayFeasible, endMin) {
     days.sort((a, b) => maxHome(b) - maxHome(a)); // dalla più lontana
     for (let i = 0; i < days.length && !changed; i++) {
       // guida del giorno i DA SOLO (per la deviazione marginale per tappa)
-      const fCur = await dayFeasible(orderDayFarFirst(days[i], home, opts), i);
-      const curDrive = fCur.driveMin;
+      const { driveMin: curDrive } = await check(days[i], days.filter((_, k) => k !== i));
       let bestJ = -1, bestGap = Infinity;
       for (let j = 0; j < days.length; j++) {
         if (j === i) continue;
@@ -556,16 +469,10 @@ async function fillDays(daysIn, home, opts, dayFeasible, endMin) {
         let gap = Infinity;
         for (const a of days[i]) for (const b of days[j]) { const t = legMin(a, b, opts); if (t < gap) gap = t; }
         if (gap >= bestGap) continue;
-        const combined = orderDayFarFirst([...days[i], ...days[j]], home, opts);
-        const f = await dayFeasible(combined, i);
+        const f = await check([...days[i], ...days[j]], days.filter((_, k) => k !== i && k !== j));
         if (!f.ok) continue;
-        // margine di sicurezza sul rientro (l'oracolo è una stima)
-        if (endMin != null && f.dayEndWithBreaks != null && f.dayEndWithBreaks > endMin - MERGE_RETURN_MARGIN) continue;
         // deviazione in più PER TAPPA aggiunta: piccola ⇒ l'altra giornata è "sulla via"
-        if (f.driveMin != null && curDrive != null && days[j].length > 0) {
-          const perStop = (f.driveMin - curDrive) / days[j].length;
-          if (perStop > MERGE_DETOUR_PER_STOP) continue;
-        }
+        if ((f.driveMin - curDrive) / days[j].length > MERGE_DETOUR_PER_STOP) continue;
         bestGap = gap; bestJ = j;
       }
       if (bestJ >= 0) {
@@ -585,11 +492,7 @@ async function fillDays(daysIn, home, opts, dayFeasible, endMin) {
 // è nettamente minore della guida della giornata eliminata (guadagno reale ≥ DISSOLVE_MIN_GAIN).
 // Es. Diagnostica 2026-07-11: Cles+Mezzolombardo (giornata da 135' di guida, chiusa alle 10:52)
 // → assorbiti dalla giornata Merano/Bolzano sul corridoio A22 con ~55' di guida in più: −1 giornata.
-// NB sulla data: come per fillPartial/fillDays, l'oracolo valida con l'indice-giornata corrente,
-// che non coincide con la data finale (l'ordine near→far viene applicato DOPO). È un'approssimazione
-// pre-esistente di tutte le fasi: il planRoute finale usa la data vera e la Diagnostica segnala
-// eventuali FUORI CHIUSURA.
-async function dissolveDays(daysIn, allGroups, home, opts, dayFeasible, endMin, zoneIdxOfStop) {
+async function dissolveDays(daysIn, allGroups, home, opts, check, zoneIdxOfStop) {
   let days = [...daysIn];
   const loggedFail = new Set();   // niente righe "NON svuotata" duplicate tra i passi
   let changed = true;
@@ -599,10 +502,9 @@ async function dissolveDays(daysIn, allGroups, home, opts, dayFeasible, endMin, 
     // Evita di smontare giornate sane e tiene basso il costo oracolo.
     const info = [];
     for (let i = 0; i < days.length; i++) {
-      const f = await dayFeasible(orderDayFarFirst(days[i], home, opts), i);
-      const slack = (f.ok && endMin != null && f.dayEndWithBreaks != null) ? endMin - f.dayEndWithBreaks : null;
+      const f = await check(days[i], days.filter((_, k) => k !== i));
       const nGroups = allGroups.filter(g => g.some(s => days[i].includes(s))).length;
-      const marginal = f.ok && slack != null && slack > SLACK_MIN && nGroups > 0 && nGroups <= 3;
+      const marginal = f.ok && f.spare > SLACK_MIN && nGroups > 0 && nGroups <= 3;
       info.push({ i, driveMin: f.ok ? f.driveMin : null, marginal });
     }
     const order = info.filter(x => x.marginal && x.driveMin != null)
@@ -652,17 +554,17 @@ async function dissolveDays(daysIn, allGroups, home, opts, dayFeasible, endMin, 
             if (!freeZone && gz != null && !trial[j].some(s => zoneIdxOfStop.get(s) === gz)) continue; // zona diversa
             const seedJ = seedGroupOf(trial[j], allGroups, home, opts);
             if (directnessGG(seedJ, g, home, opts) > TAU_DISSOLVE) continue;   // altra valle
+            const others = trial.filter((_, k) => k !== j && k !== di);
             let base;
             if (trialDrive.has(j)) base = trialDrive.get(j);
             else {
-              const fb = await dayFeasible(orderDayFarFirst(trial[j], home, opts), j);
+              const fb = await check(trial[j], others);
               base = fb.ok ? fb.driveMin : null;
               trialDrive.set(j, base);
             }
             if (base == null) continue;
-            const f = await dayFeasible(orderDayFarFirst([...trial[j], ...g], home, opts), j);
-            if (!f.ok || f.driveMin == null) continue;
-            if (endMin != null && f.dayEndWithBreaks != null && f.dayEndWithBreaks > endMin - MERGE_RETURN_MARGIN) continue;
+            const f = await check([...trial[j], ...g], others);
+            if (!f.ok) continue;
             const delta = f.driveMin - base;
             if (delta > Math.max(DISSOLVE_GROUP_DETOUR, dDrive - DISSOLVE_MIN_GAIN - totalDelta)) continue;
             // SPAREGGIO DI COERENZA (v5.120): la scelta della giornata ricevente era un puro argmin
@@ -711,67 +613,77 @@ async function dissolveDays(daysIn, allGroups, home, opts, dayFeasible, endMin, 
   return days;
 }
 
+// Un piano alle date vere: giornate dalla più vicina alla più lontana, una per giorno lavorativo. `wrong` conta ciò che
+// non sta in piedi: tappe servite fuori orario e giornate oltre il rientro massimo.
+async function ratePlan(days, home, opts, tryDay) {
+  const list = days.filter(d => d.length).sort((a, b) => farthest(a, home, opts) - farthest(b, home, opts));
+  const checks = await Promise.all(list.map((d, i) => tryDay(d, i)));
+  const sum = count => checks.reduce((n, f) => n + count(f), 0);
+  return { days: list, checks, wrong: sum(isWrong), closed: sum(f => f.closed.length), drive: sum(f => f.driveMin) };
+}
+const isWrong = f => f.late.length - f.closed.length + (f.spare < 0 ? 1 : 0);
 
-//
-// FATTIBILITÀ = lo stesso motore della giornata singola. `dayFeasible(orderedStops, dow)` chiama
-// `evaluateDayTiming` (planner.js): stessa logica di orari/chiusure/spezzare interventi, pranzo e
-// soste come allowance di tempo. Niente più approssimazioni divergenti (estimateDayMinutes /
-// dayHoursFeasible restano solo come fallback offline quando il motore reale non è disponibile).
-// Una giornata è valida se rientra in maxReturnTime (pause incluse) e nessuna tappa è servita oltre
-// la chiusura. Così il giorno multi-giorno si comporta ESATTAMENTE come la giornata singola.
-//
-// NB STORICO (docs/MULTI_GIORNO.md): l'accrescimento "sul corridoio/detour" (v5.014) FRAMMENTAVA in
-// produzione; lo swap (≤v5.015) MESCOLAVA. Entrambi usavano gate approssimati. La vera causa era la
-// divergenza dell'approssimazione dal motore reale (es. Bressanone esiliato per l'interazione col
-// pranzo): ora il gate è il motore reale.
-// v5.120 — DUE PIANI, VINCE IL MIGLIORE.
-// La modalita' di accorpamento vicino-casa ("seed" storica vs "nearest") non e' decidibile a priori:
-// "nearest" e' quella che sblocca il giro reale (5 giornate -> 3) ma su geometrie "a stella" accorpa
-// valli opposte e puo' peggiorare, e nessuna fase a valle sa rimediare. Invece di scommettere si
-// costruiscono ENTRAMBI i piani e si tiene quello con MENO GIORNATE; a parita' di giornate, quello
-// con meno guida totale; a parita' di tutto vince "seed" (il comportamento storico, gia' validato).
-// Garanzia: il risultato non puo' MAI essere peggiore — per numero di giornate e poi per guida —
-// di quello che l'algoritmo produceva prima. Costo: il clustering gira due volte, ma senza
-// chiamate Google in piu' (buildLegTimeMatrix ha gia' prefetchato tutte le coppie e routeBetween
-// tiene la cache), quindi e' solo CPU.
-export async function buildDayClusters(stops, home, budgetMin, opts = {}, dayFeasible = null) {
+// Qual è il piano migliore: quello che sta in piedi, poi con meno giornate, poi con meno guida. Un cliente chiuso proprio
+// nel giorno che gli tocca pesa come un'ora di guida: si evita se costa poco, altrimenti resta e viene segnalato. Non
+// deve far nascere una giornata in più né far tornare due volte nello stesso paese lontano.
+const CLOSED_COST = 60;
+const compare = (a, b) => a.wrong - b.wrong || a.days.length - b.days.length || (a.drive + a.closed * CLOSED_COST) - (b.drive + b.closed * CLOSED_COST);
+
+// ULTIMA FASE: le date vere si conoscono solo a giornate fatte e messe in ordine. Dalle giornate con qualcosa che non va
+// si sposta ciò che migliora il piano: prima un gruppo intero, poi, se non basta, una tappa da sola; in un'altra giornata
+// oppure in una nuova. Se tutto torna non cambia niente.
+async function fixDates(days, allGroups, home, opts, tryDay) {
+  let now = await ratePlan(days, home, opts, tryDay);
+  for (let best = now; best; ) {
+    now = best; best = null;
+    for (const alone of [false, true]) {
+      for (const [i, day] of now.days.entries()) {
+        const f = now.checks[i];
+        if (f.ok) continue;
+        const wrong = f.spare < 0 ? day : day.filter(s => f.late.includes(s.uid));
+        const units = alone ? wrong.map(s => [s]) : [...new Set(wrong.map(s => allGroups.find(g => g.includes(s))))].map(g => g.filter(s => day.includes(s)));
+        for (const unit of units) for (const to of [...now.days, []]) { // la giornata vuota in fondo è quella nuova
+          if (to === day) continue;
+          const target = [...to, ...unit];
+          const next = await ratePlan([...now.days.filter(d => d !== day && d !== to), day.filter(s => !unit.includes(s)), target], home, opts, tryDay);
+          if (isWrong(next.checks[next.days.indexOf(target)]) || compare(next, best || now) >= 0) continue;
+          best = { ...next, note: `"${unit.map(nameOf).join(", ")}" non si può servire il giorno ${i + 1}: ${to.length ? "spostata" : "in una giornata nuova"} (guida ${Math.round(next.drive - now.drive)}')` };
+        }
+      }
+      if (best) break;
+    }
+    if (best && opts.log) opts.log(`DATE — ${best.note}`);
+  }
+  return now;
+}
+
+// PIÙ PIANI, VINCE IL MIGLIORE (dalla v5.120). Quale modo di accorpare le tappe vicino a casa convenga non si può sapere
+// prima: "nearest" sblocca il giro reale (da 5 giornate a 3), ma dove le valli si toccano solo passando da casa unisce
+// quelle opposte. Si costruiscono tutte le varianti e si tiene la migliore secondo `compare`. Costa solo calcolo: i tempi
+// di strada ci sono già tutti (buildLegTimeMatrix, e la memoria di routeBetween).
+export async function buildDayClusters(stops, home, opts, tryDay) {
   // A parita' di giornate e guida vince la PRIMA di questa lista: "gate acceso" per primo perche'
   // sul giro reale, a parita' di giornate e km, distribuisce meglio le tappe fra le giornate lontane;
   // "seed" prima di "nearest" perche' e' il comportamento storico gia' validato con l'utente.
-  const variants = [];
+  const runs = [];
   // v5.123: terza dimensione "estremi" (zone per membro piu' vicino + fusione delle zone lontane
   // povere). Sta in CODA alla lista: a parita' di giornate e guida vince sempre il piano storico.
-  for (const extremes of [false, true]) for (const gate of [true, false]) for (const mode of ["seed", "nearest"]) variants.push({ mode, gate, extremes });
-  const runs = [];
-  for (const { mode, gate, extremes } of variants) {
+  for (const extremes of [false, true]) for (const gate of [true, false]) for (const mode of ["seed", "nearest"]) {
     const lines = [];
     const vOpts = { ...opts, nearHomeMode: mode, partialGate: gate, extremes, log: opts.log ? (m => lines.push(m)) : undefined };
-    let days;
-    try { days = await buildDayClustersOnce(stops, home, budgetMin, vOpts, dayFeasible); }
-    catch (e) { runs.push({ mode, gate, extremes, days: null, lines, err: e }); continue; }
-    let drive = 0;
-    if (dayFeasible) {
-      for (const d of days) {
-        try { const f = await dayFeasible(orderDayFarFirst(d, home, vOpts), 0); drive += f.ok ? (f.driveMin || 0) : 0; }
-        catch { /* la giornata resta senza contributo: il confronto usa comunque il numero di giornate */ }
-      }
-    } else {
-      for (const d of days) drive += estimateDayMinutes(d, home, vOpts).driveMin;
-    }
-    runs.push({ mode, gate, extremes, days, drive, lines });
+    runs.push({ mode, gate, extremes, lines, ...await buildDayClustersOnce(stops, home, vOpts, tryDay) });
   }
-  const ok = runs.filter(r => r.days && r.days.length);
-  if (!ok.length) { const f = runs.find(r => r.err); if (f) throw f.err; return []; }
-  // meno giornate, poi meno guida; a parita' vince "seed" perche' e' primo in `modes`
-  ok.sort((a, b) => (a.days.length - b.days.length) || (a.drive - b.drive));
-  const best = ok[0];
+  // (Fino alla v5.137 una giornata che non stava in piedi contava zero minuti di guida: il piano sbagliato sembrava il
+  // migliore.)
+  runs.sort(compare);
+  const best = runs[0];
   if (opts.log) {
-    for (const r of ok) {
-      opts.log(`VARIANTE vicinato "${r.mode}"${r.mode === "seed" ? " (storica)" : " (membro piu' vicino)"} · gate economia ${r.gate ? "ON" : "OFF"}${r.extremes ? " · ESTREMI" : ""}: ${r.days.length} giornate (${r.days.map(d => d.length).join("/")} tappe), guida ${Math.round(r.drive)}'${r === best ? "  <<< SCELTA" : ""}`);
+    for (const r of runs) {
+      opts.log(`VARIANTE vicinato "${r.mode}"${r.mode === "seed" ? " (storica)" : " (membro piu' vicino)"} · gate economia ${r.gate ? "ON" : "OFF"}${r.extremes ? " · ESTREMI" : ""}: ${r.days.length} giornate (${r.days.map(d => d.length).join("/")} tappe), guida ${Math.round(r.drive)}'${r.wrong ? `, ${r.wrong} FUORI ORARIO` : ""}${r.closed ? `, ${r.closed} A SEDE CHIUSA` : ""}${r === best ? "  <<< SCELTA" : ""}`);
     }
     // Perche' una variante ha perso? La sua riga ZONE dice come aveva raggruppato (solo se diversa).
     const bestZone = best.lines.find(l => l.startsWith("ZONE "));
-    for (const r of ok) {
+    for (const r of runs) {
       if (r === best) continue;
       const z = r.lines.find(l => l.startsWith("ZONE "));
       if (z && z !== bestZone) opts.log(`   ${r.extremes ? "ESTREMI" : r.mode}/${r.gate ? "ON" : "OFF"} → ${z}`);
@@ -783,8 +695,10 @@ export async function buildDayClusters(stops, home, budgetMin, opts = {}, dayFea
   return best.days;
 }
 
-async function buildDayClustersOnce(stops, home, budgetMin, opts = {}, dayFeasible = null) {
-  const allGroups = groupColocated(stops.map(s => ({ ...s })), opts); // array di gruppi
+async function buildDayClustersOnce(stops, home, opts, tryDay) {
+  // Una giornata alla data che avrebbe fra queste altre
+  const check = (dayStops, others) => tryDay(dayStops, placeAmong(dayStops, others, home, opts));
+  const allGroups = await splitBigGroups(groupColocated(stops, opts), home, opts, tryDay);
   const zones = assignZones(allGroups, home, opts);
   // Ordine dei giri: dall'estremo PIÙ VICINO a casa, allontanandosi (richiesta dell'utente).
   const orderedZones = [...zones].sort((a, b) => a.seedHome - b.seedHome);
@@ -795,19 +709,6 @@ async function buildDayClustersOnce(stops, home, budgetMin, opts = {}, dayFeasib
     opts.log(`ZONE (${orderedZones.length}, dal più vicino a casa): ` + orderedZones.map((z, i) =>
       `Z${i + 1}[${nameOf(z.seed[0])} ${Math.round(z.seedHome)}']={${z.members.flat().map(nameOf).join(", ")}}`).join("  ·  "));
   }
-
-  // Oracolo di fattibilità: motore reale se disponibile, altrimenti approssimazione (offline).
-  // `dayIndex` = indice progressivo della giornata (per risolvere il giorno della settimana,
-  // saltando i weekend, lato planMultiDay).
-  const feasible = async (dayStops, dayIndex) => {
-    if (dayFeasible) {
-      const ordered = orderDayFarFirst(dayStops, home, opts);
-      const f = await dayFeasible(ordered, dayIndex);
-      return !!f.ok;
-    }
-    return estimateDayMinutes(dayStops, home, opts).total <= budgetMin
-      && dayHoursFeasible(dayStops, home, opts, dowForCluster(opts, dayIndex));
-  };
 
   // Costruisce le giornate da una lista di GRUPPI: seme = gruppo più LONTANO da casa, poi accresce
   // il più VICINO finché la giornata resta FATTIBILE (motore reale). Una lista troppo grande si
@@ -821,14 +722,18 @@ async function buildDayClustersOnce(stops, home, budgetMin, opts = {}, dayFeasib
     const isTerminal = g => terminals.includes(g);
     let guard = 0;
     while (unassigned.length && guard++ < 5000) {
-      const dayIndex = days.length;
       let seedI = 0, seedD = -1;
       for (let i = 0; i < unassigned.length; i++) {
         const d = legMin(home, unassigned[i][0], opts);
         if (d > seedD) { seedD = d; seedI = i; }
       }
       const dayGroups = [unassigned.splice(seedI, 1)[0]];
-      if (opts.log) opts.log(`Giorno ${dayIndex + 1} (${label}) — seme "${nameOf(dayGroups[0][0])}" (da casa ${Math.round(seedD)}min)`);
+      // La data è ancora provvisoria: se quel giorno il seme è chiuso si ragiona sul primo giorno in cui è aperto,
+      // altrimenti la giornata non potrebbe crescere e resterebbe di una tappa sola. Le date vere le sistema fixDates.
+      let dayIndex = placeAmong(dayGroups[0], days, home, opts);
+      for (let k = 0; k < ANY_DAY; k++) if ((await tryDay(dayGroups[0], dayIndex + k)).ok) { dayIndex += k; break; }
+      const feasible = async dayStops => (await tryDay(dayStops, dayIndex)).ok;
+      if (opts.log) opts.log(`Giorno ${days.length + 1} (${label}) — seme "${nameOf(dayGroups[0][0])}" (da casa ${Math.round(seedD)}min)`);
 
       let added = true;
       while (added && unassigned.length) {
@@ -842,7 +747,7 @@ async function buildDayClustersOnce(stops, home, budgetMin, opts = {}, dayFeasib
           for (const cs of unassigned[i]) for (const ds of dayStops) { const t = legMin(ds, cs, opts); if (t < d) d = t; }
           if (d >= bestDist - 1e-6) continue;
           const tentative = [...dayStops, ...unassigned[i]];
-          if (!(await feasible(tentative, dayIndex))) continue;
+          if (!(await feasible(tentative))) continue;
           bestDist = d; best = i;
         }
         // nessun terminale ci sta piu': si torna alla crescita normale (i terminali restanti
@@ -853,7 +758,7 @@ async function buildDayClustersOnce(stops, home, budgetMin, opts = {}, dayFeasib
             let d = Infinity;
             for (const cs of unassigned[i]) for (const ds of dayStops) { const t = legMin(ds, cs, opts); if (t < d) d = t; }
             if (d >= bestDist - 1e-6) continue;
-            if (!(await feasible([...dayStops, ...unassigned[i]], dayIndex))) continue;
+            if (!(await feasible([...dayStops, ...unassigned[i]]))) continue;
             bestDist = d; best = i;
           }
         }
@@ -865,17 +770,16 @@ async function buildDayClustersOnce(stops, home, budgetMin, opts = {}, dayFeasib
 
       if (opts.log) {
         opts.log(`Giorno ${days.length} chiuso: ${dayStops.length} tappe [${dayStops.map(nameOf).join(" → ")}]`);
-        if (unassigned.length && dayFeasible) {
+        if (unassigned.length) {
           const ranked = unassigned.map(g => {
             let d = Infinity;
             for (const cs of g) for (const ds of dayStops) { const t = legMin(ds, cs, opts); if (t < d) d = t; }
             return { g, d };
           }).sort((a, b) => a.d - b.d).slice(0, 6);
           for (const { g, d } of ranked) {
-            const ordered = orderDayFarFirst([...dayStops, ...g], home, opts);
-            const f = await dayFeasible(ordered, dayIndex);
+            const f = await tryDay([...dayStops, ...g], dayIndex);
             const why = f.ok ? "VALIDA ma non aggiunta (?)"
-              : `${f.dayEndWithBreaks != null ? `rientro ${formatTime(f.dayEndWithBreaks)}${opts.endMin != null && f.dayEndWithBreaks > opts.endMin ? " OLTRE ORARIO" : ""}` : "orari non ok"}${f.lateStops?.length ? `, FUORI CHIUSURA: ${f.lateStops.join(", ")}` : ""}`;
+              : `rientro ${formatTime(f.endMin)}${f.spare < 0 ? " OLTRE ORARIO" : ""}${f.late.length ? `, FUORI CHIUSURA: ${f.order.filter(s => f.late.includes(s.uid)).map(nameOf).join(", ")}` : ""}`;
             opts.log(`   ✗ "${nameOf(g[0])}" (+${Math.round(d)}min dal giorno, da casa ${Math.round(legMin(home, g[0], opts))}min): ${why}`);
           }
         }
@@ -891,9 +795,9 @@ async function buildDayClustersOnce(stops, home, budgetMin, opts = {}, dayFeasib
   // UNIONE PARZIALE SUL CORRIDOIO: una giornata lontana POVERA assorbe singoli gruppi "sulla via" da
   // zone adiacenti (directness ancorata al seme + anti-furto), lasciando il resto libero. Additivo:
   // se nessuna giornata è povera è un no-op (output = v5.029). Vedi docs/MULTI_GIORNO.md.
-  if (dayFeasible) {
+  {
     const before = days.length;
-    const partial = await fillPartial(days, allGroups, home, opts, dayFeasible, opts.endMin);
+    const partial = await fillPartial(days, allGroups, home, opts, check);
     days.length = 0;
     for (const d of partial) days.push(d);
     if (opts.log && days.length !== before) {
@@ -904,8 +808,8 @@ async function buildDayClustersOnce(stops, home, budgetMin, opts = {}, dayFeasib
 
   // FASE DI RIEMPIMENTO: unisci le giornate adiacenti per sfruttarle appieno (dal seme più lontano,
   // assorbendo le più vicine, finché fattibile). Le valli opposte non si uniscono (gap + fattibilità).
-  if (dayFeasible) {
-    const filled = await fillDays(days, home, opts, dayFeasible, opts.endMin);
+  {
+    const filled = await fillDays(days, home, opts, check);
     days.length = 0;
     for (const d of filled) days.push(d);
     if (opts.log) {
@@ -916,12 +820,12 @@ async function buildDayClustersOnce(stops, home, budgetMin, opts = {}, dayFeasib
 
   // DISSOLUZIONE delle giornate marginali: svuota le mezze giornate residue distribuendo i loro
   // gruppi nelle altre (solo se ogni gruppo trova posto e la guida totale risparmiata è reale).
-  if (dayFeasible && days.length > 1) {
+  if (days.length > 1) {
     // Mappa tappa→indice zona per la regola anti-mescolanza della dissoluzione.
     const zoneIdxOfStop = new Map();
     zones.forEach((z, zi) => { for (const g of z.members) for (const s of g) zoneIdxOfStop.set(s, zi); });
     const before = days.length;
-    const dissolved = await dissolveDays(days, allGroups, home, opts, dayFeasible, opts.endMin, zoneIdxOfStop);
+    const dissolved = await dissolveDays(days, allGroups, home, opts, check, zoneIdxOfStop);
     days.length = 0;
     for (const d of dissolved) days.push(d);
     if (opts.log && days.length !== before) {
@@ -939,124 +843,76 @@ async function buildDayClustersOnce(stops, home, budgetMin, opts = {}, dayFeasib
     days.length = 0;
     for (const d of solid) days.push(d);
     if (opts.log) opts.log(`RESTI: ${singles.flat().length} tappe rimaste indietro, le riempio in una giornata (al bisogno due) [${singles.flat().map(nameOf).join(", ")}]`);
-    await growDays(groupColocated(singles.flat(), opts), "resti accorpati");
+    await growDays(singles, "resti accorpati");
   }
 
-  // Ordine finale delle giornate: dalla più vicina a casa alla più lontana (richiesta dell'utente).
-  days.sort((a, b) => Math.max(...a.map(s => legMin(home, s, opts))) - Math.max(...b.map(s => legMin(home, s, opts))));
-
-  return days;
+  // Ordine finale delle giornate: dalla più vicina a casa alla più lontana (richiesta dell'utente), con le date vere.
+  return fixDates(days, allGroups, home, opts, tryDay);
 }
 
-// Stima dei minuti di guida di una giornata (casa→tappe→casa, nearest-neighbor sui tempi).
-function dayTourMin(dayStops, home, opts) {
-  if (!dayStops.length) return 0;
-  return estimateDayMinutes(dayStops, home, opts).driveMin;
-}
+// Per l'avviso sulla giornata: cliente e sede, una volta sola anche se la tappa è divisa fra mattina e pomeriggio
+const labels = rows => [...new Set(rows.map(r => r.location ? `${r.customer} (${r.location})` : r.customer))];
 
-// Ricerca locale: sposta una tappa in un'altra giornata se riduce i km totali e la
-// giornata di destinazione resta entro il budget. Riduce le zone mischiate, elimina
-// le giornate con poche tappe quando possibile, e abbassa i km complessivi.
-export function improveClusters(days, home, budgetMin, opts = {}, rounds = 6) {
-  let clusters = days.map(d => [...d]);
-  for (let r = 0; r < rounds; r++) {
-    let moved = false;
-    for (let a = 0; a < clusters.length; a++) {
-      for (let si = clusters[a].length - 1; si >= 0; si--) {
-        const stop = clusters[a][si];
-        const aBefore = dayTourMin(clusters[a], home, opts);
-        const aAfter = dayTourMin(clusters[a].filter((_, k) => k !== si), home, opts);
-        let bestB = -1, bestDelta = -0.5; // soglia minima di guadagno (km)
-        for (let b = 0; b < clusters.length; b++) {
-          if (b === a) continue;
-          const tentativeB = [...clusters[b], stop];
-          if (estimateDayMinutes(tentativeB, home, opts).total > budgetMin) continue;
-          // Non spostare in una giornata dove la tappa (o le altre) sforerebbero gli orari.
-          if (!dayHoursFeasible(tentativeB, home, opts, dowForCluster(opts, b))) continue;
-          const delta = (aAfter - aBefore) + (dayTourMin(tentativeB, home, opts) - dayTourMin(clusters[b], home, opts));
-          if (delta < bestDelta) { bestDelta = delta; bestB = b; }
-        }
-        if (bestB >= 0) {
-          clusters[bestB].push(stop);
-          clusters[a].splice(si, 1);
-          moved = true;
-        }
-      }
-    }
-    clusters = clusters.filter(d => d.length > 0);
-    if (!moved) break;
-  }
-  return clusters;
+// Posizione di un indirizzo. Se Google non risponde ci si ferma, come per il giro singolo: prima diceva che la partenza
+// mancava o che gli indirizzi erano sbagliati. null = indirizzo che Google non conosce.
+async function locate(place) {
+  if (place.lat && place.lng) return place;
+  const c = await resolvePlace(place);
+  if (isLocated(c)) return { ...place, lat: c.lat, lng: c.lng };
+  if (c?.notFound) return null;
+  throw userError(503, `Google Maps non risponde: non riesco a trovare la posizione di ${place.customer || place.fullAddress || place.address}. Riprova tra poco.`);
 }
+const userError = (status, message) => Object.assign(new Error(message), { status });
 
 export async function planMultiDay(payload, settings = {}, restStops = []) {
-  const home = { ...(payload.start || {}) };
-  if (!home.lat || !home.lng) {
-    try {
-      const c = await resolvePlace({ fullAddress: home.address || home.fullAddress, ...home });
-      if (isLocated(c)) { home.lat = c.lat; home.lng = c.lng; }
-    } catch { /* lasciamo null: senza casa il clustering usa la prima tappa come riferimento */ }
-  }
-  if (!home.lat || !home.lng) {
-    throw Object.assign(new Error("Imposta un punto di partenza (casa/ufficio) con indirizzo valido."), { status: 400 });
-  }
+  const from = payload.start || {}, address = from.address || from.fullAddress || "";
+  if (!address) throw userError(400, "Inserisci un punto di partenza.");
+  const home = await locate({ ...from, fullAddress: address });
+  if (!home) throw userError(422, `Indirizzo non trovato: ${address}. Correggilo o scegli il punto sulla mappa.`);
 
   const startMin = parseTime(payload.startTime || settings.startTime || "08:00") ?? parseTime("08:00");
   // Il "Rientro max" scritto nel giro vince su quello predefinito delle impostazioni
-  const endMin = parseTime(payload.departureLatest || settings.maxReturnTime || "18:30") ?? parseTime("18:30");
-  const budgetMin = Math.max(60, endMin - startMin);
-
+  const endMin = closingMinutes(payload.departureLatest || settings.maxReturnTime || "18:30", 0) ?? parseTime("18:30");
   const baseDate = payload.scheduledDate || todayInItaly();
-  let baseDow = null;
-  try { baseDow = new Date(baseDate + "T12:00:00").getDay(); } catch { baseDow = null; }
 
   const debugLog = [];
   const log = (m) => debugLog.push(m);
 
-  const lunchEnabled = settings.lunchBreakEnabled !== false && payload.lunchBreak !== false;
-  const opts = {
-    driveMarkupMinPerHour: Number(settings.driveMarkupMinPerHour ?? 10),
-    bufferPerHour: Number(settings.driveMarkupMinPerHour ?? 10),
-    lunchMin: lunchEnabled ? Number(payload.lunchBreakMinutes ?? settings.lunchBreakMinutes ?? 45) : 0,
-    restIntervalMin: Number(settings.restIntervalMin ?? 120),
-    restDurationMin: Number(settings.restDurationMin ?? 15),
-    startMin,
-    endMin,
-    baseDow,
-    log,
-  };
+  const lunchMin = hasLunch(payload, settings) ? Number(payload.lunchBreakMinutes ?? settings.lunchBreakMinutes ?? 45) : 0;
+  const opts = { bufferPerHour: Number(settings.driveMarkupMinPerHour ?? 10), log };
   log(`=== PIANO MULTI-GIORNO ${baseDate} ===`);
   // Elenca le FASI realmente attive invece di una versione scritta a mano: quella restava
   // indietro (diceva ancora "v5.105" alla v5.120) proprio nella riga che serve a capire se
   // il server è aggiornato. Le fasi cambiano col motore, quindi la riga non può più mentire.
-  log(`MOTORE: per-zona + unione parziale + riempimento + dissoluzione + varianti a confronto`);
-  log(`finestra ${formatTime(startMin)}–${formatTime(endMin)} (budget ${budgetMin}min) · pranzo ${opts.lunchMin}min`);
+  log(`MOTORE: per-zona + unione parziale + riempimento + dissoluzione + date vere + varianti a confronto`);
+  log(`finestra ${formatTime(startMin)}–${formatTime(endMin)} · pranzo ${lunchMin}min`);
 
-  const ensureCoords = async (s) => {
-    if (s.lat && s.lng) return { ...s };
-    // Indirizzo introvabile → resta senza coordinate e viene elencato fra le tappe non assegnate
-    try { const c = await resolvePlace(s); return isLocated(c) ? { ...s, lat: c.lat, lng: c.lng } : { ...s }; }
-    catch { return { ...s }; }
+  // Tappe con la posizione, ognuna col suo nome interno: due voci dello stesso cliente restano due tappe.
+  const noCoords = [], uids = new Set();
+  const withPlace = async list => {
+    const found = await Promise.all(list.map(locate));
+    noCoords.push(...list.filter((_, i) => !found[i]));
+    return found.filter(Boolean).map(s => {
+      const uid = s.uid && !uids.has(s.uid) ? s.uid : `tappa-${uids.size + 1}`;
+      uids.add(uid);
+      return { ...s, uid };
+    });
   };
+  // La giornata `i` del piano come giro singolo, con le tappe in quest'ordine
+  const dayRequest = (stops, i) => ({ ...payload, id: null, stops, scheduledDate: addWorkdaysISO(baseDate, i), start: home,
+    end: { sameAsStart: true }, manualOrder: true, lockOrder: true, departureLatest: formatTime(endMin) });
 
   // Modalità manuale: l'utente ha riorganizzato le giornate sullo schermo. Rispettiamo
   // l'assegnazione e l'ordine forniti (niente clustering, ordine bloccato per giornata).
   const manualMode = Array.isArray(payload.manualDays) && payload.manualDays.length > 0;
-  let clusters = [];
-  const noCoords = [];
+  let ordered = []; // le giornate, con le tappe nell'ordine di visita
   if (manualMode) {
-    for (const dayStops of payload.manualDays) {
-      const geo = await Promise.all((dayStops || []).map(ensureCoords));
-      noCoords.push(...geo.filter(s => !s.lat || !s.lng));
-      const withC = geo.filter(s => s.lat && s.lng);
-      if (withC.length) clusters.push(withC);
-    }
+    // "Falla per prima" vale finché è la prima: spostata a mano più avanti, tornava sempre in testa.
+    for (const list of payload.manualDays) ordered.push((await withPlace(list || [])).map((s, k) => (k ? { ...s, fixedFirst: false } : s)));
+    ordered = ordered.filter(d => d.length);
   } else {
-    const rawStops = payload.stops || [];
-    if (!rawStops.length) throw Object.assign(new Error("Aggiungi almeno una tappa."), { status: 400 });
-    const stops = await Promise.all(rawStops.map(ensureCoords));
-    noCoords.push(...stops.filter(s => !s.lat || !s.lng));
-    const withCoords = stops.filter(s => s.lat && s.lng);
+    if (!payload.stops?.length) throw userError(400, "Aggiungi almeno una tappa.");
+    const withCoords = await withPlace(payload.stops);
     // Matrice dei tempi di guida reali su strada (casa + tappe): essenziale in montagna,
     // dove la linea d'aria raggrupperebbe male. Calcolata una volta e usata dal clustering.
     try {
@@ -1078,56 +934,51 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
     });
     log(`VICINI più prossimi su strada: ${nnLines.join(", ")}`);
 
-    // Oracolo di fattibilità = motore reale della giornata singola (evaluateDayTiming): stessa
-    // logica di orari/chiusure/pranzo/soste/spezzare interventi. `dayIndex` → data dell'n-esimo
-    // giorno lavorativo (salta i weekend), per risolvere correttamente gli orari di apertura.
-    const dayFeasible = async (orderedStops, dayIndex) => {
-      const t = await evaluateDayTiming({
-        ...payload, id: null, stops: orderedStops, scheduledDate: addWorkdaysISO(baseDate, dayIndex),
-        start: home, end: { sameAsStart: true }, manualOrder: true, lockOrder: true,
-        departureLatest: formatTime(endMin),
-      }, settings);
-      const ok = t.dayEndWithBreaks != null && t.dayEndWithBreaks <= endMin && (t.lateStops?.length || 0) === 0;
-      return { ok, dayEndWithBreaks: t.dayEndWithBreaks, lateStops: t.lateStops || [], driveMin: t.driveMin };
+    // Come andrebbe davvero una giornata con queste tappe in quel giorno: motore del giro singolo, orari e pause compresi.
+    // Gli stessi gruppi tornano molte volte fra una prova e l'altra, e per gli orari conta solo il giorno della settimana.
+    const place = new Map(withCoords.map((s, i) => [s, i])), byUid = new Map(withCoords.map(s => [s.uid, s])), seen = new Map();
+    const realDay = (stops, i) => {
+      const list = [...stops].sort((a, b) => place.get(a) - place.get(b));
+      const key = `${weekdayOf(addWorkdaysISO(baseDate, i))}|${list.map(s => place.get(s))}`;
+      if (!seen.has(key)) seen.set(key, bestOrder(list, home, opts, async (order, insertStopUids = []) => {
+        const t = await evaluateDayTiming({ ...dayRequest(order, i), insertStopUids }, settings, restStops);
+        return { ...t, order: t.order.map(uid => byUid.get(uid)), ok: t.endMin <= endMin && !t.late.length };
+      }));
+      return seen.get(key);
     };
-    clusters = await buildDayClusters(withCoords, home, budgetMin, opts, dayFeasible);
+    // Una tappa che non si può servire nemmeno da sola (aperta solo il sabato, o con un lavoro più lungo del suo orario) o
+    // che da sola fa già rientrare tardi (un appuntamento lontano a fine giornata) resta segnalata, ma non impedisce di
+    // riempire la giornata in cui finisce: basta che lì non vada peggio che da sola.
+    const trouble = (f, uid) => f.shut.includes(uid) ? 2 : f.late.includes(uid) ? 1 : 0; // trova chiuso, finisce tardi, va bene
+    const atBest = async uid => {
+      let least = 2;
+      for (let i = 0; i < ANY_DAY && least; i++) least = Math.min(least, trouble(await realDay([byUid.get(uid)], i), uid));
+      return least;
+    };
+    const tryDay = async (stops, i) => {
+      const f = await realDay(stops, i), alone = await Promise.all(stops.map(s => realDay([s], i))), late = [];
+      for (const uid of f.late) if (trouble(f, uid) > await atBest(uid)) late.push(uid);
+      const spare = Math.max(endMin, ...alone.map(a => a.endMin)) - f.endMin; // minuti che avanzano prima del rientro massimo
+      return { ...f, late, closed: f.closed.filter(uid => late.includes(uid)), spare, ok: spare >= 0 && !late.length };
+    };
+    const clusters = withCoords.length ? await buildDayClusters(withCoords, home, opts, tryDay) : [];
+    for (const [i, stops] of clusters.entries()) ordered.push((await tryDay(stops, i)).order);
   }
-  if (!clusters.length) throw Object.assign(new Error("Aggiungi almeno una tappa con indirizzo valido."), { status: 400 });
-  const totalStopsCount = clusters.reduce((n, d) => n + d.length, 0);
-
+  if (!ordered.length) throw userError(422, "Nessuna tappa ha un indirizzo che Google conosce: correggili o scegli i punti sulla mappa.");
   const days = [];
-  for (let i = 0; i < clusters.length; i++) {
-    // Date dei giorni lavorativi consecutivi (salta sabato/domenica) — anche in modalità manuale.
-    const dayDate = addWorkdaysISO(baseDate, i);
-    // Auto: ordine far-first bloccato (parti dal punto più lontano, rientra verso casa).
-    // Manuale: rispetta l'ordine dato dall'utente. In entrambi i casi l'ordine è bloccato.
-    const orderedStops = manualMode ? clusters[i] : orderDayFarFirst(clusters[i], home, opts);
-    const dayPayload = {
-      ...payload,
-      id: null,
-      stops: orderedStops,
-      scheduledDate: dayDate,
-      start: home,
-      end: { sameAsStart: true },
-      manualOrder: true,
-      lockOrder: true,
-    };
-    const plan = await planRoute(dayPayload, settings, restStops);
-    const dayEndMin = parseTime(plan.summary?.dayEnd);
-    const overBudget = dayEndMin != null && dayEndMin > endMin;
+  for (const [i, orderedStops] of ordered.entries()) {
+    const request = dayRequest(orderedStops, i), dayDate = request.scheduledDate;
+    const plan = await planRoute(request, settings, restStops);
+    const dayEndMin = endMinutes(plan.summary), overBudget = dayEndMin > endMin;
     // Diagnostica: tappe servite fuori orario (warning di chiusura dal planner reale).
     const realRows = (plan.rows || []).filter(r => !r.type);
-    const lateStops = realRows
-      .filter(r => (r.warnings || []).some(w => /chius|dopo l'orario|finestra|sede chiusa|orario massimo/.test(w.msg || w)
-        && (w.msg || w) !== "arrivo prima della finestra disponibile"))
-      .map(nameOf);
+    const late = realRows.filter(offHours);
     log(`Giorno ${i + 1} (${dayDate}): ${orderedStops.length} tappe [${orderedStops.map(nameOf).join(" → ")}], ${plan.summary?.dayStart}–${plan.summary?.dayEnd}, ${Number(plan.summary?.totalKm || 0).toFixed(0)}km` +
-      `${overBudget ? " · OLTRE ORARIO" : ""}${lateStops.length ? ` · FUORI CHIUSURA: ${[...new Set(lateStops)].join(", ")}` : ""}`);
+      `${overBudget ? " · OLTRE ORARIO" : ""}${late.length ? ` · FUORI CHIUSURA: ${[...new Set(late.map(nameOf))].join(", ")}` : ""}`);
     // Margine/attese/pranzo: distingue "giornata corta perché i clienti chiudono presto" da buchi.
     const waitMin = realRows.reduce((s, r) => s + (Number(r.waitMinutes) || 0), 0);
     const lunchRow = (plan.rows || []).find(r => r.type === "lunch");
-    const slack = dayEndMin != null ? endMin - dayEndMin : null;
-    log(`  → margine fino a max ${slack != null ? slack + "min" : "?"}, attesa totale ${Math.round(waitMin)}min` +
+    log(`  → margine fino a max ${endMin - dayEndMin}min, attesa totale ${Math.round(waitMin)}min` +
       `${lunchRow ? `, pranzo ~${lunchRow.arrivalTime || lunchRow.serviceStartTime || "?"}` : ", nessun pranzo inserito"}`);
     // Diagnostica timing 1ª tappa: spiega le partenze "tardi" (es. San Candido alle 9:50).
     const f = realRows[0];
@@ -1141,7 +992,8 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
       stopCount: orderedStops.length,
       stops: orderedStops,
       overBudget,
-      lateStops: [...new Set(lateStops)],
+      late: late.map(r => r.stopUid), // tappe servite fuori orario, o a sede chiusa: nell'app si legge il perché accanto a ognuna
+      lateStops: labels(late), // coi nomi, per chi ha ancora aperta l'app fino alla v5.137
       plan,
     });
   }
@@ -1160,11 +1012,11 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
       totalKm: Number(totalKm.toFixed(1)),
       totalDriveMinutes,
       totalWorkMinutes,
-      totalStops: totalStopsCount,
+      totalStops: ordered.flat().length,
       window: `${formatTime(startMin)}–${formatTime(endMin)}`,
-      budgetMinutes: budgetMin,
       unassignedNoCoords: noCoords.map(s => s.customer || s.label || s.fullAddress || "tappa senza indirizzo"),
     },
+    dates: Array.from({ length: ordered.flat().length }, (_, i) => addWorkdaysISO(baseDate, i)), // le prossime giornate possibili
     unassigned: noCoords, // intere: salvando o ricalcolando il piano non devono sparire
     days,
     debug: debugLog,

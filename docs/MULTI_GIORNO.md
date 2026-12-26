@@ -5,7 +5,8 @@
 > Va **letto all'inizio** prima di modificare `server/multiDayPlanner.js`, e **aggiornato** dopo
 > ogni modifica (cosa si è cambiato, perché, esito). Serve a non rivivere sempre gli stessi
 > problemi. File coinvolti: `server/multiDayPlanner.js`, endpoint `POST /api/plan-multiday` in
-> `server/index.js`, UI `renderResultMultiDay`/`planMultiDayAction`/`mdPointerDown` in `public/app.js`.
+> `server/index.js`, UI `planMultiDayAction`/`renderResultMultiDay` in `public/app.js` (sezione
+> `── render: piano su più giorni ──`).
 
 ## A cosa serve
 Dato un insieme di tappe troppo grande per una sola giornata, suddividerle in più giornate.
@@ -29,7 +30,9 @@ Scelte concordate con l'utente (NON cambiare senza chiederlo):
 5. **Spezzare una zona troppo grande**: dalla più lontana alla più vicina possibile; la metà vicina si
    abbina eventualmente ad altri resti vicini.
 6. **Giorni di chiusura**: contano **marginalmente**, soprattutto per scegliere **quale giorno** fare una
-   zona (il giorno in cui i negozi sono tutti aperti). NON ancora implementato.
+   zona (il giorno in cui i negozi sono tutti aperti). Dalla v5.138 `fixDates` controlla le date VERE e sposta chi
+   troverebbe chiuso, se costa poco. Scambiare l'ordine delle giornate per lo stesso motivo NON si fa: l'ordine
+   vicino→lontano è una richiesta dell'utente, e va deciso con lui.
 7. Dentro la giornata: parti presto, vai **prima al punto più lontano** (guidi a negozi chiusi, arrivi
    all'apertura), poi rientri. Niente tappe servite **dopo la chiusura** (tolleranza 10 min).
 
@@ -54,6 +57,73 @@ lontana alla più vicina; i resti vicini si accorpano alla fine.**
 - Per ogni giornata: motivo di chiusura (prossima tappa: OLTRE BUDGET / orari NON ok), tappe FUORI
   CHIUSURA, e timing della 1ª tappa (orari risolti + se è scattato il calcolo a ritroso).
 - **Chiedere SEMPRE all'utente di incollare questo log** prima di toccare i raggruppamenti.
+
+## v5.138 — caccia ai difetti del piano su più giorni (2026-12-26) ⭐ COME FUNZIONA OGGI
+
+> Il criterio di raggruppamento (zone, corridoio, varianti) è quello di v5.125 e NON è stato cambiato: replay ENI
+> ancora **9/5/3, 1035'**. È cambiato chi giudica se una giornata sta in piedi, e che cosa succede dopo.
+
+**1. L'oracolo è il giro singolo, pause comprese.** `evaluateDayTiming` chiama `planRoute` con l'ordine bloccato e
+restituisce `order`, `endMin`, `driveMin`, `late` (tappe fuori orario), `shut` (dove si arriva a porte chiuse), `closed`
+(chi quel giorno non apre). Prima pranzo e soste erano una stima a parte. Costa solo calcolo: con l'ordine deciso
+`buildLegMatrix` chiede i soli tragitti fra una tappa e la successiva.
+
+**2. Gli orari nel motore sono MINUTI, non "HH:MM".** Il difetto più grave: la fine della giornata si rileggeva da
+"00:57", quindi un giorno che passava la mezzanotte sembrava finire prestissimo e ci entrava di tutto (14 clienti da
+un'ora e mezza = UN giorno da 34 ore, mostrato "07:00–17:06"; ora 5 giorni). `endMinutes(summary)` = inizio + durata.
+Anche pranzo e soste sparivano dopo mezzanotte: `evaluateOrder` e `insertBreaks` lavorano in minuti e solo l'ultima
+riga di `planRoute` li scrive come ore. Mai `parseTime` su un orario calcolato.
+
+**3. Un piano si giudica alle date vere** (`ratePlan`, `compare`): prima quante cose non stanno in piedi (tappe fuori
+orario, giornate oltre il rientro), poi il numero di giornate, poi la guida. Un cliente chiuso proprio quel giorno
+vale un'ora di guida (`CLOSED_COST`): si evita se costa poco, non deve far nascere una giornata né far tornare due volte
+nello stesso paese. Prima una giornata impossibile contava ZERO minuti di guida e vinceva il confronto.
+
+**4. `fixDates` è l'ultima fase**: dalle giornate con qualcosa che non va sposta un gruppo intero, poi una tappa da sola,
+in un'altra giornata o in una nuova, finché `compare` migliora. Se tutto torna non cambia niente.
+
+**5. Che cosa sta in un giorno** (`tryDay`): una tappa che non si può servire bene nemmeno da sola (aperta solo il sabato,
+lavoro più lungo del suo orario, appuntamento lontano la sera) resta segnalata, ma non blocca la giornata in cui
+finisce: basta che lì non vada peggio che da sola (`trouble`, `atBest`). Il margine si misura allo stesso modo (`spare`).
+
+**6. Ordine dentro la giornata** (`bestOrder`): sempre dal più lontano; solo se così un orario CHIESTO dall'utente
+(Dalle, Alle, appuntamento) non si rispetta, quella tappa entra dove si rispetta. Prima un appuntamento alle 9 vicino a
+casa apriva una giornata tutta sua.
+
+**7. Gruppi dello stesso paese**: un paese con troppe tappe per un giorno si divide (`splitBigGroups`). Stessa sede scritta
+a mano non vuol dire stesso paese: vale solo entro `SAME_TOWN_MIN` (30') di strada.
+
+**8. Date**: `addWorkdaysISO` salta sabato, domenica e feste nazionali (Pasquetta calcolata; il 4 ottobre dal 2026).
+`res.dates` arriva dal server con qualche data in più, per i giorni nuovi creati a mano: il client non le calcola.
+
+**9. Impostazioni del giro**: pranzo (`hasLunch`) e "Soste automatiche" spenti nel giro valgono anche qui.
+
+**10. Tempi stimati**: se Google non dà la strada di qualche tratto si usa la linea d'aria (`mapMode` contiene
+`local-estimate`). Piano e giro singolo ora lo dicono, con "Ricalcola" (`hasGuesses`).
+
+**11. Orari di apertura**: il pomeriggio non indicato si suppone (ripresa dopo pranzo) SOLO per chi non ha un pomeriggio in
+nessun giorno (`knowsAfternoon`). A chi chiude il mercoledì pomeriggio si finiva il lavoro alle 14 a porte chiuse.
+
+**La schermata** (`refreshPlan`, `planDayHtml`): le giornate a schermo sono `state.mdEdit`; `planMoved()` dice se sono
+diverse da quelle calcolate. `setPlanDays` è l'unico punto che le cambia. Trascinando (`startStopDrag`) la tappa va
+dove c'è il segno, altrimenti resta dov'era; vicino ai bordi la pagina scorre; oltre l'ultimo giorno c'è "Nuovo
+giorno". Le frecce passano da `onArrow`: due tocchi ravvicinati nello stesso punto muovono la stessa tappa (la riga si
+sposta sotto il dito, e il secondo tocco rimetteva tutto com'era). `[data-plan-day="i"]`, `[data-plan-stop="<uid>"]`,
+`[data-move="<uid>"][data-step="±1"]`, `#md-undo`, `#md-recalc`, `#plan-new-day`.
+
+**Misure prima/dopo**, piani inventati con tempi di strada simulati (non sono i tempi veri di Google):
+
+| | piani | giornate | oltre il rientro | fuori orario | a sede chiusa |
+|---|---|---|---|---|---|
+| giri comuni | 400 | 1624 → 1559 | 67 → 4 | 24 → 0 | 230 → 96 |
+| con molti vincoli | 400 | 1985 → 1686 | 275 → 148 | 326 → 40 | 206 → 96 |
+| valli "a stella", con orari | 360 | 1512 → 1502 | 6 → 0 | 37 → 0 | – |
+| valli "a stella", senza orari | 360 | 1326 → 1421 | 64 → 0 | – | – |
+
+Fra i piani che andavano già bene nessuno ha più giornate di prima, tranne 2 su 85 con molti vincoli. Ciò che resta
+"oltre" o "fuori orario" lo è anche facendo quella tappa da sola (controllato uno per uno sui 400 con vincoli); chi resta "a
+sede chiusa" costerebbe più di un'ora di strada. È tutto scritto accanto al cliente. Nell'ultima riga le giornate crescono
+perché 64 di quelle di prima finivano dopo il rientro massimo.
 
 ## v5.118 — le tre correzioni dalla Diagnostica reale 2026-09-06 (5 giornate → 3)
 
@@ -102,7 +172,8 @@ Una revisione avversaria (5 agenti, worktree isolati, ~400 esecuzioni) ha esegui
 economia acceso/spento — e tiene quello con **meno giornate**; a parità, meno guida; a parità di tutto
 vince il comportamento storico (primo nella lista). Poiché una delle varianti *è* l'algoritmo di prima,
 **il risultato non può mai essere peggiore di prima** per numero di giornate. La Diagnostica stampa una
-riga `VARIANTE …: N giornate, guida M'` per ciascuna, con `<<< SCELTA` sulla vincente: è lì che si
+riga `VARIANTE …: N giornate, guida M'` per ciascuna, con `<<< SCELTA` sulla vincente (dalla v5.123 le varianti sono otto e
+dalla v5.138 le giudica `compare`, che guarda prima se il piano sta in piedi): è lì che si
 verifica la decisione sul giro vero. Costo: nessuna chiamata Google in più (la matrice è già in cache),
 0,14 s sul giro reale. Misura su 180 geometrie a stella: **−21 giornate a +150 km totali su 60.750
 (+0,25%), e ZERO casi con più giornate di prima** (erano 21).
@@ -110,7 +181,7 @@ verifica la decisione sul giro vero. Costo: nessuna chiamata Google in più (la 
 > Se un giorno servisse una terza modalità di zonizzazione, aggiungerla alla lista `variants` è
 > sufficiente: il confronto la rende automaticamente non-regressiva.
 
-### ⚠️ Effetto collaterale AMPLIFICATO da tenere d'occhio: lo slittamento dei giorni della settimana
+### ⚠️ Effetto collaterale: lo slittamento dei giorni della settimana (rimediato in v5.138 con `fixDates`)
 L'oracolo valida ogni giornata con l'indice PROVVISORIO (`addWorkdaysISO(baseDate, dayIndex)`), ma le
 date definitive si assegnano dopo il `days.sort` finale. **Eliminare una giornata sposta di un giorno
 feriale tutte le successive**: una giornata composta in modo identico può passare da martedì a lunedì e
@@ -119,10 +190,11 @@ v5.118/v5.120 la fanno mordere di più perché tolgono giornate più spesso. Mis
 `weeklyHours` casuali: 4 con più tappe servite fuori chiusura.
 **Mitigazione applicata (v5.120)**: le `lateStops` di ogni giornata, che il server calcolava già ma che
 **nessuna vista mostrava**, ora compaiono nel piano su più giorni con il badge "chiuso".
-**Non risolto**: la soluzione vera sarebbe ri-validare dopo il sort finale con la DATA VERA e permutare
-l'assegnazione giornata→data minimizzando le chiusure (con 3-6 giornate lo spazio è banale). NON è stata
-fatta perché l'ordine near→far delle giornate è una **richiesta esplicita dell'utente** e permutare le
-date lo violerebbe: è una scelta da concordare con lui, non da prendere in autonomia.
+**v5.138**: dopo il sort finale ogni giornata si ricontrolla alla DATA VERA e si spostano le tappe, non le date.
+**Non fatto**: permutare l'assegnazione giornata→data per evitare altre chiusure. L'ordine near→far delle giornate è
+una **richiesta esplicita dell'utente** e permutare le date lo violerebbe: è una scelta da concordare con lui.
+**Quanto varrebbe** (misurato in v5.138 sui 400 giri comuni inventati): i clienti trovati chiusi scenderebbero da 96 a 13,
+quasi sempre scambiando due sole giornate fra loro e senza un chilometro in più. Proposto all'utente il 2026-12-26.
 
 ### Causa 1 (DECISIVA) — `assignZones`: il merge vicino-casa testava il membro SBAGLIATO
 `seedHome` è il tempo-casa del **seme**, che per costruzione è il gruppo **più LONTANO** della zona
@@ -184,12 +256,11 @@ accanto e le tre correzioni sopra bastavano a raggiungere le 3 giornate. Se in f
 sospendere la directness per i gruppi vicino casa e affidarsi a REGOLA DI ZONA + economia + oracolo,
 come la documentazione stessa dichiara. **Da validare solo su Diagnostica reale.**
 
-### Un difetto separato, NON corretto: partenza prima dell'orario impostato
-`server/planner.js` (blocco `first_open_minus`) calcola `currentTime = targetArrival − primaTratta`
-**senza pavimento a `startMinutes`**. Con Ala aperta 05:30 la giornata partiva alle **04:26**, pur
-avendo `startTime` 07:00. Non è solo cosmetico: gonfia lo slack che decide "giornata povera" e
-"giornata marginale". Il fix sarebbe `Math.max(startMinutes ?? currentTime, ...)`, ma tocca il motore
-della **giornata singola** (tutti i giri esistenti), quindi va deciso con l'utente.
+### Partenza prima dell'orario impostato: è VOLUTA
+`server/planner.js` (blocco `first_open_minus`) calcola `currentTime = targetArrival − primaTratta` senza pavimento a
+`startMinutes`: se il primo cliente apre alle 05:30 si parte prima delle 07:00 impostate. Le partenze presto servono
+(vedi sotto: il pavimento costa una giornata in più) e l'utente le fa davvero. `startTime` vale per i clienti di cui non
+si conosce l'orario: dalla v5.138 l'etichetta nel modulo dice proprio questo.
 
 ### Cosa NON ha funzionato in v5.118 (provato e rimosso)
 - **Scelta dell'estremo di partenza fra i k più lontani** (`orderDayFarFirst`): sembrava valere 78'
@@ -208,7 +279,8 @@ oggi lo blocca esattamente la Causa 4 (dir 0.70 > 0.45, mentre il detour dal cor
 > ATTENZIONE: il GREEDY GLOBALE (v5.030–v5.044) è stato ANNULLATO — sul giro reale faceva SNAKE e
 > FRAMMENTAVA (vedi sotto "Cosa è stato provato e NON va"). Si costruisce SEMPRE per-zona.
 1. `buildLegTimeMatrix(home, stops)` → matrice tempi reali; `legMin(a,b)` usa la matrice (+buffer) o fallback.
-2. `groupColocated` → tappe stesso paese (località) o entro ~6 min = gruppo atomico (MAI separate).
+2. `groupColocated` → tappe stesso paese (località, entro 30') o entro ~6 min = gruppo atomico; `splitBigGroups` lo
+   divide solo se non sta in un giorno.
 3. `assignZones(groups, home)` → partiziona in ZONE (valli). CONFERMATE CORRETTE sui tempi reali.
 4. `buildDayClusters` costruisce le giornate DENTRO ogni zona (`growDays` per-zona): seme = più lontano
    nella zona, accresce il più vicino fattibile (motore reale). Niente mescolanze tra valli.
@@ -228,16 +300,16 @@ oggi lo blocca esattamente la Causa 4 (dir 0.70 > 0.45, mentre il detour dal cor
 7. **DISSOLUZIONE** (`dissolveDays`, v5.103): le MEZZE GIORNATE sopravvissute (es. Cles+Mezzolombardo
    chiusa alle 10:52 con 458' di margine — Diagnostica 2026-07-11) vengono SVUOTATE distribuendo TUTTI
    i loro gruppi atomici nelle altre giornate. Commit-or-rollback: si accetta solo se OGNI gruppo trova
-   posto (oracolo reale + margine `MERGE_RETURN_MARGIN` sul rientro, Δguida per gruppo ≤
+   posto (oracolo reale, Δguida per gruppo ≤
    `DISSOLVE_GROUP_DETOUR` 60', directness verso il seme ricevente ≤ `TAU_DISSOLVE` 0.65 anti-mescolanza)
    E la guida totale aggiunta ai riceventi è inferiore alla guida della giornata eliminata di almeno
    `DISSOLVE_MIN_GAIN` 30' (guadagno km REALE, non soglia geometrica). Motivazione: `fillPartial` per
    progetto non svuota mai un donatore (gate anti-furto) e `fillDays` respinge questi merge col gate
    per-tappa — serviva una fase dedicata con criterio economico. Richiesta esplicita dell'utente
    («vengono ancora 5,5 giornate, possono diventare 4,5 con 200km in meno»).
-8. Orfani vicino casa accorpati; ordine finale near→far.
-9. Per ogni giornata: ordine **far-first** bloccato (`orderDayFarFirst`) → `planRoute` (orari/soste/pranzo reali).
-10. **Date solo feriali**: `addWorkdaysISO` salta sabato/domenica; `dayIndex` → data del giorno lavorativo.
+8. Giornate rimaste con una tappa sola accorpate; ordine finale near→far; `fixDates` alle date vere (v5.138).
+9. Per ogni giornata: ordine **far-first** (`bestOrder`) bloccato → `planRoute` (orari/soste/pranzo reali).
+10. **Date solo lavorative**: `addWorkdaysISO` salta fine settimana e feste; `dayIndex` → data del giorno lavorativo.
 
 ### Tarature `fillPartial`: `TAU_PARTIAL` 0.45, `SLACK_MIN` 75', `CORRIDOR_DETOUR` 25' (pavimento).
 - **v5.103/v5.104 — detour scalare**: il detour ammesso dal corridoio SCALA con la lunghezza:
@@ -267,9 +339,8 @@ Guardie aggiunte dopo review avversaria multi-agente:
   giornata che si dissolve (zona-resto intera che si aggancia al corridoio: Cles+Mezzolombardo→Merano).
 - Commit-or-rollback: se anche UN gruppo non trova posto, la giornata resta intatta (protegge le
   giornate lontane: Fassa/Nord tentate e rifiutate correttamente nei test).
-- NB data: come fillPartial/fillDays, l'oracolo valida con l'indice-giornata provvisorio (l'ordine
-  near→far arriva dopo) — approssimazione pre-esistente comune a tutte le fasi; il planRoute finale
-  usa la data vera e segnala FUORI CHIUSURA in Diagnostica.
+- NB data: ogni fase valida la giornata alla data che avrebbe fra quelle fatte finora (`placeAmong`); le date
+  definitive le controlla `fixDates`.
 Validate su simulazione offline con la MATRICE REALE del log 2026-07-11 (coppie esatte del log +
 completamento shortest-path, script `md_real.mjs`): il vecchio motore riproduce ESATTAMENTE le 6
 giornate reali; il nuovo dissolve Cles+Mezzolombardo nella giornata Merano/Bolzano/Egna → 5 giornate,
@@ -281,22 +352,14 @@ regressione). **Confermare sulla prossima Diagnostica reale.**
 - La QUALITÀ delle zone lontane dipende dai tempi reali di Google: **offline (linea d'aria) le mescola**
   (la "ZONA 2" Merano/Ortisei/Fassa/Cles è un artefatto haversine). Validare SEMPRE sul giro reale.
 
-### L'oracolo di fattibilità = motore della giornata singola (il cuore, v5.017)
-`evaluateDayTiming(payload, settings)` in `planner.js` riusa la STESSA pipeline del planner reale
-(`normalizeStop` → `buildLegMatrix` con cache → `evaluateOrder`/`scheduleStop`): orari di apertura/
-chiusura, tolleranza 10 min, **spezzare interventi**, finestra fissa, ecc. **Salta `insertBreaks`**
-(niente lookup Places per ristoranti/soste) e conta **pranzo + soste come allowance di tempo** —
-coerente col motore reale, dove le pause spostano in avanti la fine mentre le chiusure sono già
-valutate da `scheduleStop` sul programma pre-pausa. Restituisce `dayEndWithBreaks` e le `lateStops`
-(tappe oltre la chiusura). È economica (grazie alla **cache tragitti** v5.016 in `routeBetween`),
-quindi usabile come gate ad ogni passo di accrescimento. **Così il giorno multi-giorno si comporta
-ESATTAMENTE come la giornata singola** (richiesta esplicita dell'utente: «deve seguire il motore di
-creazione della giornata singola, con tappe, pranzo ecc tutto uguale»).
-**v5.105 — pranzo nell'attesa**: l'allowance del pranzo NON si aggiunge se il programma valutato
-contiene un'attesa ≥ pranzo che interseca la finestra pranzo (arrivo prima dell'apertura
-pomeridiana): il motore reale ci mangia dentro senza spostare la fine. Senza questo l'oracolo
-sovrastimava di ~1h e respingeva giornate valide (Diagnostica 2026-07-12: "rientro 18:50" vs
-reale 17:20 su Nord+Ortisei → Ortisei restava fuori e si sprecavano ~85km).
+### L'oracolo di fattibilità = motore della giornata singola (il cuore, v5.017 e v5.138)
+`evaluateDayTiming` in `planner.js` È `planRoute` con l'ordine bloccato: orari, tolleranza di 10 min, interventi spezzati,
+appuntamenti, pranzo e soste. Richiesta esplicita dell'utente: «deve seguire il motore di creazione della giornata
+singola, con tappe, pranzo ecc tutto uguale». È economico grazie alla **cache tragitti** di `routeBetween`, e i risultati
+si ricordano per giorno della settimana (`realDay`), quindi si può chiedere a ogni passo.
+**Non reintrodurre stime a parte** (budget, pause a forfait, verifica oraria simulata): dalla v5.017 alla v5.137 pranzo e
+soste erano conteggiati "a peso" e ogni differenza dal motore vero ha prodotto giornate sbagliate, troppo piene o
+respinte senza motivo.
 
 ### Criterio "sul corridoio" (il cuore — evita di mescolare valli)
 Una tappa B entra nella giornata del seme F solo se è **sulla via da F a casa**:
@@ -307,12 +370,8 @@ Una tappa B entra nella giornata del seme F solo se è **sulla via da F a casa**
 Soglia: `DETOUR_MAX = ON_CORRIDOR_FRACTION × tempo(F→casa)` (scala con la distanza). **Parametro da
 tarare sul giro vero tramite Diagnostica.**
 
-**IMPLEMENTATO in v5.014** (`buildDayClusters`): F = estremo del giorno (tappa più lontana da casa),
-ricalcolato a ogni passo di accrescimento. Si aggiunge il gruppo col **detour minore** tra quelli
-entro `DETOUR_MAX` (default `ON_CORRIDOR_FRACTION = 0.4`), entro budget e con orari ok (`dayHoursFeasible`).
-La Diagnostica, a ogni giornata chiusa, logga il detour di ogni candidato scartato con il motivo
-(`FUORI CORRIDOIO` / `OLTRE BUDGET` / `ORARI NON ok`) → serve a tarare la frazione sul giro reale.
-Lo **swap pass-through/terminale è stato RIMOSSO** (era la causa principale del mescolamento).
+**Come regola di accrescimento è stato PROVATO e tolto** (v5.014, vedi "Cosa è stato provato e NON va"): frammentava. Il
+detour dal corridoio resta come guardia nelle fasi di unione (`fillPartial`, `dissolveDays`).
 
 ## La "giornata ESTREMI" — il caso ENI 202609 (2026-09-06), RISOLTA in v5.123–5.125 (vedi in fondo alla sezione)
 Giro reale di 17 tappe. **Piano dell'utente (a mano): 903 km, 3 giornate, 7/4/4 tappe.
@@ -405,7 +464,7 @@ come dicevano i verificatori: sul giro reale **non risolve**. Non è stata integ
 - Si salva solo l'INPUT (tappe + `baseReq`), non il risultato: tabella `multiday_plans` (`db.js`),
   endpoint `GET/POST /api/multiday-plans`, `PUT` e `DELETE /api/multiday-plans/:id` (`index.js`). `PUT` su un piano
   eliminato altrove → 404, e il client lo salva come nuovo invece di dire "salvato" a vuoto.
-- **Divisione fatta a mano**: se le giornate le ha divise l'utente (`state.mdManual` o `state.mdDirty`) nel payload c'è
+- **Divisione fatta a mano**: se le giornate le ha divise l'utente (`state.mdManual` o `planMoved()`) nel payload c'è
   anche `days` = quante tappe per giornata, e `stops` è in quell'ordine. Riaprendo il piano (`recalcSavedMultiDay`) le
   giornate tornano com'erano, con `manualDays`. Prima "Salva giro" la perdeva in silenzio.
 - **Data**: ricalcolando un piano salvato resta la sua, se è ancora nel futuro; altrimenti si parte da oggi.
@@ -422,17 +481,11 @@ come dicevano i verificatori: sul giro reale **non risolve**. Non è stata integ
   spostamenti fatti a mano. Aprire un giro singolo non lo butta più via. Vive in memoria: chiudendo l'app resta
   solo se si è usato "Salva giro".
 
-## Correzioni alla verifica oraria (queste sono buone, tenerle)
-- `dayHoursFeasible` simula l'ordine far-first reale; la **1ª tappa inizia all'apertura** (riproduce il
-  calcolo a ritroso) invece che a startMin+guida (prima era pessimista di ore).
-- Se l'arrivo è a ridosso della chiusura mattutina, si prova la **finestra pomeridiana** (come il planner reale).
-- Conteggia il tempo delle **soste** sui tragitti lunghi.
-- `resolveStopWindows` gestisce weeklyHours per giorno, orario continuato, finestra utente, ignoreHours, closedToday.
-
+## Note dalle versioni precedenti
 ### v5.127–5.129 — cosa è cambiato per il multi-giorno (clustering NON toccato)
 Correzioni nate sul giro singolo; `planRoute` e le finestre orarie sono in comune.
-- `resolveStopWindows` usa `limitWindows` (planner.js): "Dalle" o "Alle" valgono **anche da soli** e
-  restringono gli orari della sede; con entrambi li sostituiscono. Prima un solo orario era ignorato.
+- `limitWindows` (planner.js): "Dalle" o "Alle" valgono **anche da soli** e restringono gli orari della sede; con
+  entrambi li sostituiscono. Prima un solo orario era ignorato.
 - `closingMinutes`: chiusura "00:00" = fine giornata (prima la finestra era rovesciata e scartata).
 - Il **"Rientro max" scritto nel percorso** vince su quello delle impostazioni.
 - Le tappe che nessuno sa localizzare restano fuori ed elencate in `unassignedNoCoords`, invece di
@@ -440,7 +493,7 @@ Correzioni nate sul giro singolo; `planRoute` e le finestre orarie sono in comun
   ferma tutto con un messaggio.
 - Pause: nessuna sosta nell'ultima ora prima del rientro; soste e pranzo non spingono più un
   intervento oltre la chiusura senza dirlo → possono cambiare di qualche minuto partenza e rientro di
-  una giornata. `lateStops` riconosce anche i nuovi avvisi ("orario massimo", "oltre la chiusura").
+  una giornata.
 - Date delle giornate mostrate = quelle vere del piano (`days[i].scheduledDate`), non "partenza + N": saltando il
   fine settimana erano sbagliate.
 - **Verificato**: replay ENI ancora **9/5/3** dopo ogni modifica.
@@ -448,19 +501,16 @@ Correzioni nate sul giro singolo; `planRoute` e le finestre orarie sono in comun
   pochi minuti al pomeriggio (es. 12:04–13:00 / 14:30–14:34). Cambiarlo altera l'oracolo delle
   giornate: da fare solo col replay e poi con la Diagnostica reale.
 
-## Riorganizzazione manuale e "Crea i giri" (v5.106)
-- **Drag tappe tra giornate**: parte da TUTTA la riga (`mdPointerDown`): mouse subito; touch con
-  pressione prolungata 350ms (slop 10px → se il dito si muove prima vince lo scroll; `touchmove`
-  non-passivo con preventDefault solo a drag armato). `user-select:none` sulle righe (la selezione
-  del testo vinceva sul drag), maniglia con hit-area ~44px per il drag touch immediato.
+## Riorganizzazione manuale e "Crea i giri" (v5.106, schermata rifatta in v5.138)
+- **Spostare le tappe**: descritto sopra ("La schermata"). La maniglia o il mouse partono subito; col dito sul resto della
+  riga serve una pressione prolungata, così si può scorrere.
 - **"Crea i giri"** (`mdCreateRoutes`, pulsante nel piano quando le giornate sono
   calcolate): una cartella creata al volo (`POST /api/folders`, nome scelto dall'utente) e, per ogni giornata, UN
   solo `POST /api/routes` col piano reale e `folderId` (nome "Giorno N — data", scheduledDate della giornata). Alla fine
   si apre la cartella nei salvati. I giri creati sono giri VERI (navigabili/modificabili/ricalcolabili).
   **Se la rete cade a metà** (v5.137) la cartella resta in `res.folder`: ripremendo si continua lì e si creano solo le
   giornate che mancano. Prima nasceva una seconda cartella con i giri doppi.
-- **Date mentre si spostano le tappe** (v5.137): `workday(iso, n)` segue la stessa regola del server
-  (`addWorkdaysISO`), quindi sabato e domenica non compaiono più finché non si ricalcola.
+- "Crea i giri" riuscito: il modulo si svuota, come dopo un giro singolo (v5.138). Prima le tappe restavano lì.
 
 ## Il REPLAY FEDELE — `scripts/replay-multiday-eni.mjs` (v5.122) ⭐ USARLO SEMPRE
 Chiude il buco del VINCOLO CRITICO: prima non esisteva un modo di provare offline una modifica al
@@ -521,6 +571,7 @@ viene scelta (le varianti ESTREMI stanno in coda: a parità vince il piano stori
 ## Da fare (in ordine, solo con dati reali)
 - [x] ~~replay offline FEDELE del giro reale~~ → fatto in v5.122 (`scripts/replay-multiday-eni.mjs`).
 - [x] ~~Giornata "ESTREMI"~~ → fatta in v5.123/5.124 (variante `extremes` in `assignZones` + terminali prioritari, replay 9/5/3).
-- [ ] Scelta del **giorno della settimana** per zona (negozi tutti aperti) — marginale.
+- [x] ~~Clienti chiusi nel giorno che gli tocca~~ → si spostano le tappe, se costa poco (v5.138, `fixDates`).
+- [ ] Scambiare l'ordine delle giornate quando evita un cliente chiuso: **da chiedere all'utente**, oggi è near→far.
 - [x] ~~Tarare la frazione corridoio~~ → fatta in v5.104 (0.35 sulla Diagnostica reale).
 - [x] ~~"Crea i giri" + cartella unica con nome~~ → fatta in v5.106.

@@ -1178,6 +1178,7 @@ function renderMenuGuide() {
           <li><b>Tocca una tappa</b> per cambiare durata del lavoro, orario (appuntamento o fascia) e note, per farla per prima, per andarci anche se è chiuso o per toglierla.</li>
           <li>Premi <b>Calcola il giro</b>: l'app trova l'ordine migliore rispettando orari, soste e pranzo, e lo salva.</li>
           <li>Se le tappe sono troppe per una giornata, premi <b>Dividi su più giorni</b>. Se esci dal piano lo ritrovi in <b>Nuovo</b> con <b>Riapri</b>, finché non chiudi l'app; per tenerlo usa <b>Salva giro</b>, che conserva anche le giornate divise da te.</li>
+          <li>Nel piano puoi spostare una tappa in un altro giorno: trascinala dalla maniglia o usa le frecce, poi premi <b>Ricalcola</b>. Sabati, domeniche e feste nazionali si saltano da soli.</li>
           <li>Con <b>Crea i giri</b> ogni giornata del piano diventa un giro vero, in una cartella di <b>Salvati</b>.</li>
         </ol>
       `)}
@@ -1329,7 +1330,7 @@ function renderMenuInfo() {
         <img src="/icons/icon-192.svg" alt="" style="width:44px;height:44px;border-radius:12px;flex-shrink:0;">
         <div>
           <p style="font-weight:700;font-size:1rem;margin:0;">Percorsi lavoro</p>
-          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.137 &mdash; dicembre 2026</p>
+          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.138 &mdash; dicembre 2026</p>
         </div>
       </div>
 
@@ -1338,6 +1339,16 @@ function renderMenuInfo() {
       <p style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Integrazioni</p>
       <ul class="info-list info-list-icons">
         <li>${state.mapApiConfigured ? _svg('<polyline points="20 6 9 17 4 12"/>', 14) + " Google Maps attivo — percorsi reali e ottimizzazione avanzata" : _svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 14) + " Google Maps non configurato — stime distanze locali"}</li>
+      </ul>
+
+      <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.138 — "Dividi su più giorni" corretto</p>
+      <ul class="info-list">
+        <li><b>Giornate che stanno davvero in un giorno</b>: con molti lavori lunghi l'app poteva metterne troppi nella stessa giornata, fino a notte fonda. Ora conta tutto: strada, lavoro, pranzo e soste.</li>
+        <li><b>Clienti aperti</b>: ogni giornata è controllata nel suo giorno vero. Se un cliente è chiuso, la tappa cambia giornata quando costa poca strada; altrimenti accanto al suo nome leggi il perché.</li>
+        <li><b>Festività</b>: Natale, Capodanno, Pasquetta e le altre feste nazionali si saltano, come sabati e domeniche.</li>
+        <li><b>Spostare le tappe</b>: trascinale dalla maniglia, anche in un giorno nuovo, oppure usa le frecce. Due tocchi di fila spostano la stessa tappa: prima il secondo annullava il primo. "Annulla" rimette tutto com'era.</li>
+        <li><b>Chi chiude il pomeriggio</b>: il lavoro non finisce più alle 14 da un cliente che quel pomeriggio è chiuso. Vale anche per i giri di un giorno.</li>
+        <li><b>Tempi stimati</b>: se Google Maps non dà la strada di qualche tratto, adesso l'app te lo dice.</li>
       </ul>
 
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.137 — correzioni in tutta l'app</p>
@@ -2046,8 +2057,8 @@ function planName() {
 // Le giornate come sono a schermo, da mandare al server. Le tappe che non si riescono a localizzare restano nell'ultima:
 // il server le lascia fuori e le elenca, invece di farle sparire.
 function handMadeDays() {
-  const days = state.mdEdit.map(day => day.map(({ _time, ...stop }) => stop));
-  days.at(-1)?.push(...(state.resultMultiDay.unassigned || []));
+  const days = state.mdEdit.map(stops => [...stops]);
+  days.at(-1).push(...state.resultMultiDay.unassigned);
   return days;
 }
 
@@ -2056,7 +2067,7 @@ function handMadeDays() {
 async function mdSavePlan() {
   const name = (prompt("Nome del giro da salvare:", planName()) || "").trim();
   if (!name) return;
-  const days = (state.mdManual || state.mdDirty) && handMadeDays();
+  const days = (state.mdManual || planMoved()) && handMadeDays();
   const payload = { baseReq: state.mdBaseReq, stops: days ? days.flat() : state.mdStops, ...(days && { days: days.map(d => d.length) }) };
   const id = state.mdSavedPlanId; // già salvato: si aggiorna quello, senza farne un doppione
   try {
@@ -2083,7 +2094,7 @@ async function recalcSavedMultiDay(id) {
   if (!stops.length) { showToast("Il giro salvato non ha tappe"); return; }
   let from = 0;
   await calcMultiDay({
-    baseReq: { ...baseReq, scheduledDate: baseReq.scheduledDate > today ? baseReq.scheduledDate : today },
+    baseReq: { ...baseReq, rates: state.settings, scheduledDate: baseReq.scheduledDate > today ? baseReq.scheduledDate : today }, // costi di oggi
     stops, manualDays: days?.map(n => stops.slice(from, from += n)), planId: plan.id // ri-salvare aggiorna QUESTO giro
   });
 }
@@ -2275,6 +2286,7 @@ function normalizeSavedRoute(route) {
       totalWorkMinutes: Number(summary.totalWorkMinutes || route?.totalWorkMinutes || rows.reduce((t, r) => t + Number(r.durationMinutes || 0), 0)),
       dayStart: summary.dayStart || route?.startTime || "--:--",
       dayEnd: summary.dayEnd || finalLeg.arrivalTime || "--:--",
+      totalDayMinutes: Number(summary.totalDayMinutes || 0),
       costKm: Number(summary.costKm || 0),
       costDrive: Number(summary.costDrive || 0),
       costWork: Number(summary.costWork || 0),
@@ -2283,6 +2295,19 @@ function normalizeSavedRoute(route) {
     }
   };
 }
+
+// Minuti oltre il rientro massimo. L'ora d'arrivo da sola non basta: dopo mezzanotte riparte da 00:00, e un giro finito
+// all'una di notte sembrava in orario.
+function minutesLate({ maxReturnTime: limit, summary }) {
+  if (!limit) return 0;
+  const from = hhmmToMins(summary.dayStart), to = summary.totalDayMinutes ? from + summary.totalDayMinutes : hhmmToMins(summary.dayEnd);
+  return Math.max(0, to - (hhmmToMins(limit) || 1440));
+}
+
+// Google non ha dato la strada di qualche tratto: lì il server l'ha stimata in linea d'aria. Va detto, o sembrano orari veri.
+const hasGuesses = plan => String(plan.mapMode || "").includes("local-estimate");
+const guessesHtml = id => `<div class="giro-note ui-group"><p>Google Maps non ha dato i tempi di qualche tratto: lì strada e chilometri sono stimati. Riprova tra qualche minuto.</p>
+  <button type="button" class="ui-btn" id="${id}">${I.refresh(16)} Ricalcola</button></div>`;
 
 // ── navigation helpers ────────────────────────────────────────────────────────
 
@@ -2893,15 +2918,14 @@ const lunchOptionsHtml = r => lineHtml("Durata", stepperHtml({ key: "lunchBreakM
   + segHtml("data-lunch", "A che ora si mangia", [["at", "Verso le…"], ["auto", "Decide l'app"]], r.lunchFixedTime ? "at" : "auto")
   + (r.lunchFixedTime ? lineHtml("Verso le", stepperHtml({ key: "lunchFixedTime", value: r.lunchFixedTime, step: 15, label: "Ora del pranzo" })) : "");
 
-function routeOptionsHtml(r, { oneDay = false } = {}) { // `oneDay`: un giro già calcolato non si divide più in giorni
+function routeOptionsHtml(r) {
   const back = returnBy(r);
   const departure = text => lineHtml(text, stepperHtml({ key: "startTime", value: r.startTime, label: "Ora di partenza" }));
   const timing = {
     first_open_minus:
       lineHtml("Arrivi dal primo cliente prima che apra", stepperHtml({ key: "arrivalLeadMinutes", kind: "dur", value: r.arrivalLeadMinutes, max: 60, label: "Anticipo sull'apertura" }))
-      + departure(`Se i suoi orari mancano${oneDay ? "" : ", o su più giorni,"} parti alle`),
-    arrive_at: lineHtml("Arrivi dal primo cliente a quest'ora", stepperHtml({ key: "firstArrivalTime", value: r.firstArrivalTime, label: "Ora di arrivo dal primo cliente" }))
-      + (oneDay ? "" : departure("Su più giorni parti alle")),
+      + departure("Se i suoi orari mancano parti alle"),
+    arrive_at: lineHtml("Arrivi dal primo cliente a quest'ora", stepperHtml({ key: "firstArrivalTime", value: r.firstArrivalTime, label: "Ora di arrivo dal primo cliente" })),
     depart_at: departure("Parti a quest'ora")
   };
   const choice = (key, text) => `<button type="button" class="ui-choice" data-endpoint="${key}"><small>${text}</small><span>${escapeHtml(endpointName(r, key) || "Scegli…")}</span></button>`;
@@ -4761,7 +4785,7 @@ function giroListHtml(result) { // `result` da asShown
     </article>`;
   };
 
-  const late = result.maxReturnTime ? hhmmToMins(finalLeg.arrivalTime) - hhmmToMins(result.maxReturnTime) : 0;
+  const late = minutesLate(result);
   const shown = new Set(rows.flatMap(r => warningList(r.warnings).map(w => w.msg)));
   const others = warningList(summary.warnings).filter(w => !shown.has(w.msg) && !(late > 0 && /^rientro alle/.test(w.msg)));
   return `
@@ -4790,6 +4814,7 @@ function giroNoticesHtml(result) {
     ${notes ? `<button type="button" class="giro-note" id="giro-notes" aria-label="Cambia le note del giro">${escapeHtml(notes)}</button>` : ""}
     ${moved ? `<div class="giro-note ui-group"><p>L'indirizzo di <b>${escapeHtml(moved)}</b> è cambiato in archivio: orari e chilometri sono ancora quelli vecchi.</p>
       <button type="button" class="ui-btn" id="recalc-after-archive-change">${I.refresh(16)} Ricalcola il giro</button></div>` : ""}
+    ${hasGuesses(result) ? guessesHtml("giro-refresh") : ""}
     ${added.length ? `<section class="ui-group">
       <h2 class="ui-lab">Da aggiungere al giro</h2>
       <div class="ui-card">
@@ -4847,8 +4872,22 @@ function moveInOrder(key, step) {
   g.order = null;
   if (orderItems(result).map(orderKey).join() !== order.join()) g.order = order; else g.lunchMoved = false; // com'era: niente da applicare
   refreshGiro();
-  const sel = dir => `[data-move="${CSS.escape(key)}"][data-step="${dir}"]:not([disabled])`;
-  (document.querySelector(sel(step)) || document.querySelector(sel(-step)))?.focus({ preventScroll: true });
+  document.querySelector(`[data-move="${CSS.escape(key)}"]`)?.closest(".ui-row").classList.add("moved");
+}
+
+// Tocco su una freccia, qui o nel piano di più giorni. Due tocchi di fila nello stesso punto spostano la stessa tappa: dopo
+// il primo, sotto il dito c'è già un'altra riga, e il secondo rimetteva tutto com'era.
+let _lastMove = null;
+function onArrow(e, move) {
+  const arrow = e.target.closest("[data-move]"), last = _lastMove;
+  const again = last && e.detail && e.timeStamp - last.at < 1200 && getScroll() === last.scroll && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24;
+  if (!arrow && !again) return false;
+  const { key, step } = again ? last : { key: arrow.dataset.move, step: Number(arrow.dataset.step) };
+  move(key, step);
+  _lastMove = { key, step, at: e.timeStamp, x: e.clientX, y: e.clientY, scroll: getScroll() };
+  const same = dir => document.querySelector(`[data-move="${CSS.escape(key)}"][data-step="${dir}"]:not([disabled])`);
+  (same(step) || same(-step))?.focus({ preventScroll: true });
+  return true;
 }
 
 // ── modifiche in sospeso ──
@@ -5032,7 +5071,7 @@ function openSettingsSheet() {
     ${dayPickerHtml(r.scheduledDate)}
     <div class="ui-card ui-options"></div>
     <button type="button" class="ui-btn ui-btn--main" id="giro-settings-apply">Ricalcola il giro</button>` });
-  const box = sheet.querySelector(".ui-options"), draw = () => { box.innerHTML = routeOptionsHtml(r, { oneDay: true }); };
+  const box = sheet.querySelector(".ui-options"), draw = () => { box.innerHTML = routeOptionsHtml(r); };
   bindSteppers(sheet, key => optionValue(r, key), (key, value) => { r[key] = value; });
   bindDays(sheet, () => r.scheduledDate, date => { r.scheduledDate = date; });
   sheet.addEventListener("click", e => {
@@ -5241,7 +5280,8 @@ function toggleGiroStop(btn) {
 }
 
 function onGiroClick(e) {
-  const hit = selector => e.target.closest(selector), view = hit("[data-giro-view]"), move = hit("[data-move]");
+  const hit = selector => e.target.closest(selector), view = hit("[data-giro-view]");
+  if (onArrow(e, moveInOrder)) return;
   if (view) { state.giro.mode = view.dataset.giroView; refreshGiro(); }
   else if (hit("[data-open-stop]")) toggleGiroStop(hit("[data-open-stop]"));
   else if (hit("[data-pause]")) openPauseSheet(Number(hit("[data-pause]").dataset.pause));
@@ -5250,7 +5290,6 @@ function onGiroClick(e) {
   else if (hit("[data-wa]")) sendWhatsApp(hit("[data-wa]").dataset.wa);
   else if (hit("[data-no-phone]")) noPhoneToast();
   else if (hit("[data-done]")) { const key = hit("[data-done]").dataset.done; setStopDone(normalizeSavedRoute(state.result), key, !doneOf(state.result.id)[key]); }
-  else if (move) moveInOrder(move.dataset.move, Number(move.dataset.step));
   else if (hit("#giro-edit")) openGiroMenu();
   else if (hit("#giro-notes")) openNotesSheet();
   else if (hit("#giro-add-more")) openAddStopSheet();
@@ -5305,95 +5344,6 @@ function renderResult() {
     </section>`;
   document.getElementById("giro").addEventListener("click", onGiroClick);
   refreshGiro();
-}
-
-function renderResultMultiDay() {
-  const res = state.resultMultiDay;
-  if (!res || !Array.isArray(res.days)) {
-    app.innerHTML = `<section class="panel"><h2>Più giorni</h2><div class="empty">Nessuna pianificazione multi-giorno.</div></section>`;
-    return;
-  }
-  if (!state.mdEdit) initMdEdit(res);
-  const edit = state.mdEdit;
-  const dirty = !!state.mdDirty;
-  const s = res.summary || {};
-  const totalStops = edit.reduce((n, d) => n + d.length, 0);
-  const grip = _svg('<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>', 16);
-
-  const daysHtml = edit.map((dayStops, i) => {
-    const planned = (!dirty && res.days[i]) ? (res.days[i].plan?.summary || {}) : null;
-    const overBudget = !dirty && res.days[i]?.overBudget;
-    // Tappe che il planner reale ha servito FUORI DALL'ORARIO DI APERTURA in quella data. Il dato
-    // c'era già (`days[].lateStops`) ma non veniva mostrato da nessuna parte: finiva solo nel log
-    // della Diagnostica. È l'informazione più importante della giornata — trovare la saracinesca
-    // abbassata è peggio di una giornata in più — e dipende dal GIORNO DELLA SETTIMANA, che cambia
-    // quando il piano guadagna o perde una giornata.
-    const lateStops = (!dirty && res.days[i]?.lateStops) || [];
-    const date = planDate(workday(res.baseDate, i)); // anche dopo aver aggiunto o tolto una giornata
-    const rowsHtml = dayStops.map((st, j) => `
-        <div class="row md-stop-row" data-md-row="${i}:${j}" style="gap:6px;align-items:center;padding:5px 0;border-top:1px solid var(--line);">
-          <span class="md-grip" data-md-handle="${i}:${j}" style="touch-action:none;cursor:grab;color:var(--muted);flex-shrink:0;display:flex;">${grip}</span>
-          ${st._time && !dirty ? `<span class="stop-meta" style="min-width:44px;font-variant-numeric:tabular-nums;">${escapeHtml(st._time)}</span>` : ""}
-          <span style="flex:1;min-width:0;">${escapeHtml(st.customer || "")}${st.location ? ` <span class="stop-meta">— ${escapeHtml(st.location)}</span>` : ""}</span>
-          <button type="button" class="btn icon-btn" data-md-up="${i}:${j}" title="Su">${I.arrowUp(13)}</button>
-          <button type="button" class="btn icon-btn" data-md-down="${i}:${j}" title="Giù">${I.arrowDown(13)}</button>
-        </div>`).join("");
-    return `
-      <article class="card" data-md-day="${i}" style="padding:12px;">
-        <div class="row" style="justify-content:space-between;align-items:center;gap:8px;">
-          <div class="row" style="gap:8px;align-items:center;">
-            <span class="badge" style="font-weight:700;">Giorno ${i + 1}</span>
-            <span class="stop-meta" style="text-transform:capitalize;">${escapeHtml(date)}</span>
-          </div>
-          <span class="stop-meta">${planned ? `${escapeHtml(planned.dayStart || "")}–${escapeHtml(planned.dayEnd || "")}` : "da ricalcolare"}</span>
-        </div>
-        <div class="stop-meta" style="margin:6px 0 2px;">${tappe(dayStops.length)}${planned ? ` · ${Number(planned.totalKm || 0).toFixed(1)} km · ${minutesLabel(planned.totalDriveMinutes)} guida` : ""}${overBudget ? ` · <span class="badge badge-warn">oltre l'orario</span>` : ""}</div>
-        ${lateStops.length ? `<div class="stop-meta" style="margin:2px 0 4px;"><span class="badge badge-error">chiuso</span> ${escapeHtml(lateStops.join(", "))} — in questa data la sede risulta chiusa: sposta la tappa in un'altra giornata</div>` : ""}
-        <div style="margin-top:2px;">${rowsHtml}</div>
-      </article>`;
-  }).join("");
-
-  const unassigned = s.unassignedNoCoords || [];
-  app.innerHTML = `
-    <section>
-      <div class="section-head" style="margin-bottom:10px;justify-content:space-between;align-items:flex-start;gap:8px;">
-        <div>
-          <h2 style="margin:0;">Pianificazione su ${giorni(edit.length)}</h2>
-          <div class="stop-meta" style="margin-top:4px;">${tappe(totalStops)} · finestra ${escapeHtml(s.window || "")} · rientro a casa ogni sera</div>
-        </div>
-        <div class="row" style="gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
-          <button type="button" class="btn" id="md-save" title="Salva queste tappe per ricalcolarle in futuro">${I.save(14)} Salva giro</button>
-          ${!dirty && res.days.some(d => d.plan) ? `<button type="button" class="btn primary" id="md-create-routes" title="Crea un giro navigabile per ogni giornata, in una cartella dedicata">${I.navigate(14)} Crea i giri</button>` : ""}
-        </div>
-      </div>
-      ${dirty
-        ? `<div class="card" style="padding:10px;border-color:var(--primary);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-             <span class="stop-meta">Hai spostato delle tappe: ricalcola per aggiornare orari e km.</span>
-             <button type="button" class="btn primary" id="md-recalc">${I.refresh(14)} Ricalcola giornate</button>
-           </div>`
-        : `<div class="summary-grid">
-             <div class="metric"><div class="metric-label">Giornate</div><div class="metric-value">${edit.length}</div></div>
-             <div class="metric"><div class="metric-label">Km totali</div><div class="metric-value">${Number(s.totalKm || 0).toFixed(1)}</div></div>
-             <div class="metric"><div class="metric-label">Ore guida</div><div class="metric-value">${minutesLabel(s.totalDriveMinutes)}</div></div>
-             <div class="metric"><div class="metric-label">Ore lavoro</div><div class="metric-value">${minutesLabel(s.totalWorkMinutes)}</div></div>
-           </div>
-           ${state.mdManual ? `<div class="row" style="justify-content:space-between;align-items:center;gap:10px;margin-top:10px;">
-             <span class="stop-meta">Giornate divise da te.</span>
-             <button type="button" class="btn" id="md-auto">${I.refresh(14)} Dividi in automatico</button>
-           </div>` : ""}`}
-      ${unassigned.length ? `<div class="badge badge-warn" style="display:block;margin:10px 0;padding:8px;">${tappe(unassigned.length)} senza indirizzo valido, fuori dal piano: ${escapeHtml(unassigned.join(", "))}</div>` : ""}
-      <p class="stop-meta" style="margin:10px 0 6px;">Tieni premuta una tappa (o trascina subito dalla maniglia) per spostarla tra le giornate; le frecce fanno le regolazioni fini. Oltre l'ultima giornata si crea un nuovo giorno.</p>
-      <div style="display:flex;flex-direction:column;gap:12px;">
-        ${daysHtml}
-      </div>
-      ${(res.debug && res.debug.length) ? `
-      <details class="panel-details" style="margin-top:14px;">
-        <summary>Diagnostica
-          <button type="button" class="btn" id="copy-md-debug-btn" title="Copia diagnostica" style="margin-left:8px;">${I.copy(14)} Copia</button>
-        </summary>
-        <pre style="white-space:pre-wrap;font-size:0.72rem;line-height:1.45;margin:8px 0 0;color:var(--muted);">${escapeHtml(res.debug.join("\n"))}</pre>
-      </details>` : ""}
-    </section>`;
 }
 
 // Scheda break (pausa pranzo / sosta) nella vista risultato. Le due varianti
@@ -6209,7 +6159,7 @@ const recalcPlan = manualDays => calcMultiDay({ baseReq: state.mdBaseReq, stops:
 
 function showMultiDayPlan(res) {
   state.resultMultiDay = res;
-  initMdEdit(res);
+  state.mdEdit = planDays(res);
   state.planOpen = true;
   _tabScroll.multiday = 0;
   setActiveTab("multiday");
@@ -6223,66 +6173,214 @@ function openPlanHtml() {
     <span class="ui-more-word">Riapri</span></button></div>` : "";
 }
 
-// ── multi-giorno: riorganizzazione manuale ────────────────────────────────────
-// state.mdEdit: array (per giornata) di array di tappe modificabili (con _time cache).
-// state.mdDirty: true quando l'assegnazione è cambiata e va ricalcolata.
-// state.mdManual: true quando le giornate del piano a schermo le ha decise l'utente.
+// ── render: piano su più giorni ───────────────────────────────────────────────
+// `state.mdEdit`: le tappe di ogni giornata, come le ha messe l'utente. Una giornata uguale a quella calcolata mostra i suoi
+// orari, le altre dicono "da ricalcolare". `state.mdManual`: le giornate del piano le ha decise l'utente.
 
-// L'ennesimo giorno lavorativo da una data in poi: la stessa regola con cui il server dà le date alle giornate
-function workday(iso, n) {
-  const d = new Date(`${iso}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
-  for (;; d.setDate(d.getDate() + 1)) if (d.getDay() % 6 && !n--) return toISODate(d);
+// Le giornate calcolate dal server, con le tappe nell'ordine in cui si fanno
+const planDays = res => res.days.map(({ stops, plan }) => {
+  const at = s => plan.rows.findIndex(r => r.stopUid === s.uid);
+  return [...stops].sort((a, b) => at(a) - at(b));
+});
+const dayKey = stops => stops.map(s => s.uid).join();
+const planKey = days => days.map(dayKey).join("|");
+const planMoved = () => planKey(state.mdEdit) !== planKey(planDays(state.resultMultiDay));
+
+// Le giornate con la tappa `uid` al posto `at` del giorno `day`, contando i posti come sono adesso. Prima della prima
+// giornata, o dopo l'ultima, ne nasce una nuova; una rimasta vuota sparisce.
+function withStopAt(uid, day, at) {
+  const stop = state.mdEdit.flat().find(s => s.uid === uid), others = list => list.filter(s => s !== stop);
+  return [[], ...state.mdEdit, []]
+    .map((stops, i) => i === day + 1 ? [...others(stops.slice(0, at)), stop, ...others(stops.slice(at))] : others(stops))
+    .filter(stops => stops.length);
 }
 
-function initMdEdit(res) {
-  state.mdEdit = (res.days || []).map(d => {
-    const orig = d.stops || [];
-    const rows = (d.plan?.rows || []).filter(r => !r.type && r.stopPart !== "afternoon");
-    const used = new Set();
-    const ordered = [];
-    for (const row of rows) {
-      const idx = orig.findIndex((s, k) => !used.has(k) && (
-        (s.uid && row.stopUid && s.uid === row.stopUid) ||
-        (s.addressId != null && row.addressId != null && String(s.addressId) === String(row.addressId)) ||
-        ((s.customer || "") === (row.customer || "") && (s.fullAddress || s.address || "") === (row.address || row.fullAddress || ""))
-      ));
-      if (idx < 0) continue;
-      used.add(idx);
-      ordered.push({ ...orig[idx], _time: row.serviceStartTime || row.arrivalTime || "" });
-    }
-    orig.forEach((s, k) => { if (!used.has(k)) ordered.push({ ...s, _time: "" }); });
-    return ordered;
-  });
-  state.mdDirty = false;
+const GRIP = _svg('<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>', 18);
+function planDayHtml(stops, i, day) { // `day`: la giornata calcolata, se è ancora questa
+  const plan = day?.plan, sum = plan?.summary, late = plan ? minutesLate(plan) : 0;
+  const alone = stops.length === 1; // da sola, oltre l'ultimo giorno resterebbe dov'è
+  const arrow = (stop, step, word, icon, off) => `<button type="button" class="ui-ico" data-move="${escapeHtml(stop.uid)}" data-step="${step}" aria-label="Sposta ${word} ${escapeHtml(stop.customer)}"${off ? " disabled" : ""}>${icon(18)}</button>`;
+  return `
+    <article class="ui-card plan-day" data-plan-day="${i}">
+      <div class="plan-day-head">
+        <p><span class="badge">Giorno ${i + 1}</span> <b>${sentence(planDate(state.resultMultiDay.dates[i]))}</b><span>${sum ? spanHtml(sum.dayStart, sum.dayEnd) : "da ricalcolare"}</span></p>
+        <p class="ui-hint">${[tappe(stops.length), sum && kmText(sum.totalKm), sum && `${durationShort(sum.totalDriveMinutes)} di guida`].filter(Boolean).join(" · ")}</p>
+        ${late ? `<p class="giro-warn">Rientro ${durationShort(late)} dopo il limite delle ${escapeHtml(plan.maxReturnTime)}</p>` : ""}
+      </div>
+      ${stops.map(stop => {
+        const row = plan?.rows.find(r => r.stopUid === stop.uid);
+        return `<div class="ui-row plan-stop" data-plan-stop="${escapeHtml(stop.uid)}">
+          <span class="plan-grip">${GRIP}</span>
+          <span class="ui-row-text"><b>${escapeHtml(stop.customer || stop.fullAddress)}</b><small>${row ? `${escapeHtml(row.serviceStartTime)} · ` : ""}${escapeHtml(stop.location || "sede non indicata")}</small>${
+            day?.late.includes(stop.uid) ? stopWarningsHtml(row) : ""}</span>
+          ${arrow(stop, -1, "su", I.arrowUp, alone && !i)}${arrow(stop, 1, "giù", I.arrowDown, alone && i === state.mdEdit.length - 1)}
+        </div>`;
+      }).join("")}
+    </article>`;
 }
 
-function mdMove(key, dir) {
-  const [i, j] = String(key).split(":").map(Number);
-  const days = state.mdEdit;
-  if (!days || !days[i] || days[i][j] == null) return;
-  const stop = days[i][j];
-  if (dir === "up") {
-    if (j > 0) { days[i].splice(j, 1); days[i].splice(j - 1, 0, stop); }
-    else if (i > 0) { days[i].splice(j, 1); days[i - 1].push(stop); }
-    else { days[i].splice(j, 1); days.unshift([stop]); }
-  } else {
-    if (j < days[i].length - 1) { days[i].splice(j, 1); days[i].splice(j + 1, 0, stop); }
-    else if (i < days.length - 1) { days[i].splice(j, 1); days[i + 1].unshift(stop); }
-    else { days[i].splice(j, 1); days.push([stop]); }
-  }
-  state.mdEdit = days.filter(d => d.length > 0);
-  state.mdDirty = true;
-  render();
+function refreshPlan() {
+  const root = document.getElementById("plan");
+  if (!root) return;
+  const res = state.resultMultiDay, s = res.summary, days = state.mdEdit, before = planDays(res).map(dayKey), moved = planMoved(), out = s.unassignedNoCoords;
+  const metric = (label, value) => `<div class="metric"><div class="metric-label">${label}</div><div class="metric-value">${value}</div></div>`;
+  redraw(root.querySelector("#plan-view"), `
+    <div>
+      <h2 class="giro-name">Pianificazione su ${giorni(days.length)}</h2>
+      <p class="ui-hint">${tappe(s.totalStops)} · rientro a casa ogni sera entro le ${escapeHtml(res.days[0].plan.maxReturnTime)}</p>
+    </div>
+    <div class="ui-pair">
+      <button type="button" class="ui-btn" id="md-save">${I.save(17)} Salva giro</button>
+      <button type="button" class="ui-btn ui-btn--main" id="md-create-routes"${moved ? " disabled" : ""}>${I.navigate(17)} Crea i giri</button>
+    </div>
+    <div class="summary-grid">
+      ${metric("Giornate", days.length)}${metric("Km totali", moved ? "–" : Math.round(s.totalKm))}
+      ${metric("Ore guida", moved ? "–" : durationShort(s.totalDriveMinutes))}${metric("Ore lavoro", durationShort(s.totalWorkMinutes))}
+    </div>
+    ${state.mdManual ? `<div class="plan-mine"><span>Giornate divise da te</span><button type="button" class="ui-link" id="md-auto">${I.refresh(16)} Dividi in automatico</button></div>` : ""}
+    ${!moved && res.days.some(d => hasGuesses(d.plan)) ? guessesHtml("plan-refresh") : ""}
+    ${out.length ? `<p class="giro-note giro-warn">${tappe(out.length)} senza indirizzo valido, fuori dal piano: ${escapeHtml(out.join(", "))}</p>` : ""}
+    <p class="ui-hint">Per spostare una tappa trascinala dalla maniglia, o tienila premuta; le frecce la muovono di un posto. Oltre l'ultimo giorno ne nasce uno nuovo.</p>
+    ${days.map((stops, i) => planDayHtml(stops, i, dayKey(stops) === before[i] ? res.days[i] : null)).join("")}
+    <p class="plan-new" id="plan-new-day" hidden>Nuovo giorno</p>`);
+  root.querySelector("#plan-bar").hidden = !moved;
+  document.body.classList.toggle("ui-has-bar", moved);
+}
+
+function renderResultMultiDay() {
+  app.innerHTML = `
+    <section class="ui" id="plan">
+      <div id="plan-view"></div>
+      <details class="panel-details">
+        <summary>Diagnostica
+          <button type="button" class="btn" id="copy-md-debug-btn">${I.copy(14)} Copia</button>
+        </summary>
+        <pre>${escapeHtml(state.resultMultiDay.debug.join("\n"))}</pre>
+      </details>
+      <div class="ui-bar" id="plan-bar" hidden>
+        <p>Tappe spostate: ricalcola per vedere orari e km</p>
+        <div class="ui-pair"><button type="button" class="ui-btn" id="md-undo">Annulla</button><button type="button" class="ui-btn ui-btn--main" id="md-recalc">Ricalcola</button></div>
+      </div>
+    </section>`;
+  const root = document.getElementById("plan");
+  root.addEventListener("click", onPlanClick);
+  root.addEventListener("pointerdown", startStopDrag);
+  // Ci dev'essere già prima del tocco: aggiunto a gesto iniziato, su iPhone non ferma lo scorrimento
+  root.addEventListener("touchmove", e => { if (_drag?.ready) e.preventDefault(); }, { passive: false });
+  refreshPlan();
+}
+
+function onPlanClick(e) {
+  const hit = selector => e.target.closest(selector);
+  if (onArrow(e, moveInPlan)) return;
+  if (hit("#md-undo")) { state.mdEdit = planDays(state.resultMultiDay); refreshPlan(); }
+  else if (hit("#md-recalc")) recalcPlan(handMadeDays());
+  else if (hit("#plan-refresh")) recalcPlan(state.mdManual ? handMadeDays() : null);
+  else if (hit("#md-auto")) recalcPlan();
+  else if (hit("#md-save")) mdSavePlan();
+  else if (hit("#md-create-routes")) mdCreateRoutes();
+  else if (hit("#copy-md-debug-btn")) navigator.clipboard.writeText(state.resultMultiDay.debug.join("\n")).then(() => showToast("Diagnostica copiata")).catch(() => showToast("Errore copia"));
+}
+
+// ── spostare le tappe ──
+
+function setPlanDays(days, uid) {
+  state.mdEdit = days;
+  refreshPlan();
+  const row = document.querySelector(`#plan [data-plan-stop="${CSS.escape(uid)}"]`);
+  row?.classList.add("moved");
+  row?.scrollIntoView({ block: "nearest" });
+}
+
+// Con le frecce: di un posto, passando al giorno accanto quando la giornata finisce
+function moveInPlan(uid, step) {
+  const day = state.mdEdit.findIndex(stops => stops.some(s => s.uid === uid)), stops = state.mdEdit[day], at = stops.findIndex(s => s.uid === uid);
+  setPlanDays(stops[at + step] ? withStopAt(uid, day, step < 0 ? at - 1 : at + 2) : withStopAt(uid, day + step, step < 0 ? Infinity : 0), uid);
+}
+
+// Trascinando: dalla maniglia, o col mouse, parte subito; col dito sul resto della riga dopo una pressione prolungata, così
+// si può scorrere. La tappa va dove c'è il segno: lasciata altrove, o se il telefono interrompe il gesto, resta dov'era.
+let _drag = null;
+function startStopDrag(e) {
+  const root = e.currentTarget, row = e.target.closest("[data-plan-stop]");
+  if (!row || _drag || e.button || e.target.closest("button")) return;
+  const uid = row.dataset.planStop, newDay = root.querySelector("#plan-new-day"), from = { x: e.clientX, y: e.clientY };
+  const drag = _drag = { ready: e.pointerType === "mouse" || Boolean(e.target.closest(".plan-grip")) };
+  let at = from, ghost = null, spot = null, timer = 0, time = 0;
+
+  // Fra la testata e le barre in basso: più in là la pagina è coperta
+  const visible = () => {
+    const bars = [...document.querySelectorAll(".tabs, #plan-bar")].map(b => b.getBoundingClientRect()).filter(r => r.height && r.top > innerHeight / 2);
+    return [document.querySelector(".topbar").getBoundingClientRect().bottom, Math.min(innerHeight, ...bars.map(r => r.top))];
+  };
+  const spotAt = y => {
+    const [top, bottom] = visible(), boxOf = el => el.getBoundingClientRect();
+    const card = y > top && y < bottom && [...root.querySelectorAll("[data-plan-day], #plan-new-day")].find(c => y > boxOf(c).top - 7 && y < boxOf(c).bottom + 7);
+    if (!card) return null;
+    const rows = [...card.querySelectorAll("[data-plan-stop]")], n = rows.filter(r => y > boxOf(r).top + boxOf(r).height / 2).length;
+    const days = withStopAt(uid, card === newDay ? state.mdEdit.length : Number(card.dataset.planDay), n);
+    if (planKey(days) === planKey(state.mdEdit)) return null; // è già lì: nessun segno
+    return { days, el: rows[n] || rows.at(-1) || card, side: rows[n] ? "before" : "after" };
+  };
+  const aim = () => {
+    spot?.el.removeAttribute("data-drop");
+    spot = spotAt(at.y);
+    if (spot) spot.el.dataset.drop = spot.side;
+    ghost.style.transform = `translate(${at.x - ghost.offsetWidth / 2}px, ${at.y - 28}px)`;
+  };
+  // Vicino ai bordi la pagina scorre, sempre più in fretta: le altre giornate possono essere fuori schermo
+  const scroll = now => {
+    if (!ghost) return;
+    const [top, bottom] = visible(), over = Math.min(0, at.y - top - 60) + Math.max(0, at.y - bottom + 60);
+    if (over && time) { setScroll(getScroll() + Math.sign(over) * Math.ceil(Math.min(60, Math.abs(over)) / 60 * 0.9 * Math.min(50, now - time))); aim(); }
+    time = now;
+    requestAnimationFrame(scroll);
+  };
+  const lift = () => {
+    ghost = row.cloneNode(true);
+    ghost.classList.add("plan-ghost");
+    ghost.style.width = `${row.offsetWidth}px`;
+    root.append(ghost);
+    row.classList.add("held");
+    newDay.hidden = false;
+    aim();
+    requestAnimationFrame(scroll);
+  };
+  const move = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    const far = Math.hypot(ev.clientX - from.x, ev.clientY - from.y);
+    at = { x: ev.clientX, y: ev.clientY };
+    if (!drag.ready) { if (far > 10) end(); } // si sta scorrendo la pagina
+    else if (ghost) aim();
+    else if (far > 8) lift();
+  };
+  const end = drop => {
+    clearTimeout(timer);
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    _drag = null;
+    ghost?.remove();
+    ghost = null;
+    row.classList.remove("held");
+    newDay.hidden = true;
+    spot?.el.removeAttribute("data-drop");
+    if (drop && spot) setPlanDays(spot.days, uid);
+  };
+  const up = ev => { if (ev.pointerId === e.pointerId) end(ev.type === "pointerup"); };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+  if (drag.ready) e.preventDefault(); // col mouse non si seleziona il testo
+  else timer = setTimeout(() => { drag.ready = true; try { navigator.vibrate?.(15); } catch { /* non c'è */ } lift(); }, 350);
 }
 
 // "Crea i giri": ogni giornata del piano multi-giorno diventa un VERO giro salvato
 // (navigabile, modificabile, ricalcolabile come qualsiasi giro), tutti in una cartella dedicata.
 // Se la rete cade a metà, premendo di nuovo si riprende: la cartella resta scritta nel piano e i giri già creati non si ripetono.
 async function mdCreateRoutes() {
-  const res = state.resultMultiDay, days = res.days.filter(d => d.plan);
+  const res = state.resultMultiDay, { days } = res;
   if (state.planning) return;
-  if (state.mdDirty) { showToast("Prima ricalcola le giornate"); return; }
   const name = res.folder?.name || (window.prompt("Nome della cartella per i giri:", planName()) || "").trim();
   if (!name) return;
   let made = 0, there = [];
@@ -6299,6 +6397,9 @@ async function mdCreateRoutes() {
       made++;
     }
     res.folder = null; // finito: premendo ancora si ricomincia con una cartella nuova
+    // Adesso sono nei giri: restando nel modulo, col calcolo successivo ci sarebbero finite due volte
+    const done = new Set(days.flatMap(d => d.stops.map(s => s.uid)));
+    state.route.stops = state.route.stops.filter(s => !done.has(s.uid));
     await Promise.all([refreshFolders(), refreshSavedRoutes()]);
     Object.assign(state, savedListStart(folderId));
     state.planOpen = false; // i giri ci sono: "Nuovo" torna al modulo, il piano si riapre da lì
@@ -6311,112 +6412,6 @@ async function mdCreateRoutes() {
     hideSpinner();
     state.planning = false;
   }
-}
-
-// Trascinamento tappe tra/dentro le giornate (Pointer Events: mouse + touch).
-let mdMarkEl = null;
-function clearMdMark() {
-  if (mdMarkEl) { mdMarkEl.style.boxShadow = ""; mdMarkEl.style.outline = ""; mdMarkEl = null; }
-}
-function mdPointerDown(e) {
-  if (!state.mdEdit) return;
-  if (e.button != null && e.button !== 0) return;
-  if (e.target.closest("button")) return;            // frecce su/giù: non avviano il drag
-  // Il drag parte da TUTTA la riga, non solo dalla maniglia (feedback utente: "fatico a capire
-  // dove premere, vince la selezione"). Mouse e maniglia: subito. Touch sul resto della riga:
-  // PRESSIONE PROLUNGATA (350ms) così lo scroll verticale resta libero — se il dito si muove
-  // prima del timer, è uno scroll e il drag si annulla.
-  const card = e.target.closest(".md-stop-row");
-  if (!card) return;
-  const [si, sj] = String(card.getAttribute("data-md-row")).split(":").map(Number);
-  if (!state.mdEdit[si] || state.mdEdit[si][sj] == null) return;
-  const fromGrip = !!e.target.closest("[data-md-handle]");
-  const isTouch = e.pointerType && e.pointerType !== "mouse";
-  const drag = { si, sj, clone: null, started: false, armed: !isTouch || fromGrip,
-    startX: e.clientX, startY: e.clientY, targetDay: si, targetIdx: sj, lpTimer: null };
-  if (drag.armed) e.preventDefault();
-
-  const startVisual = (x, y) => {
-    drag.started = true;
-    const c = card.cloneNode(true);
-    Object.assign(c.style, { position: "fixed", left: "0", top: "0", width: card.offsetWidth + "px",
-      pointerEvents: "none", opacity: "0.92", zIndex: "9999", boxShadow: "0 8px 24px rgba(0,0,0,0.3)",
-      background: "var(--bg2)", borderRadius: "8px" });
-    c.style.transform = `translate(${x - card.offsetWidth / 2}px, ${y - 18}px)`;
-    document.body.appendChild(c);
-    drag.clone = c;
-    card.style.opacity = "0.35";
-  };
-  if (isTouch && !fromGrip) {
-    drag.lpTimer = setTimeout(() => {
-      drag.armed = true;
-      try { navigator.vibrate?.(15); } catch { /* niente vibrazione */ }
-      startVisual(drag.startX, drag.startY);
-    }, 350);
-  }
-  // Una volta armato il drag su touch, bisogna impedire al browser di prendersi lo scroll.
-  const onTouchMove = (ev) => { if (drag.armed) ev.preventDefault(); };
-  document.addEventListener("touchmove", onTouchMove, { passive: false });
-
-  const onMove = (ev) => {
-    const dx = ev.clientX - drag.startX, dy = ev.clientY - drag.startY;
-    if (!drag.armed) {
-      // pressione prolungata non ancora scattata: se il dito si muove, è uno scroll → annulla
-      if (Math.abs(dx) + Math.abs(dy) > 10) finish(true);
-      return;
-    }
-    if (!drag.started) {
-      if (Math.abs(dx) + Math.abs(dy) < 8) return;
-      startVisual(ev.clientX, ev.clientY);
-    }
-    ev.preventDefault();
-    if (drag.clone) drag.clone.style.transform = `translate(${ev.clientX - drag.clone.offsetWidth / 2}px, ${ev.clientY - 18}px)`;
-    if (drag.clone) drag.clone.style.visibility = "hidden";
-    const under = document.elementFromPoint(ev.clientX, ev.clientY);
-    if (drag.clone) drag.clone.style.visibility = "visible";
-    clearMdMark();
-    const overRow = under?.closest?.(".md-stop-row");
-    const overDay = under?.closest?.("[data-md-day]");
-    if (overRow) {
-      const [di, dj] = String(overRow.getAttribute("data-md-row")).split(":").map(Number);
-      const r = overRow.getBoundingClientRect();
-      const after = ev.clientY > r.top + r.height / 2;
-      drag.targetDay = di; drag.targetIdx = dj + (after ? 1 : 0);
-      overRow.style.boxShadow = after ? "inset 0 -3px 0 var(--primary)" : "inset 0 3px 0 var(--primary)";
-      mdMarkEl = overRow;
-    } else if (overDay) {
-      const di = Number(overDay.getAttribute("data-md-day"));
-      drag.targetDay = di; drag.targetIdx = (state.mdEdit[di] || []).length;
-      overDay.style.outline = "2px dashed var(--primary)";
-      mdMarkEl = overDay;
-    }
-  };
-  const finish = (aborted) => {
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", finish);
-    window.removeEventListener("pointercancel", finish);
-    document.removeEventListener("touchmove", onTouchMove);
-    if (drag.lpTimer) { clearTimeout(drag.lpTimer); drag.lpTimer = null; }
-    clearMdMark();
-    if (drag.clone) drag.clone.remove();
-    card.style.opacity = "";
-    if (aborted === true || !drag.started) return;
-    const days = state.mdEdit;
-    let { targetDay, targetIdx } = drag;
-    if (targetDay == null || !days[targetDay]) { render(); return; }
-    const stop = days[drag.si] && days[drag.si][drag.sj];
-    if (!stop) { render(); return; }
-    days[drag.si].splice(drag.sj, 1);
-    if (targetDay === drag.si && drag.sj < targetIdx) targetIdx--;
-    targetIdx = Math.max(0, Math.min(targetIdx, days[targetDay].length));
-    days[targetDay].splice(targetIdx, 0, stop);
-    state.mdEdit = days.filter(d => d.length > 0);
-    state.mdDirty = true;
-    render();
-  };
-  window.addEventListener("pointermove", onMove, { passive: false });
-  window.addEventListener("pointerup", finish);
-  window.addEventListener("pointercancel", finish);
 }
 
 // ── importare contatti ────────────────────────────────────────────────────────
@@ -6903,7 +6898,7 @@ function openBreakPicker(rowIdx) {
 
 // ── events ────────────────────────────────────────────────────────────────────
 
-// Ogni schermata e ogni pannello ha i suoi gestori: qui stanno solo i comandi comuni e quelli del piano di più giorni.
+// Ogni schermata e ogni pannello ha i suoi gestori: qui stanno solo i comandi comuni.
 function bindEvents() {
   document.getElementById("menu-btn")?.addEventListener("click", () => openMenu());
   document.getElementById("route-back").addEventListener("click", goBack);
@@ -6926,34 +6921,17 @@ function bindEvents() {
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }, true);
 
-  app.addEventListener("pointerdown", mdPointerDown);
-
   app.addEventListener("click", async e => {
     const tabJump = e.target.closest("[data-tab-jump]");
     if (tabJump) { setActiveTab(tabJump.dataset.tabJump); return; }
     if (e.target.closest("#md-reopen")) { state.planOpen = true; setActiveTab("multiday"); return; }
 
-    if (e.target.closest("#copy-md-debug-btn")) {
-      const log = state.resultMultiDay?.debug;
-      if (!log?.length) { showToast("Nessuna diagnostica disponibile"); return; }
-      navigator.clipboard.writeText(log.join("\n")).then(() => showToast("Diagnostica copiata")).catch(() => showToast("Errore copia"));
-      return;
-    }
-
     if (e.target.closest("#plan-route")) { await planCurrentRoute(); return; }
     if (e.target.closest("#plan-multiday")) { await planMultiDayAction(); return; }
-    if (e.target.closest("#md-save")) { await mdSavePlan(); return; }
-    if (e.target.closest("#md-create-routes")) { await mdCreateRoutes(); return; }
     const mdRecalcSaved = e.target.closest("[data-md-recalc-saved]");
     if (mdRecalcSaved) { await recalcSavedMultiDay(mdRecalcSaved.getAttribute("data-md-recalc-saved")); return; }
     const mdDelSaved = e.target.closest("[data-md-del-saved]");
     if (mdDelSaved) { await deleteSavedMultiDay(mdDelSaved.getAttribute("data-md-del-saved")); return; }
-    const mdUpBtn = e.target.closest("[data-md-up]");
-    if (mdUpBtn) { mdMove(mdUpBtn.getAttribute("data-md-up"), "up"); return; }
-    const mdDownBtn = e.target.closest("[data-md-down]");
-    if (mdDownBtn) { mdMove(mdDownBtn.getAttribute("data-md-down"), "down"); return; }
-    if (e.target.closest("#md-recalc")) { await recalcPlan(handMadeDays()); return; }
-    if (e.target.closest("#md-auto")) { await recalcPlan(); return; }
   });
 
   app.addEventListener("submit", e => e.preventDefault());

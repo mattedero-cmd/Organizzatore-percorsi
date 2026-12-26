@@ -155,6 +155,14 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
   orari della sede; lo usa anche il multi-giorno. `closingMinutes` tratta "00:00" come fine giornata.
 - Oltre 7 tappe l'ordine passa da `improveOrder` (punteggio reale, max 1,5 s): non tornare al solo
   "vai alla più vicina".
+- **Nel motore gli orari sono MINUTI (v5.138)**: `evaluateOrder`, `insertBreaks` e ciò che chiamano lavorano in minuti,
+  che dopo mezzanotte continuano a crescere; solo l'ultima riga di `planRoute` li scrive "HH:MM". Mai `parseTime` su un
+  orario calcolato: un giro finito di notte restava senza pranzo e senza soste. Fine della giornata: `endMinutes(summary)`;
+  nel client `minutesLate(giro)`.
+- **Pomeriggio non indicato** (`knowsAfternoon`, v5.138): si suppone la ripresa dopo pranzo solo per chi non ha un pomeriggio
+  in nessun giorno. A chi chiude il mercoledì pomeriggio si finiva il lavoro alle 14 a porte chiuse.
+- **Tempi stimati** (v5.138): se Google non dà la strada di un tratto, `mapMode` contiene `local-estimate` e le due schermate
+  lo dicono (`hasGuesses`).
 
 ---
 
@@ -255,6 +263,13 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - Schede in basso: `today`, `route` (dalla v5.136 si chiama **"Nuovo"**, prima "Percorso"), `saved`, `archive`. **La scheda "Risultato" non esiste più**: `result` (il giro) e `multiday` (il piano di più giorni) sono schermate aperte DENTRO una scheda. `state.giroTab` dice in quale è aperto il giro, `state.planOpen` se il piano è aperto in "Nuovo".
 - `setActiveTab(x)` mostra una schermata; `openTab(scheda)` è il tocco sulla barra (riprende ciò che era aperto lì, ricerca compresa; un secondo tocco torna all'inizio); `goBack()` è la freccia in alto. Per aprire un giro: `showRouteResult(route, { sameRoute, tab, stop })` o `openSavedRoute(id)`; per il piano: `showMultiDayPlan(res)`.
 - Lo stesso giro con modifiche in attesa si riapre com'era (`reopenGiro`), senza rileggerlo dal server.
+
+### Schermata "Più giorni" (rifatta in v5.138)
+- Sezione `── render: piano su più giorni ──` di `app.js`; stili `plan-*`. Come funziona e perché: `docs/MULTI_GIORNO.md`.
+- `renderResultMultiDay` disegna la cornice, `refreshPlan()` il resto. Le giornate a schermo stanno in `state.mdEdit`:
+  le cambia solo `setPlanDays`; `planMoved()` dice se vanno ricalcolate.
+- **Frecce**: passano da `onArrow` (anche in "Ordine" del giro singolo). La riga si sposta sotto il dito: senza, il secondo
+  tocco nello stesso punto rimetteva tutto com'era.
 
 ### Schermata "Oggi" (v5.134)
 - Blocchi `── tappe fatte ──` e `── render: oggi ──` di `app.js`; stili `oggi-*`. `refreshToday()` ridisegna solo se l'HTML è cambiato (passa anche ogni minuto: alcune scritte dipendono dall'ora).

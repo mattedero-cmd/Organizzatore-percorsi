@@ -1,3 +1,20 @@
+## v5.138 — 2026-12-26
+Caccia ai difetti di "Dividi su più giorni": come si compongono le giornate, la schermata del piano, le tappe spostate a mano.
+- **Bug grave — Giornate infinite**: una giornata che passava la mezzanotte sembrava finire al mattino presto, quindi ci entrava di tutto. 14 clienti da un'ora e mezza diventavano UN giorno da 34 ore, mostrato "07:00–17:06"; ora sono 5 giornate.
+- **Bug — Clienti trovati chiusi**: gli orari si controllavano su date provvisorie. Ora ogni giornata si ricontrolla alla data vera e le tappe si spostano, se costa poco; altrimenti accanto al cliente c'è scritto il motivo. Prima c'era un "chiuso" generico, a volte sbagliato.
+- **Bug — Pomeriggio inventato**: a un cliente chiuso il mercoledì pomeriggio, o con "Alle" prima della chiusura, il lavoro finiva alle 14 senza avvisi. Succedeva anche nel giro di un giorno.
+- **Bug — Dopo mezzanotte** un giro restava senza pranzo e senza soste, e il rientro all'una di notte sembrava in orario.
+- **Giornate in più**: un appuntamento alle 9 vicino a casa, o un cliente lontano disponibile solo dalle 15, apriva una giornata tutta sua. Una giornata impossibile contava zero minuti di guida, e il piano sbagliato sembrava il migliore.
+- **Stesso paese**: un paese con troppe tappe si divide in più giorni; due sedi scritte uguali ma lontane non finiscono più insieme.
+- **Festività**: le feste nazionali si saltano come le domeniche, Pasquetta compresa (dal 2026 anche il 4 ottobre).
+- **Pranzo e soste** contano davvero nella durata della giornata (prima erano una stima) e se nel giro sono spenti lo sono anche qui.
+- **Spostare le tappe**: due tocchi di fila su una freccia muovono la stessa tappa; prima il secondo la rimetteva dov'era, anche in "Ordine" del giro. Trascinando si vede dove andrà, la pagina scorre e si può creare un giorno nuovo; lasciata altrove torna al suo posto. La tappa "per prima" spostata a mano non torna più in testa.
+- **Dopo "Crea i giri"** il modulo si svuota, come dopo un giro singolo. I piani salvati si ricalcolano con le tariffe di adesso.
+- **Tempi stimati**: se Google non dà la strada di qualche tratto, piano e giro lo dicono. Se non risponde affatto, il messaggio lo dice invece di incolpare gli indirizzi.
+- **Meno richieste a Google** e piani grandi più veloci: con l'ordine già deciso si chiedono solo i tragitti che servono.
+- **Modulo**: "Se i suoi orari mancano parti alle" al posto di un'etichetta che, su più giorni, non diceva il vero.
+- Il criterio con cui si raggruppano le zone non è cambiato. Nessuna modifica al database.
+
 ## v5.137 — 2026-12-24
 Seconda caccia ai difetti: pannello di amministrazione, avvio, Impostazioni, Account, piano di più giorni, stampa.
 - **Bug — Pannello di amministrazione bloccato**: contava anche gli accessi riusciti, quindi dopo tre ingressi in mezz'ora si restava fuori. Ora conta solo quelli sbagliati e un accesso giusto azzera il conto.
