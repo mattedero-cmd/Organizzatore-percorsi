@@ -15,10 +15,9 @@ Come funziona oggi, cosa e' stato provato e cosa no: `docs/MULTI_GIORNO.md` (fon
 
 Fatto: motore + API (v5.000), elenco giornate (v5.001), orari di apertura (v5.002), tappe spostate a mano (v5.003,
 rifatto in v5.138), "Crea i giri" in una cartella (v5.106), piani salvati (v5.028 e v5.137), date e orari controllati
-col motore del giro singolo (v5.138).
+col motore del giro singolo (v5.138), giornate scambiate per trovare aperto un cliente (v5.139).
 
 Da fare:
-- [ ] Scambiare l'ordine delle giornate quando evita un cliente chiuso (da decidere con l'utente).
 - [ ] Meteo per giornata nel piano (ora si vede solo nei giri creati).
 
 ## Fase 0 - Ordine progetto

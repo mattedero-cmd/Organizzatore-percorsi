@@ -1,3 +1,12 @@
+## v5.139 — 2026-12-27
+"Dividi su più giorni": le giornate si scambiano di data quando serve a trovare aperto un cliente (approvato dall'utente).
+- **Ordine delle giornate**: resta dalla più vicina alla più lontana. Se così un cliente si trova chiuso, l'app cambia l'ordine il meno possibile (di solito due giornate) e in alto nel piano scrive per chi. Con le giornate divise a mano l'ordine non si tocca.
+- **Giornate in meno**: due giornate che non si univano, perché in quella data un cliente era chiuso, ora possono unirsi in un'altra data.
+- **Bug — Rientro tardi di lunedì**: un cliente lontano chiuso il lunedì mattina veniva messo lo stesso di lunedì, con rientro oltre il limite. Ora si guarda il giorno migliore per lui.
+- **Misure** su 1200 piani inventati: clienti trovati chiusi da 359 a 47, 141 giornate in meno, nessun piano con più giornate tranne due che prima rientravano tardi. Sono tempi di strada simulati, non quelli veri di Google.
+- **Diagnostica**: una riga per ogni piano diverso, con i nomi delle varianti che lo hanno trovato.
+- Il criterio con cui si raggruppano le zone non è cambiato. Nessuna modifica al database.
+
 ## v5.138 — 2026-12-26
 Caccia ai difetti di "Dividi su più giorni": come si compongono le giornate, la schermata del piano, le tappe spostate a mano.
 - **Bug grave — Giornate infinite**: una giornata che passava la mezzanotte sembrava finire al mattino presto, quindi ci entrava di tutto. 14 clienti da un'ora e mezza diventavano UN giorno da 34 ore, mostrato "07:00–17:06"; ora sono 5 giornate.

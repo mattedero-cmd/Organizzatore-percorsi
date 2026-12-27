@@ -1178,6 +1178,7 @@ function renderMenuGuide() {
           <li><b>Tocca una tappa</b> per cambiare durata del lavoro, orario (appuntamento o fascia) e note, per farla per prima, per andarci anche se è chiuso o per toglierla.</li>
           <li>Premi <b>Calcola il giro</b>: l'app trova l'ordine migliore rispettando orari, soste e pranzo, e lo salva.</li>
           <li>Se le tappe sono troppe per una giornata, premi <b>Dividi su più giorni</b>. Se esci dal piano lo ritrovi in <b>Nuovo</b> con <b>Riapri</b>, finché non chiudi l'app; per tenerlo usa <b>Salva giro</b>, che conserva anche le giornate divise da te.</li>
+          <li>Le giornate vanno dalla più vicina a casa alla più lontana. Se così troveresti chiuso un cliente, l'app cambia il loro ordine e nel piano ti scrive per chi.</li>
           <li>Nel piano puoi spostare una tappa in un altro giorno: trascinala dalla maniglia o usa le frecce, poi premi <b>Ricalcola</b>. Sabati, domeniche e feste nazionali si saltano da soli.</li>
           <li>Con <b>Crea i giri</b> ogni giornata del piano diventa un giro vero, in una cartella di <b>Salvati</b>.</li>
         </ol>
@@ -1330,7 +1331,7 @@ function renderMenuInfo() {
         <img src="/icons/icon-192.svg" alt="" style="width:44px;height:44px;border-radius:12px;flex-shrink:0;">
         <div>
           <p style="font-weight:700;font-size:1rem;margin:0;">Percorsi lavoro</p>
-          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.138 &mdash; dicembre 2026</p>
+          <p class="stop-meta" style="margin:2px 0 0;">Versione 5.139 &mdash; dicembre 2026</p>
         </div>
       </div>
 
@@ -1339,6 +1340,13 @@ function renderMenuInfo() {
       <p style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Integrazioni</p>
       <ul class="info-list info-list-icons">
         <li>${state.mapApiConfigured ? _svg('<polyline points="20 6 9 17 4 12"/>', 14) + " Google Maps attivo — percorsi reali e ottimizzazione avanzata" : _svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 14) + " Google Maps non configurato — stime distanze locali"}</li>
+      </ul>
+
+      <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.139 — giornate scambiate per trovare aperto</p>
+      <ul class="info-list">
+        <li><b>Meno clienti chiusi</b>: in "Dividi su più giorni" le giornate vanno dalla più vicina alla più lontana. Se così un cliente si trova chiuso, ora l'app ne cambia l'ordine e nel piano ti scrive per chi.</li>
+        <li><b>A volte un giorno in meno</b>: due giornate che non si potevano unire, perché in quella data un cliente era chiuso, adesso si uniscono in un'altra data.</li>
+        <li><b>Se le giornate le dividi tu</b>, l'ordine resta il tuo.</li>
       </ul>
 
       <p style="font-weight:600;font-size:0.85rem;margin-top:14px;margin-bottom:6px;">Novità v5.138 — "Dividi su più giorni" corretto</p>
@@ -6239,6 +6247,7 @@ function refreshPlan() {
     </div>
     ${state.mdManual ? `<div class="plan-mine"><span>Giornate divise da te</span><button type="button" class="ui-link" id="md-auto">${I.refresh(16)} Dividi in automatico</button></div>` : ""}
     ${!moved && res.days.some(d => hasGuesses(d.plan)) ? guessesHtml("plan-refresh") : ""}
+    ${!moved && res.orderNote ? `<p class="giro-note">${escapeHtml(res.orderNote)}</p>` : ""}
     ${out.length ? `<p class="giro-note giro-warn">${tappe(out.length)} senza indirizzo valido, fuori dal piano: ${escapeHtml(out.join(", "))}</p>` : ""}
     <p class="ui-hint">Per spostare una tappa trascinala dalla maniglia, o tienila premuta; le frecce la muovono di un posto. Oltre l'ultimo giorno ne nasce uno nuovo.</p>
     ${days.map((stops, i) => planDayHtml(stops, i, dayKey(stops) === before[i] ? res.days[i] : null)).join("")}

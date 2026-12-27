@@ -30,15 +30,14 @@ Scelte concordate con l'utente (NON cambiare senza chiederlo):
 5. **Spezzare una zona troppo grande**: dalla più lontana alla più vicina possibile; la metà vicina si
    abbina eventualmente ad altri resti vicini.
 6. **Giorni di chiusura**: contano **marginalmente**, soprattutto per scegliere **quale giorno** fare una
-   zona (il giorno in cui i negozi sono tutti aperti). Dalla v5.138 `fixDates` controlla le date VERE e sposta chi
-   troverebbe chiuso, se costa poco. Scambiare l'ordine delle giornate per lo stesso motivo NON si fa: l'ordine
-   vicino→lontano è una richiesta dell'utente, e va deciso con lui.
+   zona (il giorno in cui i negozi sono tutti aperti). `fixDates` controlla le date VERE: scambia le giornate fra loro
+   (v5.139, chiesto all'utente e approvato) e sposta chi troverebbe chiuso, se costa poco.
 7. Dentro la giornata: parti presto, vai **prima al punto più lontano** (guidi a negozi chiusi, arrivi
    all'apertura), poi rientri. Niente tappe servite **dopo la chiusura** (tolleranza 10 min).
 
 ### In una frase
-**Ogni giornata = una valle/corridoio, fatta dall'estremo verso casa; le valli si fanno dalla più
-lontana alla più vicina; i resti vicini si accorpano alla fine.**
+**Ogni giornata = una valle/corridoio, fatta dall'estremo verso casa; le giornate vanno dalla più vicina alla più lontana
+(richiesta dell'utente, v5.023), salvo scambi per trovare aperto un cliente; i resti vicini si accorpano alla fine.**
 
 ## VINCOLO CRITICO sul testing (causa di tanti errori passati)
 - Il clustering usa i **tempi di guida reali su strada di Google** (`buildLegTimeMatrix` → `routeBetween`).
@@ -58,7 +57,48 @@ lontana alla più vicina; i resti vicini si accorpano alla fine.**
   CHIUSURA, e timing della 1ª tappa (orari risolti + se è scattato il calcolo a ritroso).
 - **Chiedere SEMPRE all'utente di incollare questo log** prima di toccare i raggruppamenti.
 
-## v5.138 — caccia ai difetti del piano su più giorni (2026-12-26) ⭐ COME FUNZIONA OGGI
+## v5.139 — le giornate si scambiano per trovare aperto (2026-12-27) ⭐ COME FUNZIONA OGGI (insieme alla v5.138, sotto)
+
+> Alla domanda «Vuoi che l'app scambi l'ordine delle giornate quando serve a evitare un cliente chiuso?» l'utente ha
+> risposto **sì**. Vicino→lontano resta la regola: si cambia solo quando serve, e il piano dice per chi. Zone e corridoio
+> non sono cambiati: replay ENI ancora **9/5/3, 1035'**.
+
+- **`ratePlan(…, swap)`**: se nell'ordine vicino→lontano qualcosa non va, prova ogni giornata in ogni data e sceglie
+  l'assegnazione migliore (`assign`): meno cose che non vanno, poi l'ordine più simile a vicino→lontano, poi meno giornate
+  spostate. Di solito se ne scambiano due.
+- **`fixDates` restituisce due piani**: spostare le tappe e poi scambiare, oppure scambiare subito. Servono tutti e due.
+- **Varianti "date libere"** (`anyDate`): mentre si formano, due giornate possono unirsi anche se vanno bene solo in un'altra
+  data. 16 corse invece di 8; le 8 di prima vengono per prime e a parità vincono.
+- **Costi** (`cost`): un cliente chiuso vale un'ora di guida, cambiare l'ordine mezz'ora. **`choose`**, solo nella scelta
+  finale: due clienti chiusi pesano come una giornata in più, uno no.
+- **`atBest`**: "da sola" vuol dire nel giorno migliore per quella tappa. Prima un cliente lontano chiuso il lunedì mattina
+  faceva sembrare inevitabile un rientro tardi di lunedì.
+- **`orderNote`**: la frase pronta per la schermata («Ordine delle giornate cambiato per trovare aperti …»), vuota se l'ordine
+  è vicino→lontano. Fra giornate lontane uguale (entro 5 minuti) l'ordine non conta e non si dice niente. Con le giornate
+  divise dall'utente (`manualDays`) non si scambia mai: l'ordine è il suo. A schermo sparisce mentre si spostano le tappe.
+- **Diagnostica**: una riga `VARIANTE` per ogni piano DIVERSO, coi nomi delle corse che lo hanno trovato
+  (`seed/ON/ESTREMI/DATE LIBERE`…), e "GIORNATE SCAMBIATE" se è così.
+
+**Misure**, piani inventati con tempi di strada simulati (400 per riga, 360 l'ultima), v5.138 → v5.139:
+
+| | giornate | km | oltre il rientro | a sede chiusa | piano peggiorato in qualcosa |
+|---|---|---|---|---|---|
+| giri comuni | 1559 → 1530 | 291.424 → 287.266 | 4 → 4 | 96 → 10 | 1 |
+| con molti vincoli | 1686 → 1664 | 309.862 → 305.753 | 148 → 148 | 96 → 12 | 1 |
+| mezze giornate di chiusura | 1631 → 1541 | 300.326 → 288.693 | 16 → 4 | 167 → 25 | 6 |
+| valli "a stella", con chiusure | 1589 → 1519 | 243.855 → 234.014 | 0 → 0 | 98 → 5 | 0 |
+
+"Peggiorato": in tutti e otto un cliente chiuso in cambio di una giornata in meno. Nessun piano ha più giornate, tranne due che
+prima rientravano oltre il limite. L'ordine cambia in un piano su quattro (in metà di quelli con le mezze
+giornate). Valli opposte nello stesso giorno: non più di prima (1,2% delle giornate contro 1,0%; 0,8% contro 1,4% con
+le mezze giornate). Con chiusure, 60 tappe richiedono circa 2 secondi di calcolo e 100 tappe 6; richieste a Google +1%.
+
+**Provato e scartato**: scambiare solo coppie (con le mezze giornate a volte ne devono ruotare tre: 45 chiusi contro 40);
+un cliente chiuso a 90, 120 o 180 minuti (qualche chiuso in meno, 500–900 km in più); cambiare l'ordine gratis (succedeva in
+un quarto dei piani, spesso per pochi minuti) o a 60'; la regola dei "due chiusi = un giorno" anche nei singoli passi
+(blocca unioni utili); date libere anche nella crescita delle giornate (quasi nessun effetto, qualche giornata in più).
+
+## v5.138 — caccia ai difetti del piano su più giorni (2026-12-26)
 
 > Il criterio di raggruppamento (zone, corridoio, varianti) è quello di v5.125 e NON è stato cambiato: replay ENI
 > ancora **9/5/3, 1035'**. È cambiato chi giudica se una giornata sta in piedi, e che cosa succede dopo.
@@ -76,11 +116,12 @@ riga di `planRoute` li scrive come ore. Mai `parseTime` su un orario calcolato.
 
 **3. Un piano si giudica alle date vere** (`ratePlan`, `compare`): prima quante cose non stanno in piedi (tappe fuori
 orario, giornate oltre il rientro), poi il numero di giornate, poi la guida. Un cliente chiuso proprio quel giorno
-vale un'ora di guida (`CLOSED_COST`): si evita se costa poco, non deve far nascere una giornata né far tornare due volte
+vale un'ora di guida (`cost`): si evita se costa poco, non deve far nascere una giornata né far tornare due volte
 nello stesso paese. Prima una giornata impossibile contava ZERO minuti di guida e vinceva il confronto.
 
-**4. `fixDates` è l'ultima fase**: dalle giornate con qualcosa che non va sposta un gruppo intero, poi una tappa da sola,
-in un'altra giornata o in una nuova, finché `compare` migliora. Se tutto torna non cambia niente.
+**4. `fixDates` è l'ultima fase** (`moveStops`): dalle giornate con qualcosa che non va sposta un gruppo intero, poi una
+tappa da sola, in un'altra giornata o in una nuova, finché `compare` migliora. Se tutto torna non cambia niente. Dalla v5.139
+può anche scambiare le giornate.
 
 **5. Che cosa sta in un giorno** (`tryDay`): una tappa che non si può servire bene nemmeno da sola (aperta solo il sabato,
 lavoro più lungo del suo orario, appuntamento lontano la sera) resta segnalata, ma non blocca la giornata in cui
@@ -173,7 +214,7 @@ economia acceso/spento — e tiene quello con **meno giornate**; a parità, meno
 vince il comportamento storico (primo nella lista). Poiché una delle varianti *è* l'algoritmo di prima,
 **il risultato non può mai essere peggiore di prima** per numero di giornate. La Diagnostica stampa una
 riga `VARIANTE …: N giornate, guida M'` per ciascuna, con `<<< SCELTA` sulla vincente (dalla v5.123 le varianti sono otto e
-dalla v5.138 le giudica `compare`, che guarda prima se il piano sta in piedi): è lì che si
+dalla v5.138 si guarda prima se il piano sta in piedi, `compare` e `choose`): è lì che si
 verifica la decisione sul giro vero. Costo: nessuna chiamata Google in più (la matrice è già in cache),
 0,14 s sul giro reale. Misura su 180 geometrie a stella: **−21 giornate a +150 km totali su 60.750
 (+0,25%), e ZERO casi con più giornate di prima** (erano 21).
@@ -190,11 +231,9 @@ v5.118/v5.120 la fanno mordere di più perché tolgono giornate più spesso. Mis
 `weeklyHours` casuali: 4 con più tappe servite fuori chiusura.
 **Mitigazione applicata (v5.120)**: le `lateStops` di ogni giornata, che il server calcolava già ma che
 **nessuna vista mostrava**, ora compaiono nel piano su più giorni con il badge "chiuso".
-**v5.138**: dopo il sort finale ogni giornata si ricontrolla alla DATA VERA e si spostano le tappe, non le date.
-**Non fatto**: permutare l'assegnazione giornata→data per evitare altre chiusure. L'ordine near→far delle giornate è
-una **richiesta esplicita dell'utente** e permutare le date lo violerebbe: è una scelta da concordare con lui.
-**Quanto varrebbe** (misurato in v5.138 sui 400 giri comuni inventati): i clienti trovati chiusi scenderebbero da 96 a 13,
-quasi sempre scambiando due sole giornate fra loro e senza un chilometro in più. Proposto all'utente il 2026-12-26.
+**v5.138**: dopo il sort finale ogni giornata si ricontrolla alla DATA VERA e si spostano le tappe.
+**v5.139**: si scambiano anche le date. L'ordine near→far è una richiesta esplicita dell'utente: gli è stato chiesto, e ha
+detto sì.
 
 ### Causa 1 (DECISIVA) — `assignZones`: il merge vicino-casa testava il membro SBAGLIATO
 `seedHome` è il tempo-casa del **seme**, che per costruzione è il gruppo **più LONTANO** della zona
@@ -307,7 +346,7 @@ oggi lo blocca esattamente la Causa 4 (dir 0.70 > 0.45, mentre il detour dal cor
    progetto non svuota mai un donatore (gate anti-furto) e `fillDays` respinge questi merge col gate
    per-tappa — serviva una fase dedicata con criterio economico. Richiesta esplicita dell'utente
    («vengono ancora 5,5 giornate, possono diventare 4,5 con 200km in meno»).
-8. Giornate rimaste con una tappa sola accorpate; ordine finale near→far; `fixDates` alle date vere (v5.138).
+8. Giornate rimaste con una tappa sola accorpate; ordine finale near→far; `fixDates` alle date vere (v5.138, scambi v5.139).
 9. Per ogni giornata: ordine **far-first** (`bestOrder`) bloccato → `planRoute` (orari/soste/pranzo reali).
 10. **Date solo lavorative**: `addWorkdaysISO` salta fine settimana e feste; `dayIndex` → data del giorno lavorativo.
 
@@ -533,7 +572,8 @@ usano i tempi.
   anche sull'altro log reale (19 tappe) e sulle geometrie a stella.
 
 ### SOLUZIONE (v5.123 → corretta in v5.124): la variante "ESTREMI" in `assignZones`
-Terza dimensione delle varianti a confronto (`extremes` × `partialGate` × `nearHomeMode`, 8 corse).
+Terza dimensione delle varianti a confronto (`extremes` × `partialGate` × `nearHomeMode`, 8 corse; 16 con le "date
+libere" della v5.139).
 Con `extremes:true`, dopo la partizione in zone le **DUE** zone **LONTANE** (non vicino-casa) più
 povere (**al massimo 3 gruppi**, a parità le più lontane) si fondono in un'unica zona (seme = il
 gruppo più lontano da casa) e i loro semi diventano **terminali**: `growDays` li mette nella
@@ -572,6 +612,6 @@ viene scelta (le varianti ESTREMI stanno in coda: a parità vince il piano stori
 - [x] ~~replay offline FEDELE del giro reale~~ → fatto in v5.122 (`scripts/replay-multiday-eni.mjs`).
 - [x] ~~Giornata "ESTREMI"~~ → fatta in v5.123/5.124 (variante `extremes` in `assignZones` + terminali prioritari, replay 9/5/3).
 - [x] ~~Clienti chiusi nel giorno che gli tocca~~ → si spostano le tappe, se costa poco (v5.138, `fixDates`).
-- [ ] Scambiare l'ordine delle giornate quando evita un cliente chiuso: **da chiedere all'utente**, oggi è near→far.
+- [x] ~~Scambiare l'ordine delle giornate quando evita un cliente chiuso~~ → approvato dall'utente e fatto in v5.139.
 - [x] ~~Tarare la frazione corridoio~~ → fatta in v5.104 (0.35 sulla Diagnostica reale).
 - [x] ~~"Crea i giri" + cartella unica con nome~~ → fatta in v5.106.

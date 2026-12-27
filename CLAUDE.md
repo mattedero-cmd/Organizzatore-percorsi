@@ -268,6 +268,8 @@ Le soste (`type:"rest"`) e le pause pranzo (`type:"lunch"`) sono **vere tappe de
 - Sezione `── render: piano su più giorni ──` di `app.js`; stili `plan-*`. Come funziona e perché: `docs/MULTI_GIORNO.md`.
 - `renderResultMultiDay` disegna la cornice, `refreshPlan()` il resto. Le giornate a schermo stanno in `state.mdEdit`:
   le cambia solo `setPlanDays`; `planMoved()` dice se vanno ricalcolate.
+- **Ordine delle giornate** (v5.139): dalla più vicina alla più lontana (richiesta dell'utente); il server le scambia solo se
+  serve a trovare aperto un cliente (approvato), e lo spiega in `orderNote`. Quelle divise a mano non si toccano.
 - **Frecce**: passano da `onArrow` (anche in "Ordine" del giro singolo). La riga si sposta sotto il dito: senza, il secondo
   tocco nello stesso punto rimetteva tutto com'era.
 

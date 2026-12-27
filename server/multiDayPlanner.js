@@ -139,8 +139,8 @@ async function bestOrder(stops, home, opts, timing) {
   return tries.sort((a, b) => a.late.length - b.late.length || a.shut.length - b.shut.length || b.ok - a.ok || a.driveMin - b.driveMin)[0];
 }
 
-// Le giornate si fanno dalla più vicina a casa alla più lontana (richiesta dell'utente): il posto fra le altre decide la
-// data, e quindi gli orari di apertura.
+// Le giornate si fanno dalla più vicina a casa alla più lontana (richiesta dell'utente), salvo scambi per trovare aperti i
+// clienti (`ratePlan`): il posto fra le altre dice la data che avrebbero, e quindi gli orari di apertura.
 const farthest = (dayStops, home, opts) => Math.max(...dayStops.map(s => legMin(home, s, opts)));
 const placeAmong = (dayStops, others, home, opts) => {
   const far = farthest(dayStops, home, opts);
@@ -613,27 +613,69 @@ async function dissolveDays(daysIn, allGroups, home, opts, check, zoneIdxOfStop)
   return days;
 }
 
-// Un piano alle date vere: giornate dalla più vicina alla più lontana, una per giorno lavorativo. `wrong` conta ciò che
-// non sta in piedi: tappe servite fuori orario e giornate oltre il rientro massimo.
-async function ratePlan(days, home, opts, tryDay) {
-  const list = days.filter(d => d.length).sort((a, b) => farthest(a, home, opts) - farthest(b, home, opts));
-  const checks = await Promise.all(list.map((d, i) => tryDay(d, i)));
+// Un piano alle date vere, una giornata per giorno lavorativo: dalla più vicina a casa alla più lontana, come chiede
+// l'utente. Con `swap`, se così un cliente si trova chiuso le giornate si scambiano di data, quel tanto che basta a trovarlo
+// aperto (deciso con l'utente, v5.139): la strada resta la stessa. `wrong` conta ciò che non sta in piedi: tappe servite
+// fuori orario e giornate oltre il rientro massimo. `plain`: come andrebbero le giornate senza scambi.
+async function ratePlan(days, home, opts, tryDay, swap) {
+  const far = new Map(days.filter(d => d.length).map(d => [d, farthest(d, home, opts)])), near = [...far.keys()].sort((a, b) => far.get(a) - far.get(b));
+  const plain = await Promise.all(near.map((d, i) => tryDay(d, i)));
+  let list = near, checks = plain;
+  if (swap && plain.some(f => !f.ok)) {
+    const table = await Promise.all(near.map(d => Promise.all(near.map((_, i) => tryDay(d, i))))); // ogni giornata in ogni data
+    // Prima conta quante cose non vanno; a parità, l'ordine più simile a vicino→lontano e col minor numero di giornate spostate
+    const order = assign(table.map((row, d) => row.map((f, i) =>
+      (f.late.length + (f.spare < 0 ? 1 : 0)) * 1e6 + Math.abs(far.get(near[d]) - far.get(near[i])) + (d === i ? 0 : 0.01))));
+    list = order.map(d => near[d]);
+    checks = order.map((d, i) => table[d][i]);
+  }
   const sum = count => checks.reduce((n, f) => n + count(f), 0);
-  return { days: list, checks, wrong: sum(isWrong), closed: sum(f => f.closed.length), drive: sum(f => f.driveMin) };
+  // Fra due giornate lontane uguale (entro 5 minuti) l'ordine non conta
+  const swapped = list.some((d, i) => i && far.get(d) < far.get(list[i - 1]) - 5);
+  return { days: list, checks, plain, swapped, wrong: sum(isWrong), closed: sum(f => f.closed.length), drive: sum(f => f.driveMin) };
 }
 const isWrong = f => f.late.length - f.closed.length + (f.spare < 0 ? 1 : 0);
 
-// Qual è il piano migliore: quello che sta in piedi, poi con meno giornate, poi con meno guida. Un cliente chiuso proprio
-// nel giorno che gli tocca pesa come un'ora di guida: si evita se costa poco, altrimenti resta e viene segnalato. Non
-// deve far nascere una giornata in più né far tornare due volte nello stesso paese lontano.
-const CLOSED_COST = 60;
-const compare = (a, b) => a.wrong - b.wrong || a.days.length - b.days.length || (a.drive + a.closed * CLOSED_COST) - (b.drive + b.closed * CLOSED_COST);
+// Assegnazione di costo minimo (metodo ungherese): dato cost[riga][colonna], dice per ogni colonna quale riga le tocca. Provare
+// a scambiare due giornate per volta non basta: con le mezze giornate di chiusura a volte ne devono ruotare tre.
+function assign(cost) {
+  const n = cost.length, u = new Array(n + 1).fill(0), v = [...u], row = [...u], way = [...u]; // si conta da 1: 0 = libera
+  for (let i = 1; i <= n; i++) {
+    const least = u.map(() => Infinity), used = u.map(() => false);
+    let j = 0;
+    row[0] = i;
+    do {
+      used[j] = true;
+      let step = Infinity, next = 0;
+      for (let k = 1; k <= n; k++) {
+        if (used[k]) continue;
+        const c = cost[row[j] - 1][k - 1] - u[row[j]] - v[k];
+        if (c < least[k]) { least[k] = c; way[k] = j; }
+        if (least[k] < step) { step = least[k]; next = k; }
+      }
+      for (let k = 0; k <= n; k++) if (used[k]) { u[row[k]] += step; v[k] -= step; } else least[k] -= step;
+      j = next;
+    } while (row[j]);
+    for (; j; j = way[j]) row[j] = row[way[j]];
+  }
+  return row.slice(1).map(i => i - 1);
+}
 
-// ULTIMA FASE: le date vere si conoscono solo a giornate fatte e messe in ordine. Dalle giornate con qualcosa che non va
-// si sposta ciò che migliora il piano: prima un gruppo intero, poi, se non basta, una tappa da sola; in un'altra giornata
-// oppure in una nuova. Se tutto torna non cambia niente.
-async function fixDates(days, allGroups, home, opts, tryDay) {
-  let now = await ratePlan(days, home, opts, tryDay);
+// Qual è il piano migliore: quello che sta in piedi, poi con meno giornate, poi il meno costoso in minuti di guida. Un cliente
+// chiuso proprio nel giorno che gli tocca vale un'ora: si evita se costa poco, altrimenti resta e viene segnalato. L'ordine
+// vicino→lontano vale mezz'ora: non si cambia per risparmiare qualche minuto.
+const cost = p => p.drive + p.closed * 60 + (p.swapped ? 30 : 0);
+const by = size => (a, b) => a.wrong - b.wrong || size(a) - size(b) || cost(a) - cost(b);
+const compare = by(p => p.days.length);
+// Alla fine, fra i piani pronti, due clienti chiusi pesano come una giornata in più: per servirli ci vorrebbe comunque. Uno solo
+// no: si legge accanto al nome, e lo si può spostare a mano.
+const choose = by(p => p.days.length + (p.closed > 1 ? 1 : 0));
+
+// Dalle giornate con qualcosa che non va si sposta ciò che migliora il piano: prima un gruppo intero, poi, se non basta, una
+// tappa da sola; in un'altra giornata oppure in una nuova.
+async function moveStops(days, allGroups, home, opts, tryDay, swap) {
+  const notes = [];
+  let now = await ratePlan(days, home, opts, tryDay, swap);
   for (let best = now; best; ) {
     now = best; best = null;
     for (const alone of [false, true]) {
@@ -645,16 +687,25 @@ async function fixDates(days, allGroups, home, opts, tryDay) {
         for (const unit of units) for (const to of [...now.days, []]) { // la giornata vuota in fondo è quella nuova
           if (to === day) continue;
           const target = [...to, ...unit];
-          const next = await ratePlan([...now.days.filter(d => d !== day && d !== to), day.filter(s => !unit.includes(s)), target], home, opts, tryDay);
+          const next = await ratePlan([...now.days.filter(d => d !== day && d !== to), day.filter(s => !unit.includes(s)), target], home, opts, tryDay, swap);
           if (isWrong(next.checks[next.days.indexOf(target)]) || compare(next, best || now) >= 0) continue;
-          best = { ...next, note: `"${unit.map(nameOf).join(", ")}" non si può servire il giorno ${i + 1}: ${to.length ? "spostata" : "in una giornata nuova"} (guida ${Math.round(next.drive - now.drive)}')` };
+          best = { ...next, note: `DATE — "${unit.map(nameOf).join(", ")}" non si può servire il giorno ${i + 1}: ${to.length ? "spostata" : "in una giornata nuova"} (guida ${Math.round(next.drive - now.drive)}')` };
         }
       }
       if (best) break;
     }
-    if (best && opts.log) opts.log(`DATE — ${best.note}`);
+    if (best) notes.push(best.note);
   }
-  return now;
+  return { ...now, notes };
+}
+
+// ULTIMA FASE: le date vere si conoscono solo a giornate fatte e messe in ordine. Se tutto torna non cambia niente. Altrimenti
+// si provano due strade, e alla fine si sceglie: spostare le tappe e poi scambiare le giornate (a volte due diventano una),
+// oppure scambiarle subito (di solito meno guida). Nessuna delle due, da sola, dà sempre il piano migliore.
+async function fixDates(days, allGroups, home, opts, tryDay) {
+  const move = (list, swap) => moveStops(list, allGroups, home, opts, tryDay, swap);
+  const moved = await move(days, false), after = await move(moved.days, true);
+  return [{ ...after, notes: [...moved.notes, ...after.notes] }, await move(days, true)];
 }
 
 // PIÙ PIANI, VINCE IL MIGLIORE (dalla v5.120). Quale modo di accorpare le tappe vicino a casa convenga non si può sapere
@@ -668,36 +719,47 @@ export async function buildDayClusters(stops, home, opts, tryDay) {
   const runs = [];
   // v5.123: terza dimensione "estremi" (zone per membro piu' vicino + fusione delle zone lontane
   // povere). Sta in CODA alla lista: a parita' di giornate e guida vince sempre il piano storico.
-  for (const extremes of [false, true]) for (const gate of [true, false]) for (const mode of ["seed", "nearest"]) {
-    const lines = [];
-    const vOpts = { ...opts, nearHomeMode: mode, partialGate: gate, extremes, log: opts.log ? (m => lines.push(m)) : undefined };
-    runs.push({ mode, gate, extremes, lines, ...await buildDayClustersOnce(stops, home, vOpts, tryDay) });
+  // v5.139: quarta dimensione "date libere": mentre si formano, le giornate possono contare sugli scambi di data. Senza, due
+  // giornate non si univano perché il giorno provvisorio era quello di chiusura di un cliente; da sola, a volte ne perde una.
+  for (const anyDate of [false, true]) for (const extremes of [false, true]) for (const gate of [true, false]) for (const mode of ["seed", "nearest"]) {
+    const lines = [], name = `${mode}/${gate ? "ON" : "OFF"}${extremes ? "/ESTREMI" : ""}${anyDate ? "/DATE LIBERE" : ""}`;
+    const vOpts = { ...opts, nearHomeMode: mode, partialGate: gate, extremes, anyDate, log: opts.log ? (m => lines.push(m)) : undefined };
+    for (const plan of await buildDayClustersOnce(stops, home, vOpts, tryDay)) runs.push({ ...plan, name, lines });
   }
   // (Fino alla v5.137 una giornata che non stava in piedi contava zero minuti di guida: il piano sbagliato sembrava il
   // migliore.)
-  runs.sort(compare);
+  runs.sort(choose);
   const best = runs[0];
   if (opts.log) {
+    // Una riga per ogni piano diverso, coi nomi di chi lo ha trovato: vicinato (seed, nearest) / gate di economia / …
+    const plans = new Map(), told = new Set(best.lines);
     for (const r of runs) {
-      opts.log(`VARIANTE vicinato "${r.mode}"${r.mode === "seed" ? " (storica)" : " (membro piu' vicino)"} · gate economia ${r.gate ? "ON" : "OFF"}${r.extremes ? " · ESTREMI" : ""}: ${r.days.length} giornate (${r.days.map(d => d.length).join("/")} tappe), guida ${Math.round(r.drive)}'${r.wrong ? `, ${r.wrong} FUORI ORARIO` : ""}${r.closed ? `, ${r.closed} A SEDE CHIUSA` : ""}${r === best ? "  <<< SCELTA" : ""}`);
+      const key = r.days.map(d => d.map(s => s.uid).sort()).join("|");
+      if (!plans.has(key)) plans.set(key, { r, names: new Set() });
+      plans.get(key).names.add(r.name);
     }
-    // Perche' una variante ha perso? La sua riga ZONE dice come aveva raggruppato (solo se diversa).
-    const bestZone = best.lines.find(l => l.startsWith("ZONE "));
-    for (const r of runs) {
-      if (r === best) continue;
-      const z = r.lines.find(l => l.startsWith("ZONE "));
-      if (z && z !== bestZone) opts.log(`   ${r.extremes ? "ESTREMI" : r.mode}/${r.gate ? "ON" : "OFF"} → ${z}`);
-      const fill = r.lines.find(l => l.startsWith("DOPO RIEMPIMENTO"));
-      if (fill) opts.log(`   ${r.extremes ? "ESTREMI" : r.mode}/${r.gate ? "ON" : "OFF"} → ${fill}`);
+    for (const { r, names } of plans.values()) {
+      opts.log(`VARIANTE ${[...names].join(", ")}: ${r.days.length} giornate (${r.days.map(d => d.length).join("/")} tappe), guida ${Math.round(r.drive)}'${r.wrong ? `, ${r.wrong} FUORI ORARIO` : ""}${r.closed ? `, ${r.closed} A SEDE CHIUSA` : ""}${r.swapped ? ", GIORNATE SCAMBIATE" : ""}${r === best ? "  <<< SCELTA" : ""}`);
     }
-    for (const line of best.lines) opts.log(line);
+    // Perche' una variante ha perso? Le sue righe dicono come aveva raggruppato (ognuna una volta sola).
+    for (const r of runs) for (const line of r.lines) {
+      if (!/^(ZONE|DOPO RIEMPIMENTO) /.test(line) || told.has(line)) continue;
+      told.add(line);
+      opts.log(`   ${r.name} → ${line}`);
+    }
+    for (const line of [...best.lines, ...best.notes]) opts.log(line);
   }
-  return best.days;
+  return best;
 }
 
 async function buildDayClustersOnce(stops, home, opts, tryDay) {
-  // Una giornata alla data che avrebbe fra queste altre
-  const check = (dayStops, others) => tryDay(dayStops, placeAmong(dayStops, others, home, opts));
+  // Una giornata alla data che avrebbe fra queste altre. Con le "date libere", se lì non va, alla prima in cui va: le date poi
+  // si scambiano.
+  const check = async (dayStops, others) => {
+    const here = await tryDay(dayStops, placeAmong(dayStops, others, home, opts));
+    for (let i = 0; opts.anyDate && !here.ok && i <= others.length; i++) { const f = await tryDay(dayStops, i); if (f.ok) return f; }
+    return here;
+  };
   const allGroups = await splitBigGroups(groupColocated(stops, opts), home, opts, tryDay);
   const zones = assignZones(allGroups, home, opts);
   // Ordine dei giri: dall'estremo PIÙ VICINO a casa, allontanandosi (richiesta dell'utente).
@@ -846,12 +908,20 @@ async function buildDayClustersOnce(stops, home, opts, tryDay) {
     await growDays(singles, "resti accorpati");
   }
 
-  // Ordine finale delle giornate: dalla più vicina a casa alla più lontana (richiesta dell'utente), con le date vere.
+  // Ordine finale delle giornate, con le date vere.
   return fixDates(days, allGroups, home, opts, tryDay);
 }
 
 // Per l'avviso sulla giornata: cliente e sede, una volta sola anche se la tappa è divisa fra mattina e pomeriggio
 const labels = rows => [...new Set(rows.map(r => r.location ? `${r.customer} (${r.location})` : r.customer))];
+
+// Perché le giornate non vanno dalla più vicina alla più lontana: chi, in quell'ordine, si sarebbe trovato chiuso
+function swapNote({ swapped, plain, checks }, byUid) {
+  if (!swapped) return "";
+  const late = checks.flatMap(f => f.late), names = labels(plain.flatMap(f => f.late).filter(uid => !late.includes(uid)).map(uid => byUid.get(uid)));
+  const list = names.length > 4 ? [...names.slice(0, 3), `altri ${names.length - 3}`] : names;
+  return `Ordine delle giornate cambiato per ${list.length ? `trovare apert${list.length > 1 ? "i" : "o"} ${list.join(", ").replace(/, ([^,]*)$/, " e $1")}` : "rientrare in orario"}.`;
+}
 
 // Posizione di un indirizzo. Se Google non risponde ci si ferma, come per il giro singolo: prima diceva che la partenza
 // mancava o che gli indirizzi erano sbagliati. null = indirizzo che Google non conosce.
@@ -905,7 +975,7 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
   // Modalità manuale: l'utente ha riorganizzato le giornate sullo schermo. Rispettiamo
   // l'assegnazione e l'ordine forniti (niente clustering, ordine bloccato per giornata).
   const manualMode = Array.isArray(payload.manualDays) && payload.manualDays.length > 0;
-  let ordered = []; // le giornate, con le tappe nell'ordine di visita
+  let ordered = [], orderNote = ""; // le giornate, con le tappe nell'ordine di visita; perché non vanno da vicino a lontano
   if (manualMode) {
     // "Falla per prima" vale finché è la prima: spostata a mano più avanti, tornava sempre in testa.
     for (const list of payload.manualDays) ordered.push((await withPlace(list || [])).map((s, k) => (k ? { ...s, fixedFirst: false } : s)));
@@ -936,7 +1006,7 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
 
     // Come andrebbe davvero una giornata con queste tappe in quel giorno: motore del giro singolo, orari e pause compresi.
     // Gli stessi gruppi tornano molte volte fra una prova e l'altra, e per gli orari conta solo il giorno della settimana.
-    const place = new Map(withCoords.map((s, i) => [s, i])), byUid = new Map(withCoords.map(s => [s.uid, s])), seen = new Map();
+    const place = new Map(withCoords.map((s, i) => [s, i])), byUid = new Map(withCoords.map(s => [s.uid, s])), seen = new Map(), alone = new Map();
     const realDay = (stops, i) => {
       const list = [...stops].sort((a, b) => place.get(a) - place.get(b));
       const key = `${weekdayOf(addWorkdaysISO(baseDate, i))}|${list.map(s => place.get(s))}`;
@@ -948,21 +1018,27 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
     };
     // Una tappa che non si può servire nemmeno da sola (aperta solo il sabato, o con un lavoro più lungo del suo orario) o
     // che da sola fa già rientrare tardi (un appuntamento lontano a fine giornata) resta segnalata, ma non impedisce di
-    // riempire la giornata in cui finisce: basta che lì non vada peggio che da sola.
+    // riempire la giornata in cui finisce: basta che lì non vada peggio che da sola, nel giorno migliore per lei.
     const trouble = (f, uid) => f.shut.includes(uid) ? 2 : f.late.includes(uid) ? 1 : 0; // trova chiuso, finisce tardi, va bene
-    const atBest = async uid => {
-      let least = 2;
-      for (let i = 0; i < ANY_DAY && least; i++) least = Math.min(least, trouble(await realDay([byUid.get(uid)], i), uid));
-      return least;
+    const atBest = uid => {
+      if (!alone.has(uid)) alone.set(uid, Promise.all(Array.from({ length: ANY_DAY }, async (_, i) => {
+        const f = await realDay([byUid.get(uid)], i);
+        return { trouble: trouble(f, uid), endMin: f.endMin };
+      })).then(all => all.sort((a, b) => a.trouble - b.trouble || a.endMin - b.endMin)[0]));
+      return alone.get(uid);
     };
     const tryDay = async (stops, i) => {
-      const f = await realDay(stops, i), alone = await Promise.all(stops.map(s => realDay([s], i))), late = [];
-      for (const uid of f.late) if (trouble(f, uid) > await atBest(uid)) late.push(uid);
-      const spare = Math.max(endMin, ...alone.map(a => a.endMin)) - f.endMin; // minuti che avanzano prima del rientro massimo
+      const f = await realDay(stops, i), best = new Map(await Promise.all(stops.map(async s => [s.uid, await atBest(s.uid)])));
+      const late = f.late.filter(uid => trouble(f, uid) > best.get(uid).trouble);
+      const spare = Math.max(endMin, ...[...best.values()].map(b => b.endMin)) - f.endMin; // minuti che avanzano prima del rientro massimo
       return { ...f, late, closed: f.closed.filter(uid => late.includes(uid)), spare, ok: spare >= 0 && !late.length };
     };
-    const clusters = withCoords.length ? await buildDayClusters(withCoords, home, opts, tryDay) : [];
-    for (const [i, stops] of clusters.entries()) ordered.push((await tryDay(stops, i)).order);
+    if (withCoords.length) {
+      const best = await buildDayClusters(withCoords, home, opts, tryDay);
+      ordered = best.checks.map(f => f.order);
+      orderNote = swapNote(best, byUid);
+      if (orderNote) log(orderNote);
+    }
   }
   if (!ordered.length) throw userError(422, "Nessuna tappa ha un indirizzo che Google conosce: correggili o scegli i punti sulla mappa.");
   const days = [];
@@ -1017,6 +1093,7 @@ export async function planMultiDay(payload, settings = {}, restStops = []) {
       unassignedNoCoords: noCoords.map(s => s.customer || s.label || s.fullAddress || "tappa senza indirizzo"),
     },
     dates: Array.from({ length: ordered.flat().length }, (_, i) => addWorkdaysISO(baseDate, i)), // le prossime giornate possibili
+    orderNote,
     unassigned: noCoords, // intere: salvando o ricalcolando il piano non devono sparire
     days,
     debug: debugLog,
